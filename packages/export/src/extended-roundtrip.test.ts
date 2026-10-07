@@ -1304,6 +1304,13 @@ describe('extended preservation coverage', () => {
           offsite_basis: 'attested-domain',
           failure_domain_ref: 'fixture-domain-1',
           ciphertext_sha256: sha256(44),
+          object_endpoint: 'https://s3.us-west-004.backblazeb2.com',
+          object_bucket: 'kf-fixture-backups',
+          object_key: 'kf-backups/fixture.tar.gpg',
+          object_version_id: '4_zfixture_version_1',
+          object_size_bytes: 4096,
+          object_retention_mode: 'COMPLIANCE',
+          object_retain_until: LATER_AT,
         });
         await insert(tx, 'ops.restore_drill', {
           id: uuid(),
