@@ -40,6 +40,16 @@ export {
   type StoredObject,
 } from './store.js';
 export {
+  BackupCopyRefused,
+  MAX_SINGLE_PUT_BYTES,
+  S3BackupObjectStore,
+  type BackupCopyRefusal,
+  type CopiedObject,
+  type PulledObject,
+  type Retention,
+  type RetentionMode,
+} from './backup-object-store.js';
+export {
   isAccessDenied,
   S3SweepableObjectStore,
   type CollectionPermissions,

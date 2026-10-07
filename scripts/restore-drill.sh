@@ -31,7 +31,12 @@
 #
 # Environment (normally /etc/kf/backup.env):
 #   DATABASE_URL_FILE             the production ledger
-#   KF_DRILL_OFFSITE_SOURCE       where the copies were sent, in rsync syntax
+#   KF_DRILL_OFFSITE_SOURCE       where the copies were sent, in rsync syntax, or the
+#                                 s3://bucket[/prefix] backup-offsite.sh sent them to
+#   KF_DRILL_OFFSITE_S3_ENDPOINT, KF_DRILL_OFFSITE_S3_REGION, KF_DRILL_OFFSITE_S3_FORCE_PATH_STYLE
+#                                 the bucket's routing, for an s3:// source
+#   KF_DRILL_OFFSITE_S3_ACCESS_KEY_ID_FILE, KF_DRILL_OFFSITE_S3_SECRET_ACCESS_KEY_FILE
+#                                 owner-only files holding a READ key for that bucket
 #   KF_DRILL_OFFSITE_LABEL        the destination_label backup-offsite.sh recorded for it
 #   KF_DRILL_DECRYPTION_KEY_FILE  owner-only OpenPGP secret key for the backup recipient
 #   KF_POSTGRES_SERVER_DIR        directory holding PostgreSQL 18 initdb and pg_ctl
@@ -69,7 +74,9 @@ echo "==> choosing a backup"
 # The newest backup with a copy recorded off-site at the configured destination label.
 ROW="$("$KF_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -tA -F $'\t' -v label="$LABEL" <<'SQL'
 -- drill-selection
-select b.id, b.location, b.manifest_digest, coalesce(c.ciphertext_sha256, '')
+select b.id, b.location, b.manifest_digest, coalesce(c.ciphertext_sha256, '-'),
+       coalesce(c.object_endpoint, '-'), coalesce(c.object_bucket, '-'),
+       coalesce(c.object_key, '-'), coalesce(c.object_version_id, '-')
   from ops.backup_run b
   join ops.backup_copy c on c.backup_run_id = b.id and c.offsite
  where :'label' = '' or c.destination_label = :'label'
@@ -78,7 +85,13 @@ select b.id, b.location, b.manifest_digest, coalesce(c.ciphertext_sha256, '')
 SQL
 )"
 RUN_ID=""
-IFS=$'\t' read -r RUN_ID LOCATION MANIFEST_DIGEST CIPHERTEXT_DIGEST <<< "$ROW" || true
+# `-` marks an absent value: a tab is whitespace to `read`, so an empty field would shift every
+# field after it one place to the left.
+IFS=$'\t' read -r RUN_ID LOCATION MANIFEST_DIGEST CIPHERTEXT_DIGEST OBJECT_ENDPOINT \
+  OBJECT_BUCKET OBJECT_KEY OBJECT_VERSION <<< "$ROW" || true
+for field in CIPHERTEXT_DIGEST OBJECT_ENDPOINT OBJECT_BUCKET OBJECT_KEY OBJECT_VERSION; do
+  if [ "${!field:-}" = - ]; then printf -v "$field" '%s' ''; fi
+done
 if [ -z "$RUN_ID" ]; then
   echo "no backup has an off-site copy recorded${LABEL:+ at $LABEL} — nothing to drill" >&2
   echo "run scripts/backup.sh then scripts/backup-offsite.sh first" >&2
@@ -96,6 +109,8 @@ if [ -z "$SOURCE" ] || [ -z "$LABEL" ]; then
   OFFSITE_UNAVAILABLE="KF_DRILL_OFFSITE_SOURCE and KF_DRILL_OFFSITE_LABEL are not both set"
 elif [ -z "$CIPHERTEXT_DIGEST" ]; then
   OFFSITE_UNAVAILABLE="the newest off-site copy predates encrypted copies and has no recorded ciphertext digest"
+elif [[ "$SOURCE" == s3://* ]] && [ -z "$OBJECT_VERSION" ]; then
+  OFFSITE_UNAVAILABLE="the newest off-site copy at $LABEL records no object version, so no exact copy can be pulled from $SOURCE"
 elif [ -z "${KF_DRILL_DECRYPTION_KEY_FILE:-}" ]; then
   OFFSITE_UNAVAILABLE="KF_DRILL_DECRYPTION_KEY_FILE is not set, so the copy cannot be decrypted"
 fi
@@ -122,12 +137,56 @@ kf_at_exit drill_cleanup
 
 if [ -z "$OFFSITE_UNAVAILABLE" ]; then
   echo "==> pulling the off-site copy back from $LABEL"
-  rsync --checksum -- "$SOURCE/$NAME.tar.gpg" "$DRILL_DIR/pulled.tar.gpg"
-  PULLED_DIGEST="$(sha256sum -- "$DRILL_DIR/pulled.tar.gpg" | cut -d' ' -f1)"
+  if [[ "$SOURCE" == s3://* ]]; then
+    # The exact version recorded as sent and verified, never whatever the key holds now: a later
+    # upload to the same key is a different version, and a delete marker hides nothing from a
+    # request by version id.
+    SOURCE_PATH="${SOURCE#s3://}"
+    SOURCE_BUCKET="${SOURCE_PATH%%/*}"
+    SOURCE_PREFIX=""
+    [[ "$SOURCE_PATH" == */* ]] && SOURCE_PREFIX="${SOURCE_PATH#*/}"
+    SOURCE_PREFIX="${SOURCE_PREFIX%/}"
+    EXPECTED_KEY="${SOURCE_PREFIX:+$SOURCE_PREFIX/}$NAME.tar.gpg"
+    if [ "$OBJECT_BUCKET" != "$SOURCE_BUCKET" ] || [ "$OBJECT_KEY" != "$EXPECTED_KEY" ]; then
+      echo "refusing to drill: object_location_mismatch: the ledger recorded $OBJECT_BUCKET/$OBJECT_KEY, KF_DRILL_OFFSITE_SOURCE names $SOURCE_BUCKET/$EXPECTED_KEY" >&2
+      exit 1
+    fi
+    PULL_LINE="$(
+      export KF_OFFSITE_S3_ENDPOINT="${KF_DRILL_OFFSITE_S3_ENDPOINT:-}"
+      export KF_OFFSITE_S3_REGION="${KF_DRILL_OFFSITE_S3_REGION:-}"
+      export KF_OFFSITE_S3_FORCE_PATH_STYLE="${KF_DRILL_OFFSITE_S3_FORCE_PATH_STYLE:-}"
+      export KF_OFFSITE_S3_ACCESS_KEY_ID_FILE="${KF_DRILL_OFFSITE_S3_ACCESS_KEY_ID_FILE:-}"
+      export KF_OFFSITE_S3_SECRET_ACCESS_KEY_FILE="${KF_DRILL_OFFSITE_S3_SECRET_ACCESS_KEY_FILE:-}"
+      unset KF_OFFSITE_S3_ACCESS_KEY_ID KF_OFFSITE_S3_SECRET_ACCESS_KEY
+      node "$ROOT/apps/kf-storage/dist/offsite-object.js" pull \
+        "$SOURCE" "$NAME.tar.gpg" "$OBJECT_VERSION" "$DRILL_DIR/pulled.tar.gpg"
+    )"
+    IFS=$'\t' read -r PULLED_ENDPOINT PULLED_VERSION PULLED_DIGEST _ <<< "$PULL_LINE" || true
+    if [ -z "${PULLED_DIGEST:-}" ] || [ ! -s "$DRILL_DIR/pulled.tar.gpg" ]; then
+      echo "refusing to drill: the object-store reader reported no pulled copy" >&2
+      exit 1
+    fi
+    if [ "$PULLED_ENDPOINT" != "$OBJECT_ENDPOINT" ]; then
+      echo "refusing to drill: object_endpoint_mismatch: the copy was recorded at $OBJECT_ENDPOINT and was pulled from $PULLED_ENDPOINT" >&2
+      exit 1
+    fi
+    if [ "$PULLED_VERSION" != "$OBJECT_VERSION" ]; then
+      echo "refusing to drill: version_mismatch: version $PULLED_VERSION came back; $OBJECT_VERSION is recorded" >&2
+      exit 1
+    fi
+    # Re-measured here as well, by the program that will decrypt it.
+    if [ "$(sha256sum -- "$DRILL_DIR/pulled.tar.gpg" | cut -d' ' -f1)" != "$PULLED_DIGEST" ]; then
+      echo "the pulled file differs from what the object-store reader measured" >&2
+      exit 1
+    fi
+  else
+    rsync --checksum -- "$SOURCE/$NAME.tar.gpg" "$DRILL_DIR/pulled.tar.gpg"
+    PULLED_DIGEST="$(sha256sum -- "$DRILL_DIR/pulled.tar.gpg" | cut -d' ' -f1)"
+  fi
   # The ledger recorded what was sent; anything else that comes back — a replaced object, a
   # truncated one, somebody else's backup under this name — is refused before decryption.
   if [ "$PULLED_DIGEST" != "$CIPHERTEXT_DIGEST" ]; then
-    echo "the copy at $LABEL is not the one recorded as sent (ciphertext digest differs)" >&2
+    echo "ciphertext_digest_mismatch: the copy at $LABEL is not the one recorded as sent (ciphertext digest differs)" >&2
     exit 1
   fi
 
@@ -157,7 +216,7 @@ if [ -z "$OFFSITE_UNAVAILABLE" ]; then
     exit 1
   fi
   RESTORE_SOURCE="$DRILL_DIR/backup"
-  NOTES="source=offsite label=$LABEL ciphertext_sha256=$PULLED_DIGEST"
+  NOTES="source=offsite label=$LABEL ciphertext_sha256=$PULLED_DIGEST${OBJECT_VERSION:+ object_version=$OBJECT_VERSION}"
 else
   echo "==> LOCAL FALLBACK: $OFFSITE_UNAVAILABLE" >&2
   if [ ! -d "$LOCATION" ]; then

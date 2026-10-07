@@ -468,3 +468,70 @@ describe('provisioning covers every secret a shipped unit names', () => {
     expect(missing, 'a unit reads a secret provisioning never creates').toEqual([]);
   });
 });
+
+describe('an S3 off-site bucket (ADR 0039)', () => {
+  const B2_FILES = [
+    '/etc/kf/offsite/b2-key-id',
+    '/etc/kf/offsite/b2-application-key',
+    '/etc/kf/drill/b2-key-id',
+    '/etc/kf/drill/b2-application-key',
+  ];
+
+  it('asks for the bucket keys and routing, and gives the drill the same bucket', () => {
+    const h = host();
+    expect(h.run().code).toBe(0);
+    for (const file of B2_FILES) {
+      expect(existsSync(h.path(file)), file).toBe(true);
+      expect(mode(h.path(file))).toBe('600');
+    }
+    const offsite = h.path('/etc/kf/offsite.env');
+    writeFileSync(
+      offsite,
+      readFileSync(offsite, 'utf8')
+        .replace(/^KF_OFFSITE_DESTINATION=$/m, 'KF_OFFSITE_DESTINATION=s3://kf-backups-example/kf')
+        .replace(/^KF_OFFSITE_LABEL=$/m, 'KF_OFFSITE_LABEL=b2-backups'),
+    );
+    const before = h.run(['--check']).output;
+    for (const file of B2_FILES) expect(before).toContain(file);
+    expect(before).toContain('KF_OFFSITE_S3_ENDPOINT');
+    expect(before).toContain('KF_OFFSITE_S3_REGION');
+
+    writeFileSync(
+      offsite,
+      readFileSync(offsite, 'utf8')
+        .replace(
+          /^KF_OFFSITE_S3_ENDPOINT=$/m,
+          'KF_OFFSITE_S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com',
+        )
+        .replace(/^KF_OFFSITE_S3_REGION=$/m, 'KF_OFFSITE_S3_REGION=us-west-004'),
+    );
+    expect(h.run().code).toBe(0);
+    const backup = readFileSync(h.path('/etc/kf/backup.env'), 'utf8');
+    expect(backup).toMatch(/^KF_DRILL_OFFSITE_SOURCE=s3:\/\/kf-backups-example\/kf$/m);
+    expect(backup).toMatch(
+      /^KF_DRILL_OFFSITE_S3_ENDPOINT=https:\/\/s3\.us-west-004\.backblazeb2\.com$/m,
+    );
+    expect(backup).toMatch(/^KF_DRILL_OFFSITE_S3_REGION=us-west-004$/m);
+    const after = h.run(['--check']).output;
+    expect(after).not.toContain('KF_OFFSITE_S3_ENDPOINT');
+    expect(after).not.toContain('KF_DRILL_OFFSITE_S3_REGION');
+    // The keys are still owed: routing is not a credential.
+    for (const file of B2_FILES) expect(after).toContain(file);
+  });
+
+  it('does not ask for bucket keys when the destination is rsync', () => {
+    const h = host();
+    expect(h.run().code).toBe(0);
+    const offsite = h.path('/etc/kf/offsite.env');
+    writeFileSync(
+      offsite,
+      readFileSync(offsite, 'utf8').replace(
+        /^KF_OFFSITE_DESTINATION=$/m,
+        'KF_OFFSITE_DESTINATION=kf@vault.example.org:/srv/kf',
+      ),
+    );
+    const output = h.run(['--check']).output;
+    for (const file of B2_FILES) expect(output).not.toContain(file);
+    expect(output).not.toContain('KF_OFFSITE_S3_ENDPOINT');
+  });
+});

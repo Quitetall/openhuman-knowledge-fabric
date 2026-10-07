@@ -17,6 +17,10 @@ Environment=DATABASE_URL_FILE=/etc/kf/offsite/database-url
 # failed every night, and each failure read as a transfer problem rather than as "never
 # configured".
 EnvironmentFile=/etc/kf/offsite.env
+# For an s3:// destination (ADR 0039: a Backblaze B2 bucket): the key the copier writes with,
+# as two owner-only files it opens itself. Never a value in offsite.env, never on a command line.
+Environment=KF_OFFSITE_S3_ACCESS_KEY_ID_FILE=/etc/kf/offsite/b2-key-id
+Environment=KF_OFFSITE_S3_SECRET_ACCESS_KEY_FILE=/etc/kf/offsite/b2-application-key
 ExecStartPre=/usr/bin/test -s /etc/kf/offsite/database-url
 # Said in words, before any copying starts. `$$` is systemd's escape for a literal `$`, so the
 # shell — not systemd — reads the variables, and an unset one is caught rather than expanded
@@ -24,6 +28,8 @@ ExecStartPre=/usr/bin/test -s /etc/kf/offsite/database-url
 ExecStartPre=/bin/sh -c 'if [ -z "$${KF_OFFSITE_DESTINATION:-}" ] || [ -z "$${KF_OFFSITE_LABEL:-}" ]; then echo "kf-backup-offsite: KF_OFFSITE_DESTINATION and KF_OFFSITE_LABEL must be set in /etc/kf/offsite.env (see deploy/systemd/offsite.env.example). Nothing was copied." >&2; exit 1; fi'
 # A local destination must be writable INSIDE this sandbox. ProtectSystem=strict makes every
 # path read-only except ReadWritePaths=, so a local vault needs a drop-in adding it.
+# An s3:// destination needs its routing and both credential files, said before anything runs.
+ExecStartPre=/bin/sh -c 'case "$$KF_OFFSITE_DESTINATION" in s3://*) ;; *) exit 0 ;; esac; if [ -z "$${KF_OFFSITE_S3_ENDPOINT:-}" ] || [ -z "$${KF_OFFSITE_S3_REGION:-}" ]; then echo "kf-backup-offsite: an s3:// destination needs KF_OFFSITE_S3_ENDPOINT and KF_OFFSITE_S3_REGION in /etc/kf/offsite.env. Nothing was copied." >&2; exit 1; fi; for f in "$$KF_OFFSITE_S3_ACCESS_KEY_ID_FILE" "$$KF_OFFSITE_S3_SECRET_ACCESS_KEY_FILE"; do if [ ! -s "$$f" ]; then echo "kf-backup-offsite: $$f is empty or missing; write the bucket key there (owner kf-offsite, mode 0600). Nothing was copied." >&2; exit 1; fi; done'
 ExecStartPre=/bin/sh -c 'case "$$KF_OFFSITE_DESTINATION" in *:*) exit 0 ;; esac; if [ ! -d "$$KF_OFFSITE_DESTINATION" ] || [ ! -w "$$KF_OFFSITE_DESTINATION" ]; then echo "kf-backup-offsite: $$KF_OFFSITE_DESTINATION is not a writable directory inside this unit. Add ReadWritePaths=$$KF_OFFSITE_DESTINATION with: systemctl edit kf-backup-offsite.service" >&2; exit 1; fi'
 # The newest directory, because it is the one the backup that just ran produced. Resolved at
 # run time rather than passed in, so a manual `systemctl start` copies the right thing. The

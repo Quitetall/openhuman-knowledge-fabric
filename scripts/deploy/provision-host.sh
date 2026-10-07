@@ -414,10 +414,70 @@ complete_env_files() {
       fi
     done
   fi
+  # An s3:// off-site bucket (ADR 0039): the drill reads the same bucket, so it gets the same
+  # routing. Never the key: the drill holds its own read key, not the copier's write key.
+  if [ -f "$backup" ] && [ -f "$offsite" ] &&
+     [[ "$(env_value "$offsite" KF_OFFSITE_DESTINATION)" == s3://* ]]; then
+    for name in ENDPOINT REGION FORCE_PATH_STYLE; do
+      value="$(env_value "$offsite" "KF_OFFSITE_S3_$name")"
+      [ -n "$value" ] && ! is_placeholder "$value" || continue
+      [ -z "$(env_value "$backup" "KF_DRILL_OFFSITE_S3_$name")" ] || continue
+      if [ "$MODE" = check ]; then
+        pending "/etc/kf/backup.env: KF_DRILL_OFFSITE_S3_$name, copied from /etc/kf/offsite.env"
+      else
+        set_env_value "$backup" "KF_DRILL_OFFSITE_S3_$name" "$value"
+      fi
+    done
+  fi
   inherit_store_routing /etc/kf/drill.env
   inherit_store_routing /etc/kf/worker.env
   inherit_store_routing /etc/kf/storage/storage.env
   inherit_oidc
+}
+
+# The off-site destination is an S3 bucket, or not yet chosen (ADR 0039's first host uses a
+# Backblaze B2 bucket). An rsync destination needs none of the bucket inputs.
+offsite_is_object_store() {
+  local destination
+  destination="$(env_value "$(p /etc/kf/offsite.env)" KF_OFFSITE_DESTINATION)"
+  [ -z "$destination" ] || [[ "$destination" == s3://* ]]
+}
+
+# The bucket's key files. The units name them whatever the destination, so the owner-only file
+# always exists; its value is asked for only when the destination is a bucket.
+ensure_bucket_secret() {
+  local owner="$1" path="$2" what="$3" actual
+  actual="$(p "$path")"
+  if offsite_is_object_store; then
+    ensure_human_secret "$owner" "$path" "$what"
+    return 0
+  fi
+  if [ ! -e "$actual" ]; then
+    if [ "$MODE" = check ]; then pending "empty owner-only placeholder $path"; return 0; fi
+    : > "$actual"
+    chmod 600 "$actual"
+    chown "$owner:$owner" "$actual"
+    created "placeholder $path (0600 $owner)"
+    return 0
+  fi
+  check_secret_posture "$owner" "$path"
+}
+
+report_offsite_bucket() {
+  local offsite backup name
+  offsite="$(p /etc/kf/offsite.env)"
+  backup="$(p /etc/kf/backup.env)"
+  [ -f "$offsite" ] || return 0
+  offsite_is_object_store || return 0
+  for name in ENDPOINT REGION; do
+    [ -n "$(env_value "$offsite" "KF_OFFSITE_S3_$name")" ] ||
+      human /etc/kf/offsite.env "KF_OFFSITE_S3_$name (the B2 bucket's S3 $(printf '%s' "$name" | tr 'A-Z' 'a-z'), from its bucket page: s3.<region>.backblazeb2.com)"
+  done
+  [ -f "$backup" ] || return 0
+  for name in ENDPOINT REGION; do
+    [ -n "$(env_value "$backup" "KF_DRILL_OFFSITE_S3_$name")" ] ||
+      human /etc/kf/backup.env "KF_DRILL_OFFSITE_S3_$name (the same bucket's; provisioning copies it from /etc/kf/offsite.env once that is set)"
+  done
 }
 
 report_env_placeholders() {
@@ -718,6 +778,10 @@ if [ -d "$(p /etc/kf/migrator)" ]; then
   ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person"
   ensure_human_secret kf-drill /etc/kf/drill/database-url "connection string the restore drill records into (the production ledger; kf_backup's grants)"
   ensure_human_secret kf-drill /etc/kf/drill/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/drill.env (a READ-ONLY key on the artifacts bucket)"
+  ensure_bucket_secret kf-offsite /etc/kf/offsite/b2-key-id "keyID of the B2 application key that WRITES the off-site backup bucket (restricted to that bucket; no deleteFiles, no bypassGovernance)"
+  ensure_bucket_secret kf-offsite /etc/kf/offsite/b2-application-key "applicationKey of that same B2 key"
+  ensure_bucket_secret kf-drill /etc/kf/drill/b2-key-id "keyID of a SEPARATE, READ-ONLY B2 key on the off-site backup bucket, for the restore drill"
+  ensure_bucket_secret kf-drill /etc/kf/drill/b2-application-key "applicationKey of that read-only B2 key"
 fi
 
 if [ -d "$(p /etc/kf/credstore.encrypted)" ]; then ensure_recovery_key; fi
@@ -727,6 +791,7 @@ if [ -d "$(p /etc/kf/preservation-trust.d)" ] &&
 fi
 install_units
 report_env_placeholders
+report_offsite_bucket
 check_verifier_override
 POLICY_TO_PRINT=""
 if [ -f "$(p /etc/kf/storage/storage.env)" ]; then ensure_storage_policy; fi

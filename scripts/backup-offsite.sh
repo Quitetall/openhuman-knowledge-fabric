@@ -20,6 +20,12 @@
 #                                  [--same-host | --separate-domain <domain-ref>]
 #
 #   <destination>  anything rsync accepts: /mnt/vault/kf, user@host:/srv/backups/kf
+#                  or a versioned S3 bucket: s3://bucket[/prefix] (ADR 0039; Backblaze B2 on the
+#                  first host). Routed by KF_OFFSITE_S3_ENDPOINT/_REGION/_FORCE_PATH_STYLE,
+#                  authenticated by the owner-only files KF_OFFSITE_S3_ACCESS_KEY_ID_FILE and
+#                  KF_OFFSITE_S3_SECRET_ACCESS_KEY_FILE, and locked for
+#                  KF_OFFSITE_S3_RETENTION_DAYS when that is set (see
+#                  apps/kf-storage/src/offsite-object.ts).
 #   <label>        the name this destination is known by, recorded in the ledger. Not the
 #                  destination itself — that can carry a username, and the ledger is readable
 #                  by every read role in the system.
@@ -33,6 +39,8 @@
 # What `offsite` is recorded as, and why (ops.backup_copy.offsite_basis):
 #
 #   user@host:/path                        remote-host        off-site
+#   s3://bucket whose endpoint is elsewhere remote-object      off-site, naming the object version
+#   s3://bucket on this host's own store   local-unattested   NOT off-site
 #   anything + --separate-domain <ref>     attested-domain    off-site, and encryption evidence
 #   /local/path                            local-unattested   NOT off-site
 #   anything + --same-host                 same-host          NOT off-site
@@ -73,7 +81,10 @@ if [ "$SAME_HOST" = true ] && [ -n "$FAILURE_DOMAIN" ]; then
   exit 64
 fi
 
+# `s3://` first: it contains a colon, and it is not an rsync host.
+OBJECT=false
 case "$DESTINATION" in
+  s3://*) OBJECT=true; REMOTE=false ;;
   *:*) REMOTE=true ;;
   *) REMOTE=false ;;
 esac
@@ -82,6 +93,9 @@ if [ "$SAME_HOST" = true ]; then
   OFFSITE=false; BASIS=same-host
 elif [ -n "$FAILURE_DOMAIN" ]; then
   OFFSITE=true; BASIS=attested-domain
+elif [ "$OBJECT" = true ]; then
+  # Decided after the copy, from where the endpoint resolved when it was made.
+  OFFSITE=""; BASIS=""
 elif [ "$REMOTE" = true ]; then
   OFFSITE=true; BASIS=remote-host
 else
@@ -156,24 +170,65 @@ SQL
   fi
 fi
 
-echo "==> copying the encrypted archive to $DESTINATION"
-# --partial off by omission: a half-transferred file should not be left looking like a backup.
-# rsync writes to a temporary name and renames on completion, and --fsync flushes each file.
-rsync --checksum --times --fsync -- "$CIPHERTEXT" "$DESTINATION/$NAME.tar.gpg"
+OBJECT_ENDPOINT=""; OBJECT_BUCKET=""; OBJECT_KEY=""; OBJECT_VERSION=""; OBJECT_SIZE=""
+OBJECT_RETENTION_MODE=""; OBJECT_RETAIN_UNTIL=""
+if [ "$OBJECT" = true ]; then
+  # A copy already recorded at this label is not made again: every PUT to a versioned, locked
+  # bucket is a new version held for the whole retention period, and the ledger keeps the first.
+  ALREADY="$("$KF_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -tA -v run="$RUN_ID" -v label="$LABEL" <<'SQL'
+-- object-copy-recorded
+select object_version_id from ops.backup_copy
+ where backup_run_id = :'run'::uuid and destination_label = :'label'
+   and object_version_id is not null;
+SQL
+)"
+  if [ -n "$ALREADY" ]; then
+    echo "==> $LABEL already holds this backup as version $ALREADY; nothing copied"
+    exit 0
+  fi
 
-echo "==> verifying at the destination"
-# Re-measured THERE, not here. Measuring the source again would prove only that the source is
-# still fine, which was never the question.
-if [ "$REMOTE" = true ]; then
-  REMOTE_HOST="${DESTINATION%%:*}"
-  REMOTE_PATH="${DESTINATION#*:}"
-  printf -v REMOTE_FILE_QUOTED '%q' "$REMOTE_PATH/$NAME.tar.gpg"
-  printf -v REMOTE_DIRECTORY_QUOTED '%q' "$REMOTE_PATH"
-  DESTINATION_DIGEST="$(ssh "$REMOTE_HOST" "sha256sum -- $REMOTE_FILE_QUOTED" | cut -d' ' -f1)"
-  ssh "$REMOTE_HOST" "sync -f -- $REMOTE_DIRECTORY_QUOTED"
+  echo "==> copying the encrypted archive to $DESTINATION, and reading it back there"
+  # The program reads the version the bucket returned back in full and refuses, by name, a
+  # digest or size that differs, a bucket without versioning, a configured retention the bucket
+  # cannot hold or did not apply. Credentials are files it opens itself; none is on this argv.
+  COPY_LINE="$(node "$ROOT/apps/kf-storage/dist/offsite-object.js" put \
+    "$CIPHERTEXT" "$DESTINATION" "$NAME.tar.gpg")"
+  IFS=$'\t' read -r OBJECT_ENDPOINT OBJECT_THIS_HOST OBJECT_BUCKET OBJECT_KEY OBJECT_VERSION \
+    DESTINATION_DIGEST OBJECT_SIZE OBJECT_RETENTION_MODE OBJECT_RETAIN_UNTIL <<< "$COPY_LINE"
+  [ "$OBJECT_RETENTION_MODE" != - ] || OBJECT_RETENTION_MODE=""
+  [ "$OBJECT_RETAIN_UNTIL" != - ] || OBJECT_RETAIN_UNTIL=""
+  if [ -z "$OBJECT_VERSION" ] || [ -z "$DESTINATION_DIGEST" ]; then
+    echo "the object-store copier returned no version or digest for $DESTINATION" >&2
+    exit 1
+  fi
+  if [ -z "$BASIS" ]; then
+    # Measured, not configured: an endpoint that resolved to this host is this host's own store.
+    if [ "$OBJECT_THIS_HOST" = false ]; then
+      OFFSITE=true; BASIS=remote-object
+    else
+      OFFSITE=false; BASIS=local-unattested
+    fi
+  fi
 else
-  DESTINATION_DIGEST="$(sha256sum -- "$DESTINATION/$NAME.tar.gpg" | cut -d' ' -f1)"
-  sync -f -- "$DESTINATION/$NAME.tar.gpg"
+  echo "==> copying the encrypted archive to $DESTINATION"
+  # --partial off by omission: a half-transferred file should not be left looking like a backup.
+  # rsync writes to a temporary name and renames on completion, and --fsync flushes each file.
+  rsync --checksum --times --fsync -- "$CIPHERTEXT" "$DESTINATION/$NAME.tar.gpg"
+
+  echo "==> verifying at the destination"
+  # Re-measured THERE, not here. Measuring the source again would prove only that the source is
+  # still fine, which was never the question.
+  if [ "$REMOTE" = true ]; then
+    REMOTE_HOST="${DESTINATION%%:*}"
+    REMOTE_PATH="${DESTINATION#*:}"
+    printf -v REMOTE_FILE_QUOTED '%q' "$REMOTE_PATH/$NAME.tar.gpg"
+    printf -v REMOTE_DIRECTORY_QUOTED '%q' "$REMOTE_PATH"
+    DESTINATION_DIGEST="$(ssh "$REMOTE_HOST" "sha256sum -- $REMOTE_FILE_QUOTED" | cut -d' ' -f1)"
+    ssh "$REMOTE_HOST" "sync -f -- $REMOTE_DIRECTORY_QUOTED"
+  else
+    DESTINATION_DIGEST="$(sha256sum -- "$DESTINATION/$NAME.tar.gpg" | cut -d' ' -f1)"
+    sync -f -- "$DESTINATION/$NAME.tar.gpg"
+  fi
 fi
 
 if [ "$DESTINATION_DIGEST" != "$CIPHERTEXT_DIGEST" ]; then
@@ -184,12 +239,20 @@ fi
 echo "==> recording the copy ($BASIS)"
 "$KF_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -q \
   -v run="$RUN_ID" -v label="$LABEL" -v offsite="$OFFSITE" -v digest="$RUN_MANIFEST_DIGEST" \
-  -v basis="$BASIS" -v domain="$FAILURE_DOMAIN" -v ciphertext="$DESTINATION_DIGEST" <<'SQL'
+  -v basis="$BASIS" -v domain="$FAILURE_DOMAIN" -v ciphertext="$DESTINATION_DIGEST" \
+  -v object_endpoint="$OBJECT_ENDPOINT" -v object_bucket="$OBJECT_BUCKET" \
+  -v object_key="$OBJECT_KEY" -v object_version="$OBJECT_VERSION" -v object_size="$OBJECT_SIZE" \
+  -v retention_mode="$OBJECT_RETENTION_MODE" -v retain_until="$OBJECT_RETAIN_UNTIL" <<'SQL'
 insert into ops.backup_copy
   (backup_run_id, destination_label, offsite, manifest_digest,
-   offsite_basis, failure_domain_ref, ciphertext_sha256)
+   offsite_basis, failure_domain_ref, ciphertext_sha256,
+   object_endpoint, object_bucket, object_key, object_version_id, object_size_bytes,
+   object_retention_mode, object_retain_until)
 values (:'run'::uuid, :'label', :'offsite'::boolean, :'digest',
-        :'basis', nullif(:'domain', ''), :'ciphertext')
+        :'basis', nullif(:'domain', ''), :'ciphertext',
+        nullif(:'object_endpoint', ''), nullif(:'object_bucket', ''), nullif(:'object_key', ''),
+        nullif(:'object_version', ''), nullif(:'object_size', '')::bigint,
+        nullif(:'retention_mode', ''), nullif(:'retain_until', '')::timestamptz)
 -- Re-copying the same backup to the same destination is a repeat of an event that already
 -- happened, not a new one. The ciphertext is unchanged by definition; if it were not, the
 -- verification above would have failed before reaching here.
@@ -238,6 +301,9 @@ Recorded as NOT off-site: a local path is this host until somebody attests other
 destination really is a separate device or machine, approve its failure domain in
 ops.physical_failure_domain_evidence and re-run with --separate-domain <domain-ref>.
 EOF
+    ;;
+  remote-object)
+    echo "Recorded as off-site: $OBJECT_BUCKET/$OBJECT_KEY version $OBJECT_VERSION${OBJECT_RETAIN_UNTIL:+, locked $OBJECT_RETENTION_MODE until $OBJECT_RETAIN_UNTIL}." >&2
     ;;
   remote-host)
     cat >&2 <<'EOF'
