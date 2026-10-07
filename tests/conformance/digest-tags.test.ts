@@ -131,6 +131,18 @@ const ALLOWED: readonly Allowed[] = [
       'raw bytes: hashes bytes as received or stored, never canonical JSON — exempt by design',
   },
   {
+    path: 'packages/artifacts/src/backup-object-store.ts',
+    line: "const sha256 = createHash('sha256');",
+    reason:
+      'raw bytes: hashes bytes as received or stored, never canonical JSON — exempt by design',
+  },
+  {
+    path: 'packages/artifacts/src/backup-object-store.ts',
+    line: "const hash = createHash('sha256');",
+    reason:
+      'raw bytes: hashes bytes as received or stored, never canonical JSON — exempt by design',
+  },
+  {
     path: 'apps/web/src/lib/auth/context.ts',
     line: "challenge: createHash('sha256').update(verifier).digest('base64url'),",
     reason: 'protocol: PKCE S256 code challenge, fixed by RFC 7636',

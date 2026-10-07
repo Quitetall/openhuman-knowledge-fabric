@@ -81,6 +81,7 @@ These things have to happen on a schedule, and until they are scheduled they are
 | `kf-readiness.timer`        | every 15 min      | Nothing notices when any of the above stops running.                                        |
 | `kf-alert-heartbeat.timer`  | daily             | Nothing notices when the thing that notices stops working.                                  |
 | `kf-storage.timer`          | daily 03:30       | Every artifact version has one copy, and nothing has re-hashed the copies that exist.       |
+| `kf-tls-renew.timer`        | daily 03:30       | Tailnet hosts (ADR 0039): the `tailscale cert` certificate lapses after 90 days.            |
 
 The readiness and heartbeat timers are what make the others real. A backup timer that silently stops is
 indistinguishable from a backup timer that is working, right up until the restore — unless
@@ -118,9 +119,9 @@ executable. Until 2026-09-23 it was forty hand-typed lines here, and the hardeni
 added a dozen more — a receipt key, a readiness token, a pinned checkpoint key id, a sealed drill
 credential, two identities, an object-store policy. It:
 
-- creates the thirteen service identities (`kf-api`, `kf-web`, `kf-worker`, `kf-migrator`,
+- creates the fourteen service identities (`kf-api`, `kf-web`, `kf-worker`, `kf-migrator`,
   `kf-checkpoint`, `kf-backup`, `kf-offsite`, `kf-readiness`, `kf-storage`, `kf-audit-verify`,
-  `kf-alert`, `kf-drill`, `kf-attestor`), each with no home and no shell, the `kf-archive` group
+  `kf-alert`, `kf-drill`, `kf-attestor`, `kf-tls`), each with no home and no shell, the `kf-archive` group
   (`kf-backup` writes the archive, `kf-offsite` reads it to ship it) and the `kf-attest` group
   (`kf-attestor` serves its socket in it, `kf-api` alone may connect);
 - creates `/etc/kf` traversable and every service subdirectory `0750 root:<identity>` except
@@ -236,6 +237,8 @@ Run migration procedure in private-host guide. Only after it and real-provider p
 sudo systemctl enable --now kf-attestor.service kf-api.service kf-worker.service kf-web.service
 sudo systemctl enable --now kf-checkpoint.timer kf-backup.timer kf-storage.timer \
   kf-audit-verify.timer kf-restore-drill.timer kf-readiness.timer kf-alert-heartbeat.timer
+# A tailnet host (ADR 0039) also renews its certificate:
+sudo systemctl enable --now kf-tls-renew.timer
 ```
 
 Do not enable `kf-migrate.service`; start it once per reviewed release. Do not start nginx until
@@ -305,8 +308,16 @@ or a local destination is not writable inside the unit (add `ReadWritePaths=` in
 Until 2026-09-23 it shipped with an empty destination and no trust store, and failed every
 night.
 
+An `s3://bucket[/prefix]` destination (ADR 0039: Backblaze B2) is copied by
+`apps/kf-storage/dist/offsite-object.js` with the key in `/etc/kf/offsite/b2-key-id` and
+`/etc/kf/offsite/b2-application-key`. It refuses an unversioned bucket, and a bucket without
+object lock while `KF_OFFSITE_S3_RETENTION_DAYS` is set. It reads the version the bucket returned
+back in full, and records that version id, its size and the retention the bucket reports in
+`ops.backup_copy`.
+
 Whether the copy counts as off-site is decided by what the destination is, and recorded in
-`ops.backup_copy.offsite_basis`: `user@host:/path` is `remote-host`; a local path is
+`ops.backup_copy.offsite_basis`: `user@host:/path` is `remote-host`; an S3 bucket whose endpoint
+resolves to no address on this host is `remote-object`; a local path, or a bucket on this host, is
 `local-unattested` and **not** off-site — a second disk in the same chassis is the same host —
 unless `KF_OFFSITE_FAILURE_DOMAIN` names a failure domain a person approved in
 `ops.physical_failure_domain_evidence` (`attested-domain`). An attested copy also writes its own
@@ -314,7 +325,8 @@ unless `KF_OFFSITE_FAILURE_DOMAIN` names a failure domain a person approved in
 approval's approver; nobody types that row by hand any more.
 
 The restore drill picks the most recent backup with an off-site copy at
-`KF_DRILL_OFFSITE_LABEL`, pulls that copy back from `KF_DRILL_OFFSITE_SOURCE`, checks it is the
+`KF_DRILL_OFFSITE_LABEL`, pulls that copy back from `KF_DRILL_OFFSITE_SOURCE` (from a bucket,
+exactly the recorded version id, with its own read key in `/etc/kf/drill/b2-*`), checks it is the
 ciphertext recorded as sent, decrypts it, and restores it into a throwaway PostgreSQL cluster
 (socket-only, own port, under `StateDirectory=kf-restore-drill`) that it deletes afterwards. It
 never creates a database in the production cluster. It records the drill against the
