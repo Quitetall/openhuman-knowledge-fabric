@@ -85,8 +85,8 @@
     "@kf/retrieval": "workspace:*",
     "@kf/search": "workspace:*",
     "@kf/work-control": "workspace:*",
-    "@modelcontextprotocol/client": "2.3.1",
-    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@testcontainers/postgresql": "^12.1.0",
     "@types/node": "^24.13.3",
     "ajv": "^8.20.0",
@@ -94,14 +94,14 @@
     "dbmate": "^2.35.0",
     "eslint": "^10.8.1",
     "eslint-config-prettier": "^10.1.8",
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.6",
     "husky": "^9.1.7",
     "jose": "^6.2.8",
     "lint-staged": "^17.3.0",
     "prettier": "^3.9.6",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.67.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "lint-staged": {
     "*.{ts,tsx,mjs,js,json,md,yml,yaml}": [
