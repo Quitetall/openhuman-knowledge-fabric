@@ -1,6 +1,6 @@
 # OpenWarrant generated record types
 
-Shared implementation contract: [OW-WAR-0110](https://github.com/Quitetall/OpenWarrant/tree/8d8b81ce/docs/warrants/OW-WAR-0110).
+Shared implementation contract: [OW-WAR-0110](https://github.com/OpenHuman-Technologies-LLC/OpenWarrant/tree/8d8b81ce/docs/warrants/OW-WAR-0110).
 This change implements the KF consumer stage of that contract; it does not create
 an independent, diverging Warrant.
 

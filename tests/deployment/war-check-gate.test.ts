@@ -27,19 +27,20 @@ interface Diagnostic {
 }
 
 const base = (): Diagnostic[] => [
-  { severity: 'pass', rule: 'sas-normative.complete', file: null, message: 'every section' },
   {
     severity: 'pass',
-    rule: 'sas-normative.drift',
+    rule: 'sas-normative.section-labels',
     file: null,
-    message: 'NORMATIVE.md matches a fresh compilation',
+    message: 'no unsupported numbered SAS heading hides or mislabels a normative body statement',
   },
-  {
-    severity: 'pass',
-    rule: 'sas-normative.drift',
-    file: null,
-    message: 'NORMATIVE.json matches a fresh compilation',
-  },
+  ...(['NORMATIVE.md', 'NORMATIVE.json', 'SECTIONS.md', 'SECTIONS.json'] as const).map(
+    (file): Diagnostic => ({
+      severity: 'pass',
+      rule: file.startsWith('NORMATIVE') ? 'sas-normative.drift' : 'sas-sections.drift',
+      file: null,
+      message: `${file} matches a fresh compilation`,
+    }),
+  ),
   {
     severity: 'warn',
     rule: 'sas.proposed-unaccepted',
@@ -101,7 +102,7 @@ describe('war-check-gate.mjs (KF-SAS-RQ-017, RQ-181)', () => {
   });
 
   it('an entry excuses one rule in one file, never the same rule elsewhere', () => {
-    const other = [...base(), { ...base()[4]!, file: 'docs/sas/revisions/0.1.0-draft.9.toml' }];
+    const other = [...base(), { ...base().at(-1)!, file: 'docs/sas/revisions/0.1.0-draft.9.toml' }];
     const run = gate(other, [entry()], 2);
     expect(run.status).toBe(1);
     expect(run.out).toContain('0.1.0-draft.9');
@@ -130,9 +131,10 @@ describe('war-check-gate.mjs (KF-SAS-RQ-017, RQ-181)', () => {
   });
 
   it('fails a report that compared nothing', () => {
-    const run = gate(base().slice(3), [entry()], 2);
+    const run = gate(base().slice(5), [entry()], 2);
     expect(run.status).toBe(1);
-    expect(run.out).toContain('sas-normative.complete');
+    expect(run.out).toContain('sas-normative.section-labels');
+    expect(run.out).toContain('no passing sas-sections.drift for SECTIONS.json');
   });
 
   it('fails a stale entry that matches no finding', () => {
@@ -153,7 +155,7 @@ describe('war-check-gate.mjs (KF-SAS-RQ-017, RQ-181)', () => {
     );
     expect(unknown.status).toBe(1);
     expect(gate(base(), [entry()], 0).status).toBe(1);
-    const clean = base().slice(0, 4);
+    const clean = base().slice(0, 6);
     expect(gate(clean, [], 2).out).toContain('the report and the status disagree');
   });
 

@@ -134,10 +134,10 @@ decision record is never rewritten to satisfy a later rule. A superseded record 
 ## The specification
 
 `docs/sas/KF_Software_Architecture_Specification.md` is governed by digest. Editing it is
-proposing a new revision (`war sas propose`); accepting one is the owner's act and no automation
-performs it. `tests/conformance/sas-governance.test.ts` holds the parts a test can
-(KF-SAS-RQ-180, RQ-183): the file's sha256 equals the newest revision's recorded digest; revisions
-form one predecessor chain and only the newest may be proposed; accepted digests match a frozen
+proposing a new revision (`war sign sas propose <version>`); accepting one is the owner's act
+(`war sign <version>`) and no automation performs it. `tests/conformance/sas-governance.test.ts`
+holds the parts a test can (KF-SAS-RQ-180, RQ-183): the file's sha256 equals the newest
+revision's recorded digest; revisions form one predecessor chain and only the newest may be proposed; accepted digests match a frozen
 table and, where git history is present, a committed version of the document; each acceptance
 names a human; requirement identifiers only ever grow from one revision to the next; and the
 newest revision, the §106 index and the inline statements name the same set.
@@ -148,12 +148,15 @@ subject, the rule, the one file, who it waits on, why, and a `recorded` and `rev
 test requires that list to equal the unsigned acceptances exactly, so an entry cannot outlive what
 it excuses. Adding an entry records that the owner owes an act; it never performs the act.
 
-CI's `sas` job runs `war check --generated` (KF-SAS-RQ-017, RQ-181) with `war` built from a
-pinned OpenWarrant commit, because the released `war` 1.0.0-alpha.2 leaks `**` into the
-projection and would report drift for its own defect. `scripts/war-check-gate.mjs` turns the
-report into the verdict: drift is never excusable, and an ERROR passes only while
-`docs/sas/owner-pending.json` names its exact rule and file and the entry's `review_by` date has
-not passed. `tests/deployment/normative-projection.test.ts` separately requires the committed
+CI's `sas` job runs `war check --generated` (KF-SAS-RQ-017, RQ-181) with OpenWarrant
+1.0.0-alpha.10, built from the commit its tag names (`.github/actions/provision-war` says why not
+the release tarball). Use the same version locally (`war --version`): the generated views under
+`docs/sas/generated/`, `docs/warrants/generated/` and `docs/generated/` are written by
+`war admin compile`, and a different `war` compiles different bytes. A pin move is one change
+that also recompiles them. `scripts/war-check-gate.mjs` turns the report into the verdict: drift
+is never excusable, and an ERROR passes only while `docs/sas/owner-pending.json` names its exact
+rule and file and the entry's `review_by` date has not passed.
+`tests/deployment/normative-projection.test.ts` separately requires the committed
 projection's header to name the document's current digest and a revision record that recorded it.
 
 A requirement cited from another repository is an unverified claim until a tool resolves it

@@ -221,7 +221,7 @@ describe('the specification is governed by digest (KF-SAS-RQ-180)', () => {
     expect(
       sha256(sas),
       `${SAS_PATH} differs from the digest ${newest.version} (${newest.state}) recorded. An edit to ` +
-        'the SAS is a new revision: `war sas propose`, never a quiet change under an old one.',
+        'the SAS is a new revision: `war sign sas propose`, never a quiet change under an old one.',
     ).toBe(newest.sha256);
   });
 

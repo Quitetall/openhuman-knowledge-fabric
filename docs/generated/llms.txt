@@ -1,0 +1,726 @@
+# OpenHuman Knowledge Fabric
+
+> OpenWarrant index (openwarrant/1.0). Generated; do not edit. Read any line's record with `war context <id>`.
+
+## CONTRIBUTING.md
+> -
+- doc:CONTRIBUTING.md · document · - · Contributing · CONTRIBUTING.md:1
+
+## README.md
+> -
+- doc:README.md · document · - · Knowledge Fabric · README.md:1
+
+## SECURITY.md
+> -
+- doc:SECURITY.md · document · - · Security · SECURITY.md:1
+
+## docs/agents/in-app-agent.md
+> -
+- doc:docs/agents/in-app-agent.md · document · - · The in-app agent, and how a person is told · docs/agents/in-app-agent.md:1
+
+## docs/agents/mcp.md
+> -
+- doc:docs/agents/mcp.md · document · - · The KF MCP server · docs/agents/mcp.md:1
+
+## docs/architecture/composed-monolith-roadmap.md
+> -
+- doc:docs/architecture/composed-monolith-roadmap.md · document · - · Composed-monolith completion roadmap · docs/architecture/composed-monolith-roadmap.md:1
+
+## docs/architecture/federated-ml-secure-object-contract.md
+> -
+- doc:docs/architecture/federated-ml-secure-object-contract.md · document · - · Federated ML provenance and secure-object authority contract · docs/architecture/federated-ml-secure-object-contract.md:1
+
+## docs/architecture/master-record-boundary.md
+> -
+- doc:docs/architecture/master-record-boundary.md · document · - · Master-record permission boundary · docs/architecture/master-record-boundary.md:1
+
+## docs/architecture/runtime-dogfood-contract.md
+> -
+- doc:docs/architecture/runtime-dogfood-contract.md · document · - · Runtime dogfood and operational-completion contract · docs/architecture/runtime-dogfood-contract.md:1
+
+## docs/backup-and-restore/README.md
+> -
+- doc:docs/backup-and-restore/README.md · document · - · Backup and restore · docs/backup-and-restore/README.md:1
+
+## docs/decisions/atoms/KF-ADR-0001-r01-schema-pack-defects.md
+> -
+- KF-ADR-0001 · adr · - · ADR KF-0001: R01 schema pack — five defects and their corrections · docs/decisions/atoms/KF-ADR-0001-r01-schema-pack-defects.md:1
+
+## docs/decisions/atoms/KF-ADR-0002-liminal-backed-document-compiler.md
+> -
+- KF-ADR-0002 · adr · - · ADR KF-0002: Liminal-backed document compiler supersedes the LamQuant documentation model · docs/decisions/atoms/KF-ADR-0002-liminal-backed-document-compiler.md:1
+
+## docs/decisions/atoms/KF-ADR-0003-typed-table-row-security.md
+> -
+- KF-ADR-0003 · adr · - · ADR KF-0003: Row-level security stops at `core.object`; 77 typed tables carry none · docs/decisions/atoms/KF-ADR-0003-typed-table-row-security.md:1
+
+## docs/decisions/atoms/KF-ADR-0004-production-release.md
+> -
+- KF-ADR-0004 · adr · - · ADR KF-0004: What v1.0 claims, and what still has to be true before it can · docs/decisions/atoms/KF-ADR-0004-production-release.md:1
+
+## docs/decisions/atoms/KF-ADR-0005-apache-2-0-licence.md
+> -
+- KF-ADR-0005 · adr · - · ADR KF-0005: Apache-2.0 replaces BUSL-1.1, before first publication · docs/decisions/atoms/KF-ADR-0005-apache-2-0-licence.md:1
+
+## docs/decisions/atoms/KF-ADR-0006-product-instance-boundary.md
+> -
+- KF-ADR-0006 · adr · - · ADR KF-0006: The product and the OpenHuman instance are different things · docs/decisions/atoms/KF-ADR-0006-product-instance-boundary.md:1
+
+## docs/decisions/atoms/KF-ADR-0007-policy-predicates-in-functions.md
+> -
+- KF-ADR-0007 · adr · - · ADR KF-0007: A recursive policy predicate belongs in a function, not inline · docs/decisions/atoms/KF-ADR-0007-policy-predicates-in-functions.md:1
+
+## docs/decisions/atoms/KF-ADR-0008-caller-asserted-classification.md
+> -
+- KF-ADR-0008 · adr · superseded · ADR KF-0008: The classification ceiling is asserted by the caller, not granted to them · docs/decisions/atoms/KF-ADR-0008-caller-asserted-classification.md:1
+
+## docs/decisions/atoms/KF-ADR-0009-google-drive-ingestion.md
+> -
+- KF-ADR-0009 · adr · superseded · ADR KF-0009: Google Drive ingestion is deferred until after v1.0 · docs/decisions/atoms/KF-ADR-0009-google-drive-ingestion.md:1
+
+## docs/decisions/atoms/KF-ADR-0010-liminal-compiler-deferred.md
+> -
+- KF-ADR-0010 · adr · - · ADR KF-0010: v1.0 ships the native document compiler; the Liminal-backed one is deferred · docs/decisions/atoms/KF-ADR-0010-liminal-compiler-deferred.md:1
+
+## docs/decisions/atoms/KF-ADR-0011-master-record-runtime.md
+> -
+- KF-ADR-0011 · adr · - · ADR KF-0011: Master-record runtime and disclosure boundary · docs/decisions/atoms/KF-ADR-0011-master-record-runtime.md:1
+
+## docs/decisions/atoms/KF-ADR-0012-file-ingestion.md
+> -
+- KF-ADR-0012 · adr · - · ADR KF-0012: A file enters the Fabric by copy or by reference, and never by default · docs/decisions/atoms/KF-ADR-0012-file-ingestion.md:1
+
+## docs/decisions/atoms/KF-ADR-0013-master-identity-is-the-corpus.md
+> -
+- KF-ADR-0013 · adr · - · ADR KF-0013: A master record's identity is its corpus, and sections are a reading of it · docs/decisions/atoms/KF-ADR-0013-master-identity-is-the-corpus.md:1
+
+## docs/decisions/atoms/KF-ADR-0014-corpus-projections.md
+> -
+- KF-ADR-0014 · adr · - · ADR KF-0014: Every reading of a master record is a declared projection over its corpus · docs/decisions/atoms/KF-ADR-0014-corpus-projections.md:1
+
+## docs/decisions/atoms/KF-ADR-0015-object-views.md
+> -
+- KF-ADR-0015 · adr · - · ADR KF-0015: An Object View is a projection anchored at the object, over the reader's own corpus · docs/decisions/atoms/KF-ADR-0015-object-views.md:1
+
+## docs/decisions/atoms/KF-ADR-0016-access-is-a-grant.md
+> -
+- KF-ADR-0016 · adr · - · ADR KF-0016: Access is a grant, and a denial is a path · docs/decisions/atoms/KF-ADR-0016-access-is-a-grant.md:1
+
+## docs/decisions/atoms/KF-ADR-0017-storage-locations.md
+> -
+- KF-ADR-0017 · adr · - · ADR KF-0017: Where the bytes are is a set of locations, each verifiable on its own · docs/decisions/atoms/KF-ADR-0017-storage-locations.md:1
+
+## docs/decisions/atoms/KF-ADR-0018-r6-allocation-is-an-act.md
+> -
+- KF-ADR-0018 · adr · - · ADR KF-0018: An enterprise identifier is allocated by the registry, in the act that asks, and never proposed · docs/decisions/atoms/KF-ADR-0018-r6-allocation-is-an-act.md:1
+
+## docs/decisions/atoms/KF-ADR-0019-warrants-as-institutional-record.md
+> -
+- KF-ADR-0019 · adr · - · ADR KF-0019: A Warrant is an institutional record here and a source record in Git · docs/decisions/atoms/KF-ADR-0019-warrants-as-institutional-record.md:1
+
+## docs/decisions/atoms/KF-ADR-0020-service-actors.md
+> -
+- KF-ADR-0020 · adr · - · ADR KF-0020: Scheduled work acts as a declared service actor, never as a human and never around the dispatcher · docs/decisions/atoms/KF-ADR-0020-service-actors.md:1
+
+## docs/decisions/atoms/KF-ADR-0021-publication-writes-one-public-copy.md
+> -
+- KF-ADR-0021 · adr · - · ADR KF-0021: A publication writes exactly one public copy, and unpublishing is a recorded failure, not a delete · docs/decisions/atoms/KF-ADR-0021-publication-writes-one-public-copy.md:1
+
+## docs/decisions/atoms/KF-ADR-0022-drive-as-external-source-holder.md
+> -
+- KF-ADR-0022 · adr · - · ADR KF-0022: Google Drive is an external Source Holder: ingestion copies, cites the revision, and names the exporter · docs/decisions/atoms/KF-ADR-0022-drive-as-external-source-holder.md:1
+
+## docs/decisions/atoms/KF-ADR-0023-business-logic-above-data-primitives-within.md
+> -
+- KF-ADR-0023 · adr · - · ADR KF-0023: Business logic sits above the Fabric; dataset and lineage capability, if built, sits inside it · docs/decisions/atoms/KF-ADR-0023-business-logic-above-data-primitives-within.md:1
+
+## docs/decisions/atoms/KF-ADR-0024-friction-is-an-architectural-property.md
+> -
+- KF-ADR-0024 · adr · - · ADR KF-0024: Friction is an architectural property, and a platform engineers skip records nothing · docs/decisions/atoms/KF-ADR-0024-friction-is-an-architectural-property.md:1
+
+## docs/decisions/atoms/KF-ADR-0025-people-have-a-lifecycle-and-organizations-retire-with-them.md
+> -
+- KF-ADR-0025 · adr · - · ADR KF-0025: People have a lifecycle, and an organization is retired with its people · docs/decisions/atoms/KF-ADR-0025-people-have-a-lifecycle-and-organizations-retire-with-them.md:1
+
+## docs/decisions/atoms/KF-ADR-0026-definer-functions-resolve-under-a-bound-context.md
+> -
+- KF-ADR-0026 · adr · - · ADR KF-0026: Definer functions resolve under a bound context, and the test harness owns the schema as an ordinary role · docs/decisions/atoms/KF-ADR-0026-definer-functions-resolve-under-a-bound-context.md:1
+
+## docs/decisions/atoms/KF-ADR-0027-access-is-a-grant-on-every-read.md
+> -
+- KF-ADR-0027 · adr · - · ADR KF-0027: Access is a grant on every read; the session ceiling is the clearance; people and organizations are the lowest tier · docs/decisions/atoms/KF-ADR-0027-access-is-a-grant-on-every-read.md:1
+
+## docs/decisions/atoms/KF-ADR-0028-the-retrieval-index-is-masked-not-copied.md
+> -
+- KF-ADR-0028 · adr · - · ADR KF-0028: The retrieval index holds vectors and identifiers; authorization crosses the wire as a mask · docs/decisions/atoms/KF-ADR-0028-the-retrieval-index-is-masked-not-copied.md:1
+
+## docs/decisions/atoms/KF-ADR-0029-transient-observations-are-a-third-category.md
+> -
+- KF-ADR-0029 · adr · - · ADR KF-0029: Transient observations are a third category of stored thing, and expiry only counts if every copy expires · docs/decisions/atoms/KF-ADR-0029-transient-observations-are-a-third-category.md:1
+
+## docs/decisions/atoms/KF-ADR-0030-three-layers.md
+> -
+- KF-ADR-0030 · adr · - · ADR KF-0030: The system is three layers, and the specification says so in one place · docs/decisions/atoms/KF-ADR-0030-three-layers.md:1
+
+## docs/decisions/atoms/KF-ADR-0031-a-draft-is-a-record-that-says-so.md
+> -
+- KF-ADR-0031 · adr · - · ADR KF-0031: An unverified record is a record that says so, and one gesture may produce many acts · docs/decisions/atoms/KF-ADR-0031-a-draft-is-a-record-that-says-so.md:1
+
+## docs/decisions/atoms/KF-ADR-0032-the-seven-day-floor-is-waived.md
+> -
+- KF-ADR-0032 · adr · - · ADR KF-0032: The seven-day floor on compiler cutover is waived, and what that gives up · docs/decisions/atoms/KF-ADR-0032-the-seven-day-floor-is-waived.md:1
+
+## docs/decisions/atoms/KF-ADR-0033-the-database-binds-the-principal.md
+> -
+- KF-ADR-0033 · adr · - · ADR KF-0033: The database binds the principal; the application only names one · docs/decisions/atoms/KF-ADR-0033-the-database-binds-the-principal.md:1
+
+## docs/decisions/atoms/KF-ADR-0034-an-observation-is-captured-then-promoted.md
+> -
+- KF-ADR-0034 · adr · - · ADR KF-0034: An observation is captured in one gesture, and promoted by a separate act · docs/decisions/atoms/KF-ADR-0034-an-observation-is-captured-then-promoted.md:1
+
+## docs/decisions/atoms/KF-ADR-0035-an-agent-acts-for-a-named-human.md
+> -
+- KF-ADR-0035 · adr · - · ADR KF-0035: An agent acts for a named human on a delegated token, and the ledger says so · docs/decisions/atoms/KF-ADR-0035-an-agent-acts-for-a-named-human.md:1
+
+## docs/decisions/atoms/KF-ADR-0036-delegation-is-one-level-and-assignments-expire.md
+> -
+- KF-ADR-0036 · adr · - · ADR KF-0036: Delegation goes one level deep, and a new assignment carries a review date · docs/decisions/atoms/KF-ADR-0036-delegation-is-one-level-and-assignments-expire.md:1
+
+## docs/decisions/atoms/KF-ADR-0037-what-a-query-withheld-is-a-count-within-your-ceiling.md
+> -
+- KF-ADR-0037 · adr · - · ADR KF-0037: What a query withheld is disclosed as one count, within the asker's own ceiling · docs/decisions/atoms/KF-ADR-0037-what-a-query-withheld-is-a-count-within-your-ceiling.md:1
+
+## docs/decisions/atoms/KF-ADR-0038-qualification-is-evidence-against-a-versioned-pack.md
+> -
+- KF-ADR-0038 · adr · - · ADR KF-0038: Qualification is evidence against a versioned pack, and onboarding is its first use · docs/decisions/atoms/KF-ADR-0038-qualification-is-evidence-against-a-versioned-pack.md:1
+
+## docs/decisions/atoms/KF-ADR-0039-the-first-host-is-a-vps-on-a-tailnet-with-seaweedfs-and-b2.md
+> -
+- KF-ADR-0039 · adr · - · ADR KF-0039: The first host is a VPS on a tailnet, its working store is SeaweedFS, and its durable copies are in Backblaze B2 · docs/decisions/atoms/KF-ADR-0039-the-first-host-is-a-vps-on-a-tailnet-with-seaweedfs-and-b2.md:1
+
+## docs/decisions/atoms/KF-ADR-0040-the-experience-scope-is-the-product.md
+> -
+- KF-ADR-0040 · adr · - · ADR KF-0040: The experience: scope is the product; agents submit, authority verifies · docs/decisions/atoms/KF-ADR-0040-the-experience-scope-is-the-product.md:1
+
+## docs/deployment/application-consumer-binding.md
+> -
+- doc:docs/deployment/application-consumer-binding.md · document · - · Native application consumer bindings · docs/deployment/application-consumer-binding.md:1
+
+## docs/deployment/application-credential-delivery.md
+> -
+- doc:docs/deployment/application-credential-delivery.md · document · - · Closed application credential delivery · docs/deployment/application-credential-delivery.md:1
+
+## docs/deployment/b2-ciphertext-transport.md
+> -
+- doc:docs/deployment/b2-ciphertext-transport.md · document · - · B2 ciphertext transport: implemented seam, not commissioned backup · docs/deployment/b2-ciphertext-transport.md:1
+
+## docs/deployment/b2-credential-custody.md
+> -
+- doc:docs/deployment/b2-credential-custody.md · document · - · Separate workstation-to-VM B2 credential custody · docs/deployment/b2-credential-custody.md:1
+
+## docs/deployment/backup-custody.md
+> -
+- doc:docs/deployment/backup-custody.md · document · - · Selected backup custody and off-site destination · docs/deployment/backup-custody.md:1
+
+## docs/deployment/commissioning-manager.md
+> -
+- doc:docs/deployment/commissioning-manager.md · document · - · Loaded-system-manager commissioning · docs/deployment/commissioning-manager.md:1
+
+## docs/deployment/commissioning-unit-composition.md
+> -
+- doc:docs/deployment/commissioning-unit-composition.md · document · - · Commissioning unit-file composition · docs/deployment/commissioning-unit-composition.md:1
+
+## docs/deployment/dogfood-vm.md
+> -
+- doc:docs/deployment/dogfood-vm.md · document · - · The dogfood host, as a virtual machine · docs/deployment/dogfood-vm.md:1
+
+## docs/deployment/drill-b2-credential-delivery.md
+> -
+- doc:docs/deployment/drill-b2-credential-delivery.md · document · - · Separate B2 reader custody for restore drills · docs/deployment/drill-b2-credential-delivery.md:1
+
+## docs/deployment/embedding-provider.md
+> -
+- doc:docs/deployment/embedding-provider.md · document · - · Local embedding provider · docs/deployment/embedding-provider.md:1
+
+## docs/deployment/embedding-runtime.md
+> -
+- doc:docs/deployment/embedding-runtime.md · document · - · Embedding runtime assembly and startup · docs/deployment/embedding-runtime.md:1
+
+## docs/deployment/first-host-runbook.md
+> -
+- doc:docs/deployment/first-host-runbook.md · document · - · First host runbook (KF-WAR-0001, ADR 0039) · docs/deployment/first-host-runbook.md:1
+
+## docs/deployment/identity-and-login.md
+> -
+- doc:docs/deployment/identity-and-login.md · document · - · Identity and login · docs/deployment/identity-and-login.md:1
+
+## docs/deployment/local-development.md
+> -
+- doc:docs/deployment/local-development.md · document · - · Local development and workstation dogfood · docs/deployment/local-development.md:1
+
+## docs/deployment/migration-credential-custody.md
+> -
+- doc:docs/deployment/migration-credential-custody.md · document · - · Migration credentials from PID 1 · docs/deployment/migration-credential-custody.md:1
+
+## docs/deployment/native-consumer-inspection.md
+> -
+- doc:docs/deployment/native-consumer-inspection.md · document · - · Current native consumer inspection · docs/deployment/native-consumer-inspection.md:1
+
+## docs/deployment/native-credential-reader.md
+> -
+- doc:docs/deployment/native-credential-reader.md · document · - · Native credentials for TypeScript consumers · docs/deployment/native-credential-reader.md:1
+
+## docs/deployment/phone-alerts.md
+> -
+- doc:docs/deployment/phone-alerts.md · document · - · Phone alerts without a subscription · docs/deployment/phone-alerts.md:1
+
+## docs/deployment/preservation-consumer-binding.md
+> -
+- doc:docs/deployment/preservation-consumer-binding.md · document · - · Selected native preservation consumer binding · docs/deployment/preservation-consumer-binding.md:1
+
+## docs/deployment/preservation-credential-delivery.md
+> -
+- doc:docs/deployment/preservation-credential-delivery.md · document · - · Purpose-separated preservation credential delivery · docs/deployment/preservation-credential-delivery.md:1
+
+## docs/deployment/private-host.md
+> -
+- doc:docs/deployment/private-host.md · document · - · Private-host dogfood deployment · docs/deployment/private-host.md:1
+
+## docs/deployment/retrieval-installation.md
+> -
+- doc:docs/deployment/retrieval-installation.md · document · - · Retrieval installation · docs/deployment/retrieval-installation.md:1
+
+## docs/deployment/retrieval-key-release.md
+> -
+- doc:docs/deployment/retrieval-key-release.md · document · - · KF-controlled retrieval-key release · docs/deployment/retrieval-key-release.md:1
+
+## docs/deployment/retrieval-runtime-evidence.md
+> -
+- doc:docs/deployment/retrieval-runtime-evidence.md · document · - · Retrieval runtime evidence — 2026-10-01 · docs/deployment/retrieval-runtime-evidence.md:1
+
+## docs/deployment/retrieval-startup.md
+> -
+- doc:docs/deployment/retrieval-startup.md · document · - · Composed retrieval startup · docs/deployment/retrieval-startup.md:1
+
+## docs/deployment/worker-queue-backup.md
+> -
+- doc:docs/deployment/worker-queue-backup.md · document · - · Worker-owned queue backup access · docs/deployment/worker-queue-backup.md:1
+
+## docs/draft9-implementation.md
+> -
+- doc:docs/draft9-implementation.md · document · - · Draft.9 implementation · docs/draft9-implementation.md:1
+
+## docs/handoff-draft9-main.md
+> -
+- doc:docs/handoff-draft9-main.md · document · - · Draft.9 source and operator handoff · docs/handoff-draft9-main.md:1
+
+## docs/handoff-ingest-cli.md
+> -
+- doc:docs/handoff-ingest-cli.md · document · - · Handoff — build the ingest CLI · docs/handoff-ingest-cli.md:1
+
+## docs/inactive-branch-consolidation.md
+> -
+- doc:docs/inactive-branch-consolidation.md · document · - · Inactive branch consolidation — 2026-10-07 · docs/inactive-branch-consolidation.md:1
+
+## docs/integrations/openwarrant-preservation.md
+> -
+- doc:docs/integrations/openwarrant-preservation.md · document · - · OpenWarrant preservation integration · docs/integrations/openwarrant-preservation.md:1
+
+## docs/integrations/openwarrant-types.md
+> -
+- doc:docs/integrations/openwarrant-types.md · document · - · OpenWarrant generated record types · docs/integrations/openwarrant-types.md:1
+
+## docs/onboarding.md
+> -
+- doc:docs/onboarding.md · document · - · Onboarding — from clone to your own records · docs/onboarding.md:1
+
+## docs/operating-model/runbook.md
+> -
+- doc:docs/operating-model/runbook.md · document · - · Runbook · docs/operating-model/runbook.md:1
+
+## docs/path-to-daily-use.md
+> -
+- doc:docs/path-to-daily-use.md · document · - · The path to daily use · docs/path-to-daily-use.md:1
+
+## docs/receipts/README.md
+> -
+- doc:docs/receipts/README.md · document · - · Gate-run receipts · docs/receipts/README.md:1
+
+## docs/retention/README.md
+> -
+- doc:docs/retention/README.md · document · - · Retention · docs/retention/README.md:1
+
+## docs/sas/KF_Software_Architecture_Specification.md
+> -
+- KF-PHASE-0 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-1 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-10 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-2 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-3 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-4 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-5 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-6 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-7 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-8 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-PHASE-9 · phase · - · - · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-SAS · spec · - · KF Software Architecture Specification · docs/sas/KF_Software_Architecture_Specification.md:1
+- KF-SAS-1 · section · - · Purpose · docs/sas/KF_Software_Architecture_Specification.md:41
+- KF-SAS-2 · section · - · Scope · docs/sas/KF_Software_Architecture_Specification.md:64
+- KF-SAS-3 · section · - · What this document is, and what governs it · docs/sas/KF_Software_Architecture_Specification.md:94
+- KF-SAS-4 · section · - · Definitions · docs/sas/KF_Software_Architecture_Specification.md:120
+- KF-SAS-5 · section · - · Architectural thesis · docs/sas/KF_Software_Architecture_Specification.md:144
+- KF-SAS-6 · section · - · System hierarchy · docs/sas/KF_Software_Architecture_Specification.md:184
+- KF-SAS-7 · section · - · Design laws · docs/sas/KF_Software_Architecture_Specification.md:204
+- KF-SAS-8 · section · - · Non-goals · docs/sas/KF_Software_Architecture_Specification.md:307
+- KF-SAS-9 · section · - · Relationship to the specifications this implements · docs/sas/KF_Software_Architecture_Specification.md:488
+- KF-SAS-9.1 · section · - · `OH-DOC-000002-1-R01` — the domain specification · docs/sas/KF_Software_Architecture_Specification.md:490
+- KF-SAS-9.2 · section · - · `OH-DOC-000001-3-R01` — the identifier registry · docs/sas/KF_Software_Architecture_Specification.md:506
+- KF-SAS-9.3 · section · - · The precedence order · docs/sas/KF_Software_Architecture_Specification.md:516
+- KF-SAS-10 · section · - · Implementation basis · docs/sas/KF_Software_Architecture_Specification.md:523
+- KF-SAS-11 · section · - · Conformance language · docs/sas/KF_Software_Architecture_Specification.md:560
+- KF-SAS-12 · section · - · How to read the state claims in this document · docs/sas/KF_Software_Architecture_Specification.md:571
+- KF-SAS-13 · section · - · Objects and identity · docs/sas/KF_Software_Architecture_Specification.md:590
+- KF-SAS-14 · section · - · Enterprise identifiers · docs/sas/KF_Software_Architecture_Specification.md:620
+- KF-SAS-15 · section · - · Organizations, people and roles · docs/sas/KF_Software_Architecture_Specification.md:644
+- KF-SAS-16 · section · - · Classification · docs/sas/KF_Software_Architecture_Specification.md:665
+- KF-SAS-17 · section · - · Clearance and the effective ceiling · docs/sas/KF_Software_Architecture_Specification.md:677
+- KF-SAS-18 · section · - · Access is a grant · docs/sas/KF_Software_Architecture_Specification.md:747
+- KF-SAS-19 · section · - · Explaining a denial · docs/sas/KF_Software_Architecture_Specification.md:789
+- KF-SAS-20 · section · - · Institutional acts and the act capability · docs/sas/KF_Software_Architecture_Specification.md:807
+- KF-SAS-21 · section · - · Service actors · docs/sas/KF_Software_Architecture_Specification.md:848
+- KF-SAS-22 · section · - · Human-only acts · docs/sas/KF_Software_Architecture_Specification.md:872
+- KF-SAS-23 · section · - · Separation of duty · docs/sas/KF_Software_Architecture_Specification.md:902
+- KF-SAS-24 · section · - · Identity at the edge · docs/sas/KF_Software_Architecture_Specification.md:912
+- KF-SAS-25 · section · - · The dispatcher is the only write seam · docs/sas/KF_Software_Architecture_Specification.md:1313
+- KF-SAS-26 · section · - · The action lifecycle · docs/sas/KF_Software_Architecture_Specification.md:1348
+- KF-SAS-27 · section · - · Materializers and effects · docs/sas/KF_Software_Architecture_Specification.md:1384
+- KF-SAS-28 · section · - · Refusal codes · docs/sas/KF_Software_Architecture_Specification.md:1420
+- KF-SAS-29 · section · - · Idempotency and replay · docs/sas/KF_Software_Architecture_Specification.md:1454
+- KF-SAS-30 · section · - · The audit chain · docs/sas/KF_Software_Architecture_Specification.md:1491
+- KF-SAS-31 · section · - · The outbox · docs/sas/KF_Software_Architecture_Specification.md:1536
+- KF-SAS-32 · section · - · Preflight and rehearsal · docs/sas/KF_Software_Architecture_Specification.md:1548
+- KF-SAS-33 · section · - · Bootstrap acts · docs/sas/KF_Software_Architecture_Specification.md:1567
+- KF-SAS-34 · section · - · What the dispatcher does not do · docs/sas/KF_Software_Architecture_Specification.md:1603
+- KF-SAS-35 · section · - · The authority thesis, in SQL · docs/sas/KF_Software_Architecture_Specification.md:1628
+- KF-SAS-36 · section · - · Schemas as authority boundaries · docs/sas/KF_Software_Architecture_Specification.md:1665
+- KF-SAS-37 · section · - · Roles and DDL · docs/sas/KF_Software_Architecture_Specification.md:1706
+- KF-SAS-38 · section · - · Row-level security · docs/sas/KF_Software_Architecture_Specification.md:1735
+- KF-SAS-39 · section · - · Policy predicates and plan shape · docs/sas/KF_Software_Architecture_Specification.md:1802
+- KF-SAS-40 · section · - · The JIT finding · docs/sas/KF_Software_Architecture_Specification.md:1827
+- KF-SAS-41 · section · - · Triggers and immutability · docs/sas/KF_Software_Architecture_Specification.md:1860
+- KF-SAS-42 · section · - · Check constraints and invariants · docs/sas/KF_Software_Architecture_Specification.md:1907
+- KF-SAS-43 · section · - · Migrations · docs/sas/KF_Software_Architecture_Specification.md:1931
+- KF-SAS-44 · section · - · Reversibility · docs/sas/KF_Software_Architecture_Specification.md:1951
+- KF-SAS-45 · section · - · The registry mirror · docs/sas/KF_Software_Architecture_Specification.md:1966
+- KF-SAS-46 · section · - · Artifacts and versions · docs/sas/KF_Software_Architecture_Specification.md:1996
+- KF-SAS-47 · section · - · Digest addressing · docs/sas/KF_Software_Architecture_Specification.md:2008
+- KF-SAS-48 · section · - · Ingestion: copy or reference, never by default · docs/sas/KF_Software_Architecture_Specification.md:2020
+- KF-SAS-49 · section · - · Object storage and the working store · docs/sas/KF_Software_Architecture_Specification.md:2148
+- KF-SAS-50 · section · - · Storage locations · docs/sas/KF_Software_Architecture_Specification.md:2173
+- KF-SAS-51 · section · - · Replication and verification · docs/sas/KF_Software_Architecture_Specification.md:2206
+- KF-SAS-52 · section · - · Document parsing and atoms · docs/sas/KF_Software_Architecture_Specification.md:2219
+- KF-SAS-53 · section · - · Controlled documents · docs/sas/KF_Software_Architecture_Specification.md:2264
+- KF-SAS-54 · section · - · Compilation and rendering · docs/sas/KF_Software_Architecture_Specification.md:2273
+- KF-SAS-55 · section · - · Preservation export · docs/sas/KF_Software_Architecture_Specification.md:2298
+- KF-SAS-56 · section · - · The round trip · docs/sas/KF_Software_Architecture_Specification.md:2314
+- KF-SAS-57 · section · - · The master record · docs/sas/KF_Software_Architecture_Specification.md:2353
+- KF-SAS-58 · section · - · Corpus identity · docs/sas/KF_Software_Architecture_Specification.md:2365
+- KF-SAS-59 · section · - · Projections · docs/sas/KF_Software_Architecture_Specification.md:2443
+- KF-SAS-60 · section · - · The projection grammar · docs/sas/KF_Software_Architecture_Specification.md:2490
+- KF-SAS-61 · section · - · Object Views · docs/sas/KF_Software_Architecture_Specification.md:2515
+- KF-SAS-62 · section · - · The master-record boundary · docs/sas/KF_Software_Architecture_Specification.md:2572
+- KF-SAS-63 · section · - · The withholding ledger · docs/sas/KF_Software_Architecture_Specification.md:2600
+- KF-SAS-64 · section · - · Search · docs/sas/KF_Software_Architecture_Specification.md:2610
+- KF-SAS-65 · section · - · Identifier allocation · docs/sas/KF_Software_Architecture_Specification.md:3124
+- KF-SAS-66 · section · - · Warrants · docs/sas/KF_Software_Architecture_Specification.md:3155
+- KF-SAS-67 · section · - · Publication · docs/sas/KF_Software_Architecture_Specification.md:3188
+- KF-SAS-68 · section · - · External source holders · docs/sas/KF_Software_Architecture_Specification.md:3217
+- KF-SAS-69 · section · - · Federation adapters · docs/sas/KF_Software_Architecture_Specification.md:3247
+- KF-SAS-70 · section · - · What KF refuses to be a second authority for · docs/sas/KF_Software_Architecture_Specification.md:3259
+- KF-SAS-71 · section · - · The ML registry · docs/sas/KF_Software_Architecture_Specification.md:3298
+- KF-SAS-72 · section · - · Secure objects · docs/sas/KF_Software_Architecture_Specification.md:3309
+- KF-SAS-73 · section · - · Work control · docs/sas/KF_Software_Architecture_Specification.md:3318
+- KF-SAS-74 · section · - · Product configuration and quality · docs/sas/KF_Software_Architecture_Specification.md:3345
+- KF-SAS-75 · section · - · The HTTP surface · docs/sas/KF_Software_Architecture_Specification.md:3365
+- KF-SAS-76 · section · - · The command line · docs/sas/KF_Software_Architecture_Specification.md:3397
+- KF-SAS-77 · section · - · The schema pack · docs/sas/KF_Software_Architecture_Specification.md:3432
+- KF-SAS-78 · section · - · R01 preservation · docs/sas/KF_Software_Architecture_Specification.md:3456
+- KF-SAS-79 · section · - · The registry pack · docs/sas/KF_Software_Architecture_Specification.md:3484
+- KF-SAS-80 · section · - · Generated artifacts · docs/sas/KF_Software_Architecture_Specification.md:3498
+- KF-SAS-81 · section · - · The web boundary · docs/sas/KF_Software_Architecture_Specification.md:3513
+- KF-SAS-82 · section · - · Agent tools · docs/sas/KF_Software_Architecture_Specification.md:3522
+- KF-SAS-83 · section · - · Versioning and compatibility · docs/sas/KF_Software_Architecture_Specification.md:3538
+- KF-SAS-84 · section · - · The platform contract · docs/sas/KF_Software_Architecture_Specification.md:3556
+- KF-SAS-85 · section · - · Host requirements · docs/sas/KF_Software_Architecture_Specification.md:3572
+- KF-SAS-86 · section · - · Release and promotion · docs/sas/KF_Software_Architecture_Specification.md:3635
+- KF-SAS-87 · section · - · Services and timers · docs/sas/KF_Software_Architecture_Specification.md:3659
+- KF-SAS-88 · section · - · Backup and restore · docs/sas/KF_Software_Architecture_Specification.md:3707
+- KF-SAS-89 · section · - · Checkpoints · docs/sas/KF_Software_Architecture_Specification.md:3769
+- KF-SAS-90 · section · - · Readiness and alerting · docs/sas/KF_Software_Architecture_Specification.md:3784
+- KF-SAS-91 · section · - · Commissioning · docs/sas/KF_Software_Architecture_Specification.md:3793
+- KF-SAS-92 · section · - · Threat model · docs/sas/KF_Software_Architecture_Specification.md:3844
+- KF-SAS-93 · section · - · What operations cannot supply · docs/sas/KF_Software_Architecture_Specification.md:3868
+- KF-SAS-94 · section · - · Governance of this specification · docs/sas/KF_Software_Architecture_Specification.md:3966
+- KF-SAS-95 · section · - · Change procedure · docs/sas/KF_Software_Architecture_Specification.md:4004
+- KF-SAS-96 · section · - · Decision records · docs/sas/KF_Software_Architecture_Specification.md:4012
+- KF-SAS-97 · section · - · The requirement ladder · docs/sas/KF_Software_Architecture_Specification.md:4043
+- KF-SAS-98 · section · - · Implementation phases · docs/sas/KF_Software_Architecture_Specification.md:4061
+- KF-SAS-99 · section · - · System acceptance criteria · docs/sas/KF_Software_Architecture_Specification.md:4220
+- KF-SAS-100 · section · - · Known gaps and accepted limits · docs/sas/KF_Software_Architecture_Specification.md:4253
+- KF-SAS-101 · section · - · Refusal vocabulary · docs/sas/KF_Software_Architecture_Specification.md:5014
+- KF-SAS-102 · section · - · Digest and canonicalization conventions · docs/sas/KF_Software_Architecture_Specification.md:5053
+- KF-SAS-103 · section · - · Document conventions and provenance · docs/sas/KF_Software_Architecture_Specification.md:5117
+- KF-SAS-104 · section · - · Neighbouring programs · docs/sas/KF_Software_Architecture_Specification.md:5162
+- KF-SAS-105 · section · - · Amendment history · docs/sas/KF_Software_Architecture_Specification.md:5186
+- KF-SAS-106 · section · - · Architecture requirements index · docs/sas/KF_Software_Architecture_Specification.md:5200
+- KF-SAS-RQ-001 · requirement · - · One coherent typed graph over records whose authorities remain distinct · docs/sas/KF_Software_Architecture_Specification.md:5209
+- KF-SAS-RQ-002 · requirement · - · Visibility, immutability and integrity enforced in the database · docs/sas/KF_Software_Architecture_Specification.md:5210
+- KF-SAS-RQ-003 · requirement · - · An unbound access context reads nothing · docs/sas/KF_Software_Architecture_Specification.md:5211
+- KF-SAS-RQ-010 · requirement · - · Every record names its authority; a mirror is distinguishable from the original · docs/sas/KF_Software_Architecture_Specification.md:5217
+- KF-SAS-RQ-011 · requirement · - · Every controlled write is an attributed act in the transaction that applies it · docs/sas/KF_Software_Architecture_Specification.md:5218
+- KF-SAS-RQ-012 · requirement · - · Every refusal carries a named code and a detail object · docs/sas/KF_Software_Architecture_Specification.md:5219
+- KF-SAS-RQ-013 · requirement · - · Where a check cannot be performed, refuse; a gate that compared nothing fails · docs/sas/KF_Software_Architecture_Specification.md:5220
+- KF-SAS-RQ-014 · requirement · - · An allocated identifier is never reissued; a retired namespace stays resolvable · docs/sas/KF_Software_Architecture_Specification.md:5221
+- KF-SAS-RQ-015 · requirement · - · Withdrawal, supersession, revocation and unpublication are state changes, not deletes · docs/sas/KF_Software_Architecture_Specification.md:5222
+- KF-SAS-RQ-016 · requirement · - · Every digest is over an RFC 8785 canonical form under a named format tag · docs/sas/KF_Software_Architecture_Specification.md:5223
+- KF-SAS-RQ-017 · requirement · - · A generated artifact is reproducible, and a difference fails the build · docs/sas/KF_Software_Architecture_Specification.md:5224
+- KF-SAS-RQ-018 · requirement · - · A known gap is recorded somewhere enumerable, never as an inline marker · docs/sas/KF_Software_Architecture_Specification.md:5225
+- KF-SAS-RQ-019 · requirement · - · The human-only acts are refused to a service actor by name · docs/sas/KF_Software_Architecture_Specification.md:5226
+- KF-SAS-RQ-020 · requirement · - · No generic authenticated write path accepting a caller-supplied action type · docs/sas/KF_Software_Architecture_Specification.md:5227
+- KF-SAS-RQ-021 · requirement · - · External content is admitted one named item at a time, never by container sync · docs/sas/KF_Software_Architecture_Specification.md:5228
+- KF-SAS-RQ-022 · requirement · - · The ontology preserves every approved R01 definition and declares every addition · docs/sas/KF_Software_Architecture_Specification.md:5229
+- KF-SAS-RQ-023 · requirement · - · One package opens connections; one package provides the controlled write path · docs/sas/KF_Software_Architecture_Specification.md:5230
+- KF-SAS-RQ-030 · requirement · - · Every governed record has exactly one object row carrying its governed fields · docs/sas/KF_Software_Architecture_Specification.md:5236
+- KF-SAS-RQ-031 · requirement · - · Event time and record time are separate, and record time is server-assigned · docs/sas/KF_Software_Architecture_Specification.md:5237
+- KF-SAS-RQ-032 · requirement · - · An enterprise identifier is opaque and carries an error-detecting check character · docs/sas/KF_Software_Architecture_Specification.md:5238
+- KF-SAS-RQ-033 · requirement · - · The allocation request has no field for a caller-supplied identifier · docs/sas/KF_Software_Architecture_Specification.md:5239
+- KF-SAS-RQ-034 · requirement · - · Every act names a live acting role assignment, verified first · docs/sas/KF_Software_Architecture_Specification.md:5240
+- KF-SAS-RQ-035 · requirement · - · Only a human person carries an external authentication identity · docs/sas/KF_Software_Architecture_Specification.md:5241
+- KF-SAS-RQ-036 · requirement · - · Classification is a closed, totally ordered set compared by rank · docs/sas/KF_Software_Architecture_Specification.md:5242
+- KF-SAS-RQ-037 · requirement · - · A requested ceiling is resolved against recorded clearance before it is bound · docs/sas/KF_Software_Architecture_Specification.md:5243
+- KF-SAS-RQ-038 · requirement · - · Clearance is organization-scoped and effective-dated; the session ceiling is at most the clearance, and an assignment ceiling caps only its role's grant · docs/sas/KF_Software_Architecture_Specification.md:5244
+- KF-SAS-RQ-039 · requirement · - · Read authorization is row visibility intersected with live grant coverage · docs/sas/KF_Software_Architecture_Specification.md:5245
+- KF-SAS-RQ-040 · requirement · - · Live grants for one principal, scope and capability do not overlap in time · docs/sas/KF_Software_Architecture_Specification.md:5246
+- KF-SAS-RQ-041 · requirement · - · The read path and the write path consult the same grant view · docs/sas/KF_Software_Architecture_Specification.md:5247
+- KF-SAS-RQ-042 · requirement · - · Any access decision is explainable as a path to the deciding grant, exclusion, principal-kind bar or separation-of-duty rule · docs/sas/KF_Software_Architecture_Specification.md:5248
+- KF-SAS-RQ-043 · requirement · - · An institutional act requires an act grant reaching every locked target · docs/sas/KF_Software_Architecture_Specification.md:5249
+- KF-SAS-RQ-044 · requirement · - · Which actions are institutional is declared in the ontology and consulted by the database, not encoded in control flow · docs/sas/KF_Software_Architecture_Specification.md:5250
+- KF-SAS-RQ-045 · requirement · - · Automated work acts as a declared service actor through the same write path · docs/sas/KF_Software_Architecture_Specification.md:5251
+- KF-SAS-RQ-046 · requirement · - · A service actor is refused every institutional act, whatever grants reach it · docs/sas/KF_Software_Architecture_Specification.md:5252
+- KF-SAS-RQ-047 · requirement · - · An act that judges another act is refused to the actor who performed it · docs/sas/KF_Software_Architecture_Specification.md:5253
+- KF-SAS-RQ-048 · requirement · - · Authentication establishes only the subject; authorization comes from the database · docs/sas/KF_Software_Architecture_Specification.md:5254
+- KF-SAS-RQ-049 · requirement · - · A fixed-identity profile is unreachable by configuration from a serving profile · docs/sas/KF_Software_Architecture_Specification.md:5255
+- KF-SAS-RQ-050 · requirement · - · All controlled writes pass one dispatcher, one transaction per act · docs/sas/KF_Software_Architecture_Specification.md:5261
+- KF-SAS-RQ-051 · requirement · - · Authority resolves before materialization; coverage is asserted after locking · docs/sas/KF_Software_Architecture_Specification.md:5262
+- KF-SAS-RQ-052 · requirement · - · Targets lock in canonical order; an invisible target is refused · docs/sas/KF_Software_Architecture_Specification.md:5263
+- KF-SAS-RQ-053 · requirement · - · A stale expected row version is refused · docs/sas/KF_Software_Architecture_Specification.md:5264
+- KF-SAS-RQ-054 · requirement · - · A refused act raises; the result type cannot represent a refusal · docs/sas/KF_Software_Architecture_Specification.md:5265
+- KF-SAS-RQ-055 · requirement · - · A retried act applies at most once; the replayed result is re-read from state · docs/sas/KF_Software_Architecture_Specification.md:5266
+- KF-SAS-RQ-056 · requirement · - · The idempotency digest covers semantics only, excluding transport and read scope · docs/sas/KF_Software_Architecture_Specification.md:5267
+- KF-SAS-RQ-057 · requirement · - · A replay re-verifies the prior act's audit receipt before returning it · docs/sas/KF_Software_Architecture_Specification.md:5268
+- KF-SAS-RQ-058 · requirement · - · Every act appends one audit event, by one implementation, in the same transaction · docs/sas/KF_Software_Architecture_Specification.md:5269
+- KF-SAS-RQ-059 · requirement · - · The audit chain is independently verifiable · docs/sas/KF_Software_Architecture_Specification.md:5270
+- KF-SAS-RQ-060 · requirement · - · External side effects are driven from a durable record written inside the act · docs/sas/KF_Software_Architecture_Specification.md:5271
+- KF-SAS-RQ-061 · requirement · - · A rehearsal uses the real write path in a transaction that cannot commit · docs/sas/KF_Software_Architecture_Specification.md:5272
+- KF-SAS-RQ-062 · requirement · - · A bootstrap act still extends the audit chain, and is enumerable · docs/sas/KF_Software_Architecture_Specification.md:5273
+- KF-SAS-RQ-070 · requirement · - · An undeclared type, state or action token fails a referential constraint · docs/sas/KF_Software_Architecture_Specification.md:5279
+- KF-SAS-RQ-071 · requirement · - · Each schema names one authority; a derived schema is reconstructible · docs/sas/KF_Software_Architecture_Specification.md:5280
+- KF-SAS-RQ-072 · requirement · - · One role may change schema, and it is not the application role · docs/sas/KF_Software_Architecture_Specification.md:5281
+- KF-SAS-RQ-073 · requirement · - · Row-level security is forced, not merely enabled, on governed tables · docs/sas/KF_Software_Architecture_Specification.md:5282
+- KF-SAS-RQ-074 · requirement · - · A table brought under row-level security is statically discoverable · docs/sas/KF_Software_Architecture_Specification.md:5283
+- KF-SAS-RQ-075 · requirement · - · A predicate refactored for plan shape preserves visibility and uses invoker rights · docs/sas/KF_Software_Architecture_Specification.md:5284
+- KF-SAS-RQ-076 · requirement · - · Load-bearing planner settings are identical across environments, and gated · docs/sas/KF_Software_Architecture_Specification.md:5285
+- KF-SAS-RQ-077 · requirement · - · A record asserting an event is immutable but for later verification fields · docs/sas/KF_Software_Architecture_Specification.md:5286
+- KF-SAS-RQ-078 · requirement · - · Every declared invariant is enforced, and the mapping is asserted by a test · docs/sas/KF_Software_Architecture_Specification.md:5287
+- KF-SAS-RQ-079 · requirement · - · Schema changes are ordered and applied from one declared sequence · docs/sas/KF_Software_Architecture_Specification.md:5288
+- KF-SAS-RQ-080 · requirement · - · An irreversible migration is identified as such and offers no false safe path · docs/sas/KF_Software_Architecture_Specification.md:5289
+- KF-SAS-RQ-081 · requirement · - · A fresh install verifies the seeded ontology by digest and refuses a mismatch · docs/sas/KF_Software_Architecture_Specification.md:5290
+- KF-SAS-RQ-090 · requirement · - · An artifact version is immutable; a change produces a new version · docs/sas/KF_Software_Architecture_Specification.md:5296
+- KF-SAS-RQ-091 · requirement · - · Content is addressed by digest, and the producing toolchain is recorded · docs/sas/KF_Software_Architecture_Specification.md:5297
+- KF-SAS-RQ-092 · requirement · - · Ingestion requires an explicit copy-or-reference intent · docs/sas/KF_Software_Architecture_Specification.md:5298
+- KF-SAS-RQ-093 · requirement · - · An external artifact can be recorded by digest and locator without its bytes · docs/sas/KF_Software_Architecture_Specification.md:5299
+- KF-SAS-RQ-094 · requirement · - · Object writes are create-only; a failed act leaves no unreferenced content · docs/sas/KF_Software_Architecture_Specification.md:5300
+- KF-SAS-RQ-095 · requirement · - · A version's bytes may exist in several stores, each with role and verification · docs/sas/KF_Software_Architecture_Specification.md:5301
+- KF-SAS-RQ-096 · requirement · - · A fallback read serves only a copy whose digest has been verified · docs/sas/KF_Software_Architecture_Specification.md:5302
+- KF-SAS-RQ-097 · requirement · - · Replication and verification are recorded acts; a failure is recorded · docs/sas/KF_Software_Architecture_Specification.md:5303
+- KF-SAS-RQ-098 · requirement · - · A parse records the executable identity of its tool, not only the data format · docs/sas/KF_Software_Architecture_Specification.md:5304
+- KF-SAS-RQ-099 · requirement · - · A cross-host golden is frozen only over measured agreement · docs/sas/KF_Software_Architecture_Specification.md:5305
+- KF-SAS-RQ-100 · requirement · - · Conversion loss is enumerated and recorded with the parse · docs/sas/KF_Software_Architecture_Specification.md:5306
+- KF-SAS-RQ-101 · requirement · - · A controlled document's effective state changes only by institutional act · docs/sas/KF_Software_Architecture_Specification.md:5307
+- KF-SAS-RQ-102 · requirement · - · Compilation is deterministic and addressed by digest · docs/sas/KF_Software_Architecture_Specification.md:5308
+- KF-SAS-RQ-103 · requirement · - · The preservation inventory is closed; an omitted governed table fails a gate · docs/sas/KF_Software_Architecture_Specification.md:5309
+- KF-SAS-RQ-104 · requirement · - · An export imported into an empty database re-exports byte-identically · docs/sas/KF_Software_Architecture_Specification.md:5310
+- KF-SAS-RQ-105 · requirement · - · Restore is exercised on a schedule using the shipped scripts · docs/sas/KF_Software_Architecture_Specification.md:5311
+- KF-SAS-RQ-110 · requirement · - · A person can obtain the complete set of records about them they may see · docs/sas/KF_Software_Architecture_Specification.md:5317
+- KF-SAS-RQ-111 · requirement · - · A master record's identity is its corpus; an unchanged corpus replays · docs/sas/KF_Software_Architecture_Specification.md:5318
+- KF-SAS-RQ-112 · requirement · - · Staleness is computed by comparing the corpus, or shown absent by the database's record of input writes since the compilation's snapshot, never asserted by the writer · docs/sas/KF_Software_Architecture_Specification.md:5319
+- KF-SAS-RQ-113 · requirement · - · Every reading is a declared projection whose members subset the corpus · docs/sas/KF_Software_Architecture_Specification.md:5320
+- KF-SAS-RQ-114 · requirement · - · Projection sections cover the corpus with an explicit remainder · docs/sas/KF_Software_Architecture_Specification.md:5321
+- KF-SAS-RQ-115 · requirement · - · Agent context is a projection under the same invariants as a human reading · docs/sas/KF_Software_Architecture_Specification.md:5322
+- KF-SAS-RQ-116 · requirement · - · The projection grammar is closed, non-executable and statically bounded · docs/sas/KF_Software_Architecture_Specification.md:5323
+- KF-SAS-RQ-117 · requirement · - · Every object type has a read view derived from ontology metadata · docs/sas/KF_Software_Architecture_Specification.md:5324
+- KF-SAS-RQ-118 · requirement · - · Every governed table carries a boundary classification; unclassified fails · docs/sas/KF_Software_Architecture_Specification.md:5325
+- KF-SAS-RQ-119 · requirement · - · No external system is resolved live into a master record · docs/sas/KF_Software_Architecture_Specification.md:5326
+- KF-SAS-RQ-120 · requirement · - · A compiled record enumerates what was withheld and on what basis · docs/sas/KF_Software_Architecture_Specification.md:5327
+- KF-SAS-RQ-121 · requirement · - · One search index for all audiences, filtered by the same context at read time · docs/sas/KF_Software_Architecture_Specification.md:5328
+- KF-SAS-RQ-130 · requirement · - · Allocation is atomic with its act, skips occupied numbers, refuses unknown namespaces · docs/sas/KF_Software_Architecture_Specification.md:5334
+- KF-SAS-RQ-131 · requirement · - · An act can return a computed value read back from durable state, stable on replay · docs/sas/KF_Software_Architecture_Specification.md:5335
+- KF-SAS-RQ-132 · requirement · - · KF is institutional authority without becoming Source Holder, and records their digests · docs/sas/KF_Software_Architecture_Specification.md:5336
+- KF-SAS-RQ-133 · requirement · - · A federated record's identity here is the identity its Source Holder uses · docs/sas/KF_Software_Architecture_Specification.md:5337
+- KF-SAS-RQ-134 · requirement · - · Publication writes exactly one verified public copy; the database refuses others · docs/sas/KF_Software_Architecture_Specification.md:5338
+- KF-SAS-RQ-135 · requirement · - · Unpublication is a recorded state change over the copy, never a delete · docs/sas/KF_Software_Architecture_Specification.md:5339
+- KF-SAS-RQ-136 · requirement · - · An external copy records the source, the exact revision, and any converter · docs/sas/KF_Software_Architecture_Specification.md:5340
+- KF-SAS-RQ-137 · requirement · - · A conversion impossible at the cited revision is refused, not relabelled · docs/sas/KF_Software_Architecture_Specification.md:5341
+- KF-SAS-RQ-138 · requirement · - · A federation adapter creates no writable local copy that could diverge · docs/sas/KF_Software_Architecture_Specification.md:5342
+- KF-SAS-RQ-139 · requirement · - · The product is separable from one deployment's registry; couplings are recorded · docs/sas/KF_Software_Architecture_Specification.md:5343
+- KF-SAS-RQ-140 · requirement · - · Model lineage is append-only and holds measurements, not underlying data · docs/sas/KF_Software_Architecture_Specification.md:5344
+- KF-SAS-RQ-141 · requirement · - · Secure-object access is by issued, recorded capability with a declared purpose · docs/sas/KF_Software_Architecture_Specification.md:5345
+- KF-SAS-RQ-142 · requirement · - · The work-control path is reachable through declared actions alone · docs/sas/KF_Software_Architecture_Specification.md:5346
+- KF-SAS-RQ-143 · requirement · - · Product, quality and engineering records use the same model, with no privileged path · docs/sas/KF_Software_Architecture_Specification.md:5347
+- KF-SAS-RQ-150 · requirement · - · The HTTP layer holds no authority and permits nothing the write path refuses; its own refusals are admission checks that grant nothing · docs/sas/KF_Software_Architecture_Specification.md:5353
+- KF-SAS-RQ-151 · requirement · - · Operator commands take secrets by file only, refusing an inline secret by name · docs/sas/KF_Software_Architecture_Specification.md:5354
+- KF-SAS-RQ-152 · requirement · - · A release package carries its gaps, and an approval commits to them · docs/sas/KF_Software_Architecture_Specification.md:5355
+- KF-SAS-RQ-153 · requirement · - · A manifest does not contain its own digest; verifying it is a distinct act · docs/sas/KF_Software_Architecture_Specification.md:5356
+- KF-SAS-RQ-154 · requirement · - · Approved definitions preserved, additions declared, divergences exhaustive · docs/sas/KF_Software_Architecture_Specification.md:5357
+- KF-SAS-RQ-155 · requirement · - · A rule that cannot be machine-enforced is recorded as such · docs/sas/KF_Software_Architecture_Specification.md:5358
+- KF-SAS-RQ-156 · requirement · - · Generated artifacts contain nothing non-deterministic and are verified by rebuild · docs/sas/KF_Software_Architecture_Specification.md:5359
+- KF-SAS-RQ-157 · requirement · - · The presentation layer contains no authority decision or business rule · docs/sas/KF_Software_Architecture_Specification.md:5360
+- KF-SAS-RQ-158 · requirement · - · Every canonical format carries a version tag inside its digest preimage · docs/sas/KF_Software_Architecture_Specification.md:5361
+- KF-SAS-RQ-160 · requirement · - · One declared platform contract, stated rather than implied · docs/sas/KF_Software_Architecture_Specification.md:5367
+- KF-SAS-RQ-161 · requirement · - · Every host requirement is stated and probed, on a minimal image · docs/sas/KF_Software_Architecture_Specification.md:5368
+- KF-SAS-RQ-162 · requirement · - · The artifact tested is the artifact deployed; installation is atomic and reversible · docs/sas/KF_Software_Architecture_Specification.md:5369
+- KF-SAS-RQ-163 · requirement · - · Each service runs under a distinct unprivileged account · docs/sas/KF_Software_Architecture_Specification.md:5370
+- KF-SAS-RQ-164 · requirement · - · The alert path is exercised on a schedule and its delivery evidenced · docs/sas/KF_Software_Architecture_Specification.md:5371
+- KF-SAS-RQ-165 · requirement · - · A backup is verified at its destination and restore proven on a schedule · docs/sas/KF_Software_Architecture_Specification.md:5372
+- KF-SAS-RQ-166 · requirement · - · An archiving command fails on a write it did not perform · docs/sas/KF_Software_Architecture_Specification.md:5373
+- KF-SAS-RQ-167 · requirement · - · Checkpoint signing runs where the serving application cannot reach the key · docs/sas/KF_Software_Architecture_Specification.md:5374
+- KF-SAS-RQ-168 · requirement · - · Commissioning requires host evidence; availability is not authorisation · docs/sas/KF_Software_Architecture_Specification.md:5375
+- KF-SAS-RQ-169 · requirement · - · Controls no automated check covers are enumerated as such · docs/sas/KF_Software_Architecture_Specification.md:5376
+- KF-SAS-RQ-170 · requirement · - · Every documented control cites an artifact, and a gate verifies the path resolves · docs/sas/KF_Software_Architecture_Specification.md:5377
+- KF-SAS-RQ-171 · requirement · - · Claims needing host, provider or human evidence are outstanding until it exists · docs/sas/KF_Software_Architecture_Specification.md:5378
+- KF-SAS-RQ-180 · requirement · - · This specification is governed by digest; accepted revisions are immutable · docs/sas/KF_Software_Architecture_Specification.md:5384
+- KF-SAS-RQ-181 · requirement · - · Every copy states the revision and digest it reproduces, and presents no revision as accepted that its record does not · docs/sas/KF_Software_Architecture_Specification.md:5385
+- KF-SAS-RQ-182 · requirement · - · Decisions record measurement and rejected options; superseded records are retained · docs/sas/KF_Software_Architecture_Specification.md:5386
+- KF-SAS-RQ-183 · requirement · - · Requirement identifiers are append-only; status is derived from evidence · docs/sas/KF_Software_Architecture_Specification.md:5387
+- KF-SAS-RQ-184 · requirement · - · A cross-repository requirement citation is unverified until a tool resolves it · docs/sas/KF_Software_Architecture_Specification.md:5388
+- KF-SAS-RQ-185 · requirement · - · KF duplicates no neighbouring program's authority and records who owns each fact · docs/sas/KF_Software_Architecture_Specification.md:5389
+- KF-SAS-RQ-186 · requirement · - · The forced-RLS set is derivable from migrations and reconciled with the database · docs/sas/KF_Software_Architecture_Specification.md:5390
+- KF-SAS-RQ-190 · requirement · - · Business logic is computed by callers and reaches the Fabric only as acts · docs/sas/KF_Software_Architecture_Specification.md:5396
+- KF-SAS-RQ-191 · requirement · - · Dataset, transform and lineage capability, if built, is a core primitive · docs/sas/KF_Software_Architecture_Specification.md:5397
+- KF-SAS-RQ-192 · requirement · - · The deploying organization's identity is configuration, not compiled in · docs/sas/KF_Software_Architecture_Specification.md:5398
+- KF-SAS-RQ-200 · requirement · - · Recording an observation asks the actor for no authority, concurrency or idempotency detail · docs/sas/KF_Software_Architecture_Specification.md:5404
+- KF-SAS-RQ-201 · requirement · - · Capture and retrieval latency are stated as bars, measured, and architectural · docs/sas/KF_Software_Architecture_Specification.md:5405
+- KF-SAS-RQ-202 · requirement · - · An observation is recordable as a draft, attributed from the first moment; promotion is a separate act · docs/sas/KF_Software_Architecture_Specification.md:5406
+- KF-SAS-RQ-203 · requirement · - · Every capture surface dispatches the same acts through the same seam · docs/sas/KF_Software_Architecture_Specification.md:5407
+- KF-SAS-RQ-204 · requirement · - · An agent can act on behalf of a named human, attributed to them, with its participation recorded · docs/sas/KF_Software_Architecture_Specification.md:5408
+- KF-SAS-RQ-210 · requirement · - · A kernel holds the rules, consumers project, callers reach records only through acts; no layer above the kernel can widen what a reader sees · docs/sas/KF_Software_Architecture_Specification.md:5414
+- KF-SAS-RQ-211 · requirement · - · A layer above the kernel writes only as an attributed act, never to storage directly · docs/sas/KF_Software_Architecture_Specification.md:5415
+- KF-SAS-RQ-212 · requirement · - · Each layer reads only what the layer below authorised, and is replaceable without changing the layers below · docs/sas/KF_Software_Architecture_Specification.md:5416
+- KF-SAS-RQ-213 · requirement · - · The retrieval index holds a vector and an identifier, no authorization input, and every hit passes the same grant check as every other read · docs/sas/KF_Software_Architecture_Specification.md:5422
+- KF-SAS-RQ-214 · requirement · - · Retrieval authorization is computed from live records and applied during scoring; no derived copy of an authorization input is stored · docs/sas/KF_Software_Architecture_Specification.md:5423
+- KF-SAS-RQ-215 · requirement · - · A short mask excludes the unaddressed slots; a long mask is refused · docs/sas/KF_Software_Architecture_Specification.md:5424
+- KF-SAS-RQ-216 · requirement · - · A retrieval engine that cannot serve refuses, and a result without semantic ranking says so in the withholding ledger · docs/sas/KF_Software_Architecture_Specification.md:5425
+- KF-SAS-RQ-217 · requirement · - · Near misses are returned only on request, separately labelled, naming the scoring function · docs/sas/KF_Software_Architecture_Specification.md:5426
+- KF-SAS-RQ-218 · requirement · - · Controlled content never leaves the host to be embedded; a non-local provider is refused, and the embedder binding is registered once · docs/sas/KF_Software_Architecture_Specification.md:5427
+- KF-SAS-RQ-219 · requirement · - · The retrieval trace is derived and disposable; the kernel holds the record of what was disclosed as its digest · docs/sas/KF_Software_Architecture_Specification.md:5428
+- KF-SAS-RQ-223 · requirement · - · A band bitmap or derived scope tag lives only for the life of its process and never reaches durable storage · docs/sas/KF_Software_Architecture_Specification.md:5429
+- KF-SAS-RQ-224 · requirement · - · One list fused from the lexical and semantic rankings by a named, stated method, served beside the exhaustive lexical ranking and the semantic one, each fused result naming where each ranking placed it · docs/sas/KF_Software_Architecture_Specification.md:5430
+- KF-SAS-RQ-225 · requirement · - · Text may transit to an on-host embedder and is never persisted there; a controlled record offered to a persisting path is refused · docs/sas/KF_Software_Architecture_Specification.md:5431
+- KF-SAS-RQ-226 · requirement · - · A derived index never decides visibility from a denormalised copy; the decision is taken against the record in the same statement · docs/sas/KF_Software_Architecture_Specification.md:5432
+- KF-SAS-RQ-227 · requirement · - · One gesture may dispatch many acts; at least one per item, never one covering several · docs/sas/KF_Software_Architecture_Specification.md:5438
+- KF-SAS-RQ-228 · requirement · - · An unverified record is a record under Law 6, attributed from the first moment, exported marked unverified · docs/sas/KF_Software_Architecture_Specification.md:5439
+- KF-SAS-RQ-229 · requirement · - · A projection labels an unverified member and never omits it silently · docs/sas/KF_Software_Architecture_Specification.md:5440
+- KF-SAS-RQ-230 · requirement · - · An unverified record is not citable as evidence · docs/sas/KF_Software_Architecture_Specification.md:5441
+- KF-SAS-RQ-231 · requirement · - · A promotion act records whether the item was reviewed individually or in bulk · docs/sas/KF_Software_Architecture_Specification.md:5442
+- KF-SAS-RQ-232 · requirement · - · Verification is recorded independently of lifecycle state, never inferred from it · docs/sas/KF_Software_Architecture_Specification.md:5443
+- KF-SAS-RQ-220 · requirement · - · A stored thing that is neither authoritative nor rebuildable is a transient observation with a stated expiry, excluded from the export, the boundary, checkpoints and long backups · docs/sas/KF_Software_Architecture_Specification.md:5449
+- KF-SAS-RQ-221 · requirement · - · Recorded queries are transient observations; the durable demand aggregate names records and counts of distinct persons, never which persons · docs/sas/KF_Software_Architecture_Specification.md:5450
+- KF-SAS-RQ-222 · requirement · - · What a query withheld is computed on demand at the asking person's ceiling, never persisted, and disclosed to them only as one count within their ceiling · docs/sas/KF_Software_Architecture_Specification.md:5451
+- KF-SAS-RQ-233 · requirement · - · The transaction context is written only by the database's binding functions, sealed, and readable only as sealed · docs/sas/KF_Software_Architecture_Specification.md:5457
+- KF-SAS-RQ-234 · requirement · - · The application binds only a principal derived from a live assignment and recorded clearance, and may then only narrow · docs/sas/KF_Software_Architecture_Specification.md:5458
+- KF-SAS-RQ-235 · requirement · - · An application bind requires a current attestation from a separate process that verified the person's token · docs/sas/KF_Software_Architecture_Specification.md:5459
+- KF-SAS-RQ-236 · requirement · - · People, role assignments and identity links are created only through the owner credential; an identity link is revoked only there, as a recorded act with its reason · docs/sas/KF_Software_Architecture_Specification.md:5460
+- KF-SAS-RQ-237 · requirement · - · The database recomputes each audit event's digest and refuses a mismatch · docs/sas/KF_Software_Architecture_Specification.md:5461
+- KF-SAS-RQ-238 · requirement · - · The database refuses a ledger row for an institutional act no live act grant covers, or by a service actor · docs/sas/KF_Software_Architecture_Specification.md:5462
+- KF-SAS-RQ-239 · requirement · - · Every table that enables row-level security forces it, and a gate fails on one that does not · docs/sas/KF_Software_Architecture_Specification.md:5463
+- KF-SAS-RQ-240 · requirement · - · An unreachable attestor refuses a bearer request as unavailable, binds nobody, and has no in-process fallback outside development · docs/sas/KF_Software_Architecture_Specification.md:5469
+- KF-SAS-RQ-241 · requirement · - · Commissioning refuses an access-token lifetime, realm-wide or per client, above the attestation replay bound · docs/sas/KF_Software_Architecture_Specification.md:5470
+- KF-SAS-RQ-242 · requirement · - · The database refuses an application or service write that belongs to no act recorded by the sealed actor; exemptions are declared with reasons · docs/sas/KF_Software_Architecture_Specification.md:5471
+- KF-SAS-RQ-243 · requirement · - · A closed record's identity-bearing fields are immutable for every session, the owner's included · docs/sas/KF_Software_Architecture_Specification.md:5472
+- KF-SAS-RQ-244 · requirement · - · Every relation declares its endpoint types, and the database refuses an edge of an undeclared shape · docs/sas/KF_Software_Architecture_Specification.md:5473
+- KF-SAS-RQ-245 · requirement · - · A backup is taken by a backup-only login, holds every row it claims, and its restore is proven from that login's backup · docs/sas/KF_Software_Architecture_Specification.md:5474
+- KF-SAS-RQ-246 · requirement · - · Delegation goes one level deep, and every new role assignment and project membership ends within 366 days · docs/sas/KF_Software_Architecture_Specification.md:5475
+- KF-SAS-RQ-247 · requirement · - · A recorded query is disclosed only to its asker; another person's replay returns only the aggregate · docs/sas/KF_Software_Architecture_Specification.md:5476
+- KF-SAS-RQ-248 · requirement · - · An export from an earlier exporter of the same format imports, converted as its migrations converted · docs/sas/KF_Software_Architecture_Specification.md:5477
+- KF-SAS-RQ-249 · requirement · - · A process addresses a store only at its declared, bound address, which never changes and carries no credential · docs/sas/KF_Software_Architecture_Specification.md:5478
+- KF-SAS-RQ-250 · requirement · - · A context read is recorded as a disclosure bound to the corpus of the master record that included it at the revision served, or it is not made · docs/sas/KF_Software_Architecture_Specification.md:5484
+- KF-SAS-RQ-251 · requirement · - · Every refusal of a context read is recorded, and one for a record the reader was never shown names no record · docs/sas/KF_Software_Architecture_Specification.md:5485
+- KF-SAS-RQ-252 · requirement · - · "No longer permitted" only for a record the reader's own master record included; every other refusal is one identical not-found · docs/sas/KF_Software_Architecture_Specification.md:5486
+- KF-SAS-RQ-253 · requirement · - · A context source re-checks current authority on every call, refuses a moved record, and serves only a direct loopback caller · docs/sas/KF_Software_Architecture_Specification.md:5487
+- KF-SAS-RQ-254 · requirement · - · One qualification protocol for every person; roles differ only in their pack, and nothing branches on a role or title · docs/sas/KF_Software_Architecture_Specification.md:5493
+- KF-SAS-RQ-255 · requirement · - · A requirement states an outcome and the evidence that counts; opening a document establishes nothing unless acknowledgement is the outcome · docs/sas/KF_Software_Architecture_Specification.md:5494
+- KF-SAS-RQ-256 · requirement · - · Evidence is acknowledged, located or demonstrated, and a mode is never upgraded · docs/sas/KF_Software_Architecture_Specification.md:5495
+- KF-SAS-RQ-257 · requirement · - · The reviewer who accepts the work credits its evidence in the same act; no duplicate approval · docs/sas/KF_Software_Architecture_Specification.md:5496
+- KF-SAS-RQ-258 · requirement · - · Qualification grants nothing and a permission implies none; the database enforces one only where an action declares it · docs/sas/KF_Software_Architecture_Specification.md:5497
+- KF-SAS-RQ-259 · requirement · - · Only a behavioural revision of a requirement creates a gap, and only for the scope it touches · docs/sas/KF_Software_Architecture_Specification.md:5498
+- KF-SAS-RQ-260 · requirement · - · A mandatory requirement names what becomes unsafe, unauthorized or unreliable without it · docs/sas/KF_Software_Architecture_Specification.md:5499
+- KF-SAS-RQ-261 · requirement · - · An unavailable resource or reviewer is the organization's blocker, never the person's failure · docs/sas/KF_Software_Architecture_Specification.md:5500
+- KF-SAS-RQ-262 · requirement · - · One dashboard layout for everyone, each panel scoped by the viewer's grants; nothing branches on a role or title · docs/sas/KF_Software_Architecture_Specification.md:5506
+- KF-SAS-RQ-263 · requirement · - · A record written with an agent's participation is the person's act and is unverified until authority or a policy in force verifies it · docs/sas/KF_Software_Architecture_Specification.md:5507
+- KF-SAS-RQ-264 · requirement · - · Verification policy is per organization, kind and agent, set by an attributed act, requires a person by default, and is named on what it verifies · docs/sas/KF_Software_Architecture_Specification.md:5508
+- KF-SAS-RQ-265 · requirement · - · An agent performs no institutional act without the authority holder's explicit confirmation, and no policy verifies one · docs/sas/KF_Software_Architecture_Specification.md:5509
+- KF-SAS-RQ-266 · requirement · - · An agent's draft shows the fields a person would fill and is written only by that person's gesture or setting, never for an institutional act · docs/sas/KF_Software_Architecture_Specification.md:5510
+- KF-SAS-RQ-267 · requirement · - · A master document is scope compiled; an overview or handbook reaches it only as an ordinary record through grants · docs/sas/KF_Software_Architecture_Specification.md:5511
+- KF-SAS-RQ-268 · requirement · - · A generated overview links every statement to its source and is evaluated over its reader's corpus, withholding and counting the rest · docs/sas/KF_Software_Architecture_Specification.md:5512
+- KF-SAS-RQ-269 · requirement · - · A role is a preset of scope that may include roles, acyclic by the database, projected into the one effective grant view · docs/sas/KF_Software_Architecture_Specification.md:5513
+- KF-SAS-RQ-270 · requirement · - · An explanation of access names the role path by which a grant arrived · docs/sas/KF_Software_Architecture_Specification.md:5514
+- KF-SAS-RQ-271 · requirement · - · Confidential and restricted content is never sent to a model off the host; with no on-host model the request is refused · docs/sas/KF_Software_Architecture_Specification.md:5515
+- KF-SAS-RQ-272 · requirement · - · Every agent answer names its backend, cites its records and counts what was withheld · docs/sas/KF_Software_Architecture_Specification.md:5516
+- KF-SAS-RQ-273 · requirement · - · Reading, verifying from Needs you and capturing work at phone width · docs/sas/KF_Software_Architecture_Specification.md:5517
+- KF-SAS-RQ-274 · requirement · - · Notifications are a digest plus an urgent-only push, carrying no content a provider model may not receive · docs/sas/KF_Software_Architecture_Specification.md:5518
+- KF-SAS-RQ-275 · requirement · - · An invited person reaches Start Here from their qualification record; joining needs nothing beyond grants and qualification · docs/sas/KF_Software_Architecture_Specification.md:5519
+- KF-SAS-RQ-276 · requirement · - · Density changes presentation only, and every view is usable at its most compact · docs/sas/KF_Software_Architecture_Specification.md:5520
+
+## docs/threat-model/README.md
+> -
+- doc:docs/threat-model/README.md · document · - · Threat model · docs/threat-model/README.md:1
+
+## docs/warrants/KF-WAR-0001/manifest.toml
+> Commission the dogfood host: KF serves records from a machine that is not the workstation
+- KF-WAR-0001 · warrant · draft · Commission the dogfood host: KF serves records from a machine that is not the workstation · docs/warrants/KF-WAR-0001/manifest.toml:1
+
+## docs/warrants/KF-WAR-0002/manifest.toml
+> Close out the work in flight: land the host branches, pin the engine, re-propose the SAS
+- KF-WAR-0002 · warrant · draft · Close out the work in flight: land the host branches, pin the engine, re-propose the SAS · docs/warrants/KF-WAR-0002/manifest.toml:1
+
+## docs/warrants/KF-WAR-0003/manifest.toml
+> Specify the experience: ADR 0040 and the SAS section that makes the UX decisions checkable
+- KF-WAR-0003 · warrant · draft · Specify the experience: ADR 0040 and the SAS section that makes the UX decisions checkable · docs/warrants/KF-WAR-0003/manifest.toml:1
+
+## docs/warrants/KF-WAR-0004/manifest.toml
+> Agents as colleagues: the KF MCP server, the verification policy and the Needs-you queue
+- KF-WAR-0004 · warrant · draft · Agents as colleagues: the KF MCP server, the verification policy and the Needs-you queue · docs/warrants/KF-WAR-0004/manifest.toml:1
+
+## docs/warrants/KF-WAR-0005/manifest.toml
+> Scope is the product: roles as composable scope presets, the master document and the dashboard
+- KF-WAR-0005 · warrant · draft · Scope is the product: roles as composable scope presets, the master document and the dashboard · docs/warrants/KF-WAR-0005/manifest.toml:1
+
+## docs/warrants/KF-WAR-0006/manifest.toml
+> The agent at home: in-app chat over the context source, routed by classification, and notifications
+- KF-WAR-0006 · warrant · draft · The agent at home: in-app chat over the context source, routed by classification, and notifications · docs/warrants/KF-WAR-0006/manifest.toml:1
+
+## docs/warrants/KF-WAR-0007/manifest.toml
+> Joining: build qualification (ADR 0038), Start Here, the invite and the first warrant
+- KF-WAR-0007 · warrant · draft · Joining: build qualification (ADR 0038), Start Here, the invite and the first warrant · docs/warrants/KF-WAR-0007/manifest.toml:1
+
+## docs/warrants/KF-WAR-0008/manifest.toml
+> The owner's correctness and user pass on the hosted instance, and the fixes it finds
+- KF-WAR-0008 · warrant · draft · The owner's correctness and user pass on the hosted instance, and the fixes it finds · docs/warrants/KF-WAR-0008/manifest.toml:1
+
+## docs/warrants/KF-WAR-0009/manifest.toml
+> v1.0: meet every ADR 0004 criterion and cut the tag
+- KF-WAR-0009 · warrant · draft · v1.0: meet every ADR 0004 criterion and cut the tag · docs/warrants/KF-WAR-0009/manifest.toml:1
+
+## docs/workspace.md
+> -
+- doc:docs/workspace.md · document · - · Your own Knowledge Fabric, on this computer · docs/workspace.md:1

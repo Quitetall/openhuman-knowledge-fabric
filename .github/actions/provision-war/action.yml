@@ -1,4 +1,4 @@
-name: Provision war at a pinned OpenWarrant commit
+name: Provision war at a pinned OpenWarrant release commit
 description: >-
   Build (or restore from cache) the `war` binary the `sas` job runs `war check --generated` with,
   and output its path. A SEPARATE action from provision-host because it is a separate contract:
@@ -7,23 +7,29 @@ description: >-
   host-provisioning-parity.test.ts keeps `apt-get install` out of the workflows; this is where it
   lives for this contract.
 
-  WHY A COMMIT AND NOT A RELEASE. The released `war` 1.0.0-alpha.2 leaks markdown `**` into
-  extracted sentences, so its fresh compile differs from the committed NORMATIVE projection and the
-  job would be red for the tool's defect. The fix (OpenWarrant 2dac72f9) is on feat/battery-split,
-  PR #133, awaiting the owner; `rev` is that PR's head (refs/pull/133/head on 2026-09-24). A SHA is
-  immutable where a branch is not, and a commit that disappears fails the fetch loudly rather than
-  building something else. When a release carries the fix, replace the build with that release's
-  asset pinned by version AND sha256, as the `secrets` job does for gitleaks.
+  WHY A SOURCE BUILD AND NOT THE RELEASE BINARY. `rev` is the commit the v1.0.0-alpha.10 tag names
+  (OpenWarrant's release of 2026-12-03). The release does publish a linux-x86_64 tarball with a
+  .sha256 beside it, and pinning that by version AND sha256 (as the `secrets` job does for
+  gitleaks) was considered and rejected for now: the bundle's own MANIFEST.json says
+  `"binary_source_linkage": "caller-supplied-unestablished"` and its CANDIDATE.md that the
+  binary's linkage to the source commit is not cryptographically authenticated, so a digest pin
+  would fix bytes of unestablished origin, while a `--locked` build from the tag's commit is that
+  source by construction. The tarball's binary also needs GLIBC_2.39, which the self-hosted image
+  is not known to have. Revisit when a release states established build provenance. A SHA is
+  immutable where a tag is not, and a commit that disappears fails the fetch loudly rather than
+  building something else.
 
 inputs:
   git:
     description: OpenWarrant repository.
     required: false
-    default: https://github.com/Quitetall/OpenWarrant
+    default: https://github.com/OpenHuman-Technologies-LLC/OpenWarrant
   rev:
-    description: The pinned commit. Moving it is a reviewed change, never a floating ref.
+    description: >-
+      The pinned commit: v1.0.0-alpha.10's. Moving it is a reviewed change, never a floating ref,
+      and the committed generated views must be recompiled with the new `war` in the same change.
     required: false
-    default: d758574a4a68962e61a7539ad1216d495a6230b1
+    default: 6f76a68ee10b2b2a20331c9c1872ed96d990e08b
   toolchain:
     description: >-
       OpenWarrant's own rust-toolchain.toml channel at `rev`. `cargo install --git` does not read
