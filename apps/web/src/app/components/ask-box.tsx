@@ -39,11 +39,11 @@ export function AskBox({
           required
           maxLength={512}
           defaultValue={question}
-          placeholder={
-            canAsk
-              ? 'For example: what changed in the last calibration procedure?'
-              : 'For example: calibration procedure'
-          }
+          // Short enough to fit a phone-width box (390px): the longer "For example: what changed
+          // in the last calibration procedure?" was cut off at "calibration proce". An input's
+          // placeholder cannot change with the viewport without script, and this form works
+          // without script, so one short placeholder serves every width.
+          placeholder={canAsk ? 'e.g. what changed this week?' : 'e.g. calibration procedure'}
           className="kf-control kf-control-large"
           autoComplete="off"
         />

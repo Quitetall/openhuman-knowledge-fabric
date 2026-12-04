@@ -44,7 +44,9 @@ export function AgentChat({
         aria-live="polite"
         style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.75rem' }}
       >
-        {shown.entries.length === 0 ? (
+        {/* The empty-conversation hint is for the dock, which has no introduction of its own.
+            On /agent the page's lede says the same thing, and said twice it read as a glitch. */}
+        {shown.entries.length === 0 && compact ? (
           <li style={{ color: '#475569' }}>
             Ask about anything you can read, or say “record that …” to draft a record for one click.
           </li>

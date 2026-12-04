@@ -57,6 +57,16 @@ export {
   type VerificationBasis,
   type VerificationFacts,
 } from './verification.js';
+export {
+  displayTitle,
+  extractedTextTitle,
+  isPathLike,
+  readableTitle,
+  RECORD_TITLE_MAX_CHARACTERS,
+  titleFromFileName,
+  titleFromText,
+  type TitleSources,
+} from './readable-title.js';
 
 export const PACKAGE: PackageManifest = {
   name: '@kf/domain',

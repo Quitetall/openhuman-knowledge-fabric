@@ -16,12 +16,12 @@
   "dependencies": {
     "@kf/agent": "workspace:*",
     "@kf/domain": "workspace:*",
-    "@modelcontextprotocol/node": "2.1.1",
-    "@modelcontextprotocol/server": "2.3.1",
-    "zod": "4.6.5"
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.6"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^24.13.3"
   }
 }

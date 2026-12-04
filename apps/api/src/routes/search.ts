@@ -10,6 +10,7 @@ import {
   type SemanticRanker,
 } from '@kf/search';
 import { readCoverage, reaches } from './documents/read-grant.js';
+import { readableExtractionSources, titleList } from './record-titles.js';
 import type { IdentifyCaller } from './actions.js';
 import { refuseUnidentified } from './actions.js';
 import { InvalidSearchQuery, parseNearMisses, parseSearchQuery } from './search-validation.js';
@@ -100,7 +101,45 @@ export async function registerSearchRoutes(
           record: true,
         },
       );
-      return reply.send({ hits: composed.lexical.hits, ...composed });
+      // Titled for a reader, and each extracted text folded into its file where both matched
+      // (record-titles.ts). Every list is presented the same way; no count changes.
+      const ids = [
+        ...composed.ranked.hits,
+        ...composed.lexical.hits,
+        ...(composed.semantic?.hits ?? []),
+        ...(composed.nearMisses?.hits ?? []),
+      ].map((hit) => hit.objectId);
+      const sources = await run((tx) =>
+        readableExtractionSources(tx, ids, (id, classification) =>
+          reaches(coverage, { id, classification }),
+        ),
+      );
+      const present = <H extends { objectId: string; title: string; excerpt?: string }>(
+        hits: readonly H[],
+      ) =>
+        titleList(
+          hits,
+          (hit) => hit.objectId,
+          sources,
+          // A file is found by its title; its words only through its text. Show the text's passage.
+          (file, text) =>
+            file.excerpt === undefined && text.excerpt !== undefined
+              ? { ...file, excerpt: text.excerpt }
+              : file,
+        );
+      const lexical = { ...composed.lexical, hits: present(composed.lexical.hits) };
+      return reply.send({
+        hits: lexical.hits,
+        ...composed,
+        ranked: { ...composed.ranked, hits: present(composed.ranked.hits) },
+        lexical,
+        ...(composed.semantic === undefined
+          ? {}
+          : { semantic: { ...composed.semantic, hits: present(composed.semantic.hits) } }),
+        ...(composed.nearMisses === undefined
+          ? {}
+          : { nearMisses: { ...composed.nearMisses, hits: present(composed.nearMisses.hits) } }),
+      });
     } catch (error: unknown) {
       request.log.error({ err: error }, 'search query failed');
       return reply.code(500).send({ error: 'search_unavailable' });

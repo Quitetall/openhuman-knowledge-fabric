@@ -11,8 +11,10 @@ export function Badge({ state }: { readonly state: string }) {
   const colour = TONE[stateTone(state)] ?? '#475569';
   return (
     <span
+      className="kf-badge"
       style={{
         display: 'inline-block',
+        lineHeight: 1.4,
         padding: '0.1rem 0.5rem',
         borderRadius: '999px',
         fontSize: '0.8rem',

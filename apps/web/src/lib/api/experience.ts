@@ -214,7 +214,12 @@ function parseRecordLine(value: unknown): RecordLine {
   return {
     id: str(id, 'record.id'),
     objectType: str(r['objectType'], 'record.objectType'),
-    title: str(r['title'], 'record.title'),
+    // The title a reader is shown: the API's `displayTitle` when it sends one (record-titles.ts in
+    // the API), else the stored title.
+    title:
+      typeof r['displayTitle'] === 'string' && r['displayTitle'].trim() !== ''
+        ? r['displayTitle']
+        : str(r['title'], 'record.title'),
     lifecycleState: str(r['lifecycleState'], 'record.lifecycleState'),
     ...(typeof r['updatedAt'] === 'string' ? { updatedAt: r['updatedAt'] } : {}),
     verification: parseVerification(r['verification']),

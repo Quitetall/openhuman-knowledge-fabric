@@ -47,6 +47,11 @@ export interface IngestBody {
   readonly idempotencyKey?: unknown;
   /** The artifact this file was made from (a text extraction, a rendition); see attach_evidence. */
   readonly derivedFrom?: unknown;
+  /**
+   * Where the file came from — its path or name as the sender knew it. Provenance, recorded on the
+   * act as `source_path` beside the readable `title`, and the name the deny list is applied to.
+   */
+  readonly sourcePath?: unknown;
 }
 
 const ARTIFACT_KINDS = new Set([
@@ -76,6 +81,7 @@ interface ParsedIngest {
   readonly reason?: string;
   readonly idempotencyKey?: string;
   readonly derivedFrom?: string;
+  readonly sourcePath?: string;
 }
 
 const CLASSIFICATION_RANK: Readonly<Record<string, number>> = {
@@ -151,6 +157,9 @@ export function parseIngest(body: IngestBody): ParsedIngest {
     ...(body.derivedFrom === undefined
       ? {}
       : { derivedFrom: uuid(body.derivedFrom, 'derivedFrom') }),
+    ...(body.sourcePath === undefined
+      ? {}
+      : { sourcePath: text(body.sourcePath, 'sourcePath', 1024) }),
   };
   return out;
 }
@@ -177,7 +186,13 @@ export function registerIngestRoute(app: FastifyInstance, options: DocumentRoute
         const source = parseIngest(request.body ?? {});
         // What never enters KF (credentials, bank details, tax identifiers), refused before the
         // bytes go anywhere. The CLI checks too; this is the check that cannot be skipped.
-        const refused = deniedPathRule(source.title) ?? scanContent(source.title, source.bytes);
+        // The deny list reads the file's own name when the sender gave it, and the title as well:
+        // a readable title ("Id rsa") must not carry a refused file past a rule written for its path.
+        const name = source.sourcePath ?? source.title;
+        const refused =
+          deniedPathRule(name) ??
+          (source.sourcePath === undefined ? undefined : deniedPathRule(source.title)) ??
+          scanContent(name, source.bytes);
         if (refused !== undefined) {
           return reply.code(422).send({
             error: 'content_refused',
@@ -261,6 +276,7 @@ export function registerIngestRoute(app: FastifyInstance, options: DocumentRoute
           storage_uri: storageKey,
           ...(source.revisionLabel === undefined ? {} : { revision_label: source.revisionLabel }),
           ...(source.derivedFrom === undefined ? {} : { derived_from: source.derivedFrom }),
+          ...(source.sourcePath === undefined ? {} : { source_path: source.sourcePath }),
         };
         const idempotencyKey =
           source.idempotencyKey ??

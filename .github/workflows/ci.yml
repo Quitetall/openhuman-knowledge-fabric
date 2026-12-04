@@ -3,7 +3,7 @@ name: CI
 # ── WHERE JOBS RUN, AND WHY IT DEPENDS ON THE EVENT ─────────────────────────────────────────
 #
 #   push to main      -> the self-hosted runner (vars.RUNNER_LABEL), free
-#   pull_request      -> ubuntu-latest, ALWAYS
+#   pull_request      -> ubuntu-24.04, ALWAYS (pinned, see PINNED IMAGE below)
 #
 # THE SPLIT IS THE SECURITY BOUNDARY, not an optimisation. `push` to main can only be caused by
 # someone with write access, so the self-hosted runner only ever executes code this project's
@@ -15,14 +15,23 @@ name: CI
 # and enterprise feature; this repository belongs to a personal account, so it is not available
 # and the trigger is the only control surface there is.
 #
-# Routing pull requests to ubuntu-latest costs nothing on a public repository — GitHub-hosted
+# Routing pull requests to GitHub-hosted runners costs nothing on a public repository — GitHub-hosted
 # minutes are free and unlimited there — so this is strictly better than it looks: fork PRs get
 # full CI in a disposable VM, and the machine at home never runs a stranger's code.
 #
 #   gh variable set RUNNER_LABEL --body kf-sandboxed     # pushes use this box
-#   gh variable delete RUNNER_LABEL                      # everything back to ubuntu-latest
+#   gh variable delete RUNNER_LABEL                      # everything back to ubuntu-24.04
 #
 # See deploy/self-hosted-runner/ for the sandbox and its boundary.
+#
+# ── PINNED IMAGE: ubuntu-24.04, NOT ubuntu-latest (2026-12-04) ─────────────────────────────
+#
+# ubuntu-latest moved to ubuntu-26.04, whose libgcrypt 1.12.0 rejects a valid Curve25519 secret
+# key when gpg-agent converts it ("Bad secret key"; libgcrypt T8080/T8094, fixed upstream in
+# 1.12.1). That is the key type scripts/deploy/provision-host.sh makes for backups, so the four
+# backup/restore-drill tests failed there for the library's defect, not ours. The production host
+# is Debian 13 (libgcrypt 1.11), which decrypts. Move back to ubuntu-latest once Ubuntu 26.04
+# ships libgcrypt >= 1.12.1: the backup-restore tests passing there is the proof.
 
 on:
   push:
@@ -63,7 +72,7 @@ env:
 jobs:
   verify:
     name: format · lint · typecheck · test
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     env:
       # ONE client toolchain, named rather than inherited from PATH. The backup and restore
       # drills call `kf_configure_postgres_client` (scripts/lib/secret.sh), which refuses any
@@ -119,7 +128,7 @@ jobs:
 
   ontology:
     name: ontology consistent · generated/ current
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -154,7 +163,7 @@ jobs:
 
   build:
     name: build from a clean checkout
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -167,7 +176,7 @@ jobs:
 
   secrets:
     name: no secret has ever been committed
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     steps:
       # Full history, not a shallow clone: the question is whether a credential was EVER
       # committed, and `fetch-depth: 1` cannot answer it. A reverted commit is still a
@@ -248,7 +257,7 @@ jobs:
   # editing the register.
   sas:
     name: SAS projection current (war check --generated)
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 

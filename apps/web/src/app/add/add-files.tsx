@@ -4,7 +4,7 @@ import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { CLASSIFICATION_WORDS } from '../../lib/auth/identity-label';
 import { addOneFile } from './actions';
 import { AddResults } from './add-results';
-import type { AddOutcome } from './result';
+import { addButtonLabel, type AddOutcome } from './result';
 
 /**
  * Choose or drop any number of files, say who can see them, and add them. Each file is sent on
@@ -131,11 +131,7 @@ export function AddFiles({
           disabled={files.length === 0 || busy !== undefined}
           aria-busy={busy !== undefined}
         >
-          {busy === undefined
-            ? files.length <= 1
-              ? 'Add file'
-              : `Add ${files.length} files`
-            : 'Adding…'}
+          {busy === undefined ? addButtonLabel(files.length) : 'Adding…'}
         </button>
         <p role="status" aria-live="polite" className="kf-muted">
           {busy ?? ''}

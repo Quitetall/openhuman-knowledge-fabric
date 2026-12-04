@@ -671,9 +671,9 @@ test(
       // Signed out, Home says what this is and how to get in; the status report is at /status.
       await page.goto(`${webOrigin}/`);
       await page.getByRole('heading', { name: 'Knowledge Fabric', level: 1 }).waitFor();
-      assert.equal(await page.getByText('Implemented capability gates').count(), 0);
+      assert.equal(await page.getByText('What is built').count(), 0);
       await page.goto(`${webOrigin}/status`);
-      await page.getByRole('heading', { name: 'Implemented capability gates' }).waitFor();
+      await page.getByRole('heading', { name: 'What is built' }).waitFor();
       // The installable app: its manifest and icons reach a signed-out browser, with no
       // redirect to sign in (docs/workspace.md, "Use it on Windows").
       const manifestLink = await page.locator('link[rel="manifest"]').getAttribute('href');
@@ -1020,6 +1020,28 @@ test(
             overflow.scroll <= overflow.client,
             `${path} at 390px (${density}) scrolls sideways: ${overflow.scroll} > ${overflow.client}`,
           );
+          if (path === '/') {
+            // Home's placeholder is read whole at phone width, not cut off mid-word (the tour
+            // found "For example: … calibration proce"). Measured with the input's own font
+            // against its content box.
+            const fit = await phone.evaluate(() => {
+              const input = document.getElementById('askbox-q');
+              const style = getComputedStyle(input);
+              const context = document.createElement('canvas').getContext('2d');
+              context.font = style.font;
+              const box =
+                input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+              return {
+                text: input.placeholder,
+                width: context.measureText(input.placeholder).width,
+                box,
+              };
+            });
+            assert.ok(
+              fit.width <= fit.box,
+              `"${fit.text}" is ${fit.width}px in a ${fit.box}px box at 390px (${density})`,
+            );
+          }
         }
         if (density === 'compact') {
           await phone.goto(`${webOrigin}/`);

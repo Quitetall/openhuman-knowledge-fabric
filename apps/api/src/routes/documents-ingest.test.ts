@@ -345,6 +345,47 @@ describe('POST /ingest', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps sourcePath as provenance beside a readable title, and applies the deny list to it', async () => {
+    const store = new InMemoryObjectStore();
+    const execute = vi.fn(async () => ({
+      actionId: 'a3',
+      status: 'applied' as const,
+      replayed: false,
+      objectIds: ['artifact-3'],
+      auditDigest: 'd3',
+    }));
+    const app = Fastify({ logger: false });
+    registerIngestRoute(
+      app,
+      options(store, execute as DocumentRoutesOptions['executeInTransaction']),
+    );
+    const response = await app.inject({
+      method: 'POST',
+      url: '/ingest',
+      payload: {
+        ...VALID,
+        title: 'Truck 7 maintenance log',
+        sourcePath: 'fleet/2026/truck-7-maintenance-log.md',
+      },
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    const payload = ((execute.mock.calls[0] as unknown[])[1] as Record<string, unknown>)[
+      'payload'
+    ] as Record<string, unknown>;
+    expect(payload['title']).toBe('Truck 7 maintenance log');
+    expect(payload['source_path']).toBe('fleet/2026/truck-7-maintenance-log.md');
+
+    // A readable title must not carry a refused file past a rule written for its path.
+    const hidden = await app.inject({
+      method: 'POST',
+      url: '/ingest',
+      payload: { ...VALID, title: 'Environment', sourcePath: 'deploy/.env' },
+    });
+    expect(hidden.statusCode).toBe(422);
+    expect(hidden.json()).toMatchObject({ error: 'content_refused', detail: { rule: 'dotfile' } });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it('takes a file up to the size it can be downloaded back at, and refuses one past it', async () => {
     // A scanned 15 MB PDF is ordinary; the 16 MiB JSON body limit this route used to share with
     // the import refused every file over ~12 MB before it reached the route at all.

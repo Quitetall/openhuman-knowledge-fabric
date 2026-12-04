@@ -195,6 +195,13 @@ textarea {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+/* A grid item stretches to the row's height (and, in the one-column phone layout, its width),
+   which drew the state badge as a tall oval with its text stuck to the top. */
+.kf-document-row > .kf-badge {
+  align-self: center;
+  justify-self: start;
+}
+
 .kf-table-scroll {
   max-width: 100%;
   overflow-x: auto;

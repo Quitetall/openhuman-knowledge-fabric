@@ -42,3 +42,9 @@ export function plainReason(code: string, message: string): string {
   }
   return plain;
 }
+
+/** The add button names what it adds: "Add files" before any is chosen, then the count. */
+export function addButtonLabel(count: number): string {
+  if (count <= 0) return 'Add files';
+  return count === 1 ? 'Add 1 file' : `Add ${count} files`;
+}
