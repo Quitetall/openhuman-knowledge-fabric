@@ -14,6 +14,13 @@ tests/conformance/r01-golden/
 # document is the thing this system refuses everywhere else, so it does not run here.
 docs/sas/
 
+# The specification (ADR 0041) is OpenWarrant Format 1.0: acceptance is held per record over each
+# record's revision, a digest of its exact bytes (FORMAT-1.0 §4.5, Appendix C.3). A formatter that
+# reflowed a record would lapse its acceptance without anyone editing what it says, and
+# `war plan spec migrate` wrote these bytes; they are edited by hand, as the SAS was.
+SPEC.md
+spec/
+
 # Warrant atoms are digest-bound: the contract digest and the generated WAR.md/WAR.json are
 # computed over these exact bytes, so a formatter that reflows one produces `generated-view-drift`
 # and, after authorization, a contract that no longer matches what was authorized.

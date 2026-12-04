@@ -530,7 +530,7 @@ SAS revision **0.1.0-draft.8** (accepted), sha256:`b7cfdf1f0eea15625b61ba00c43be
 
 ## Decisions
 
-35 accepted decision(s), expanded; 3 proposed, one line each.
+35 accepted decision(s), expanded; 4 proposed, one line each.
 
 ### KF-ADR-0001 — ADR KF-0001: R01 schema pack — five defects and their corrections
 
@@ -5119,6 +5119,7 @@ computed at query time, so a revoked grant is reflected immediately.
 - [KF-ADR-0038](../../docs/decisions/atoms/KF-ADR-0038-qualification-is-evidence-against-a-versioned-pack.md) — ADR KF-0038: Qualification is evidence against a versioned pack, and onboarding is its first use
 - [KF-ADR-0039](../../docs/decisions/atoms/KF-ADR-0039-the-first-host-is-a-vps-on-a-tailnet-with-seaweedfs-and-b2.md) — ADR KF-0039: The first host is a VPS on a tailnet, its working store is SeaweedFS, and its durable copies are in Backblaze B2
 - [KF-ADR-0040](../../docs/decisions/atoms/KF-ADR-0040-the-experience-scope-is-the-product.md) — ADR KF-0040: The experience: scope is the product; agents submit, authority verifies
+- [KF-ADR-0041](../../docs/decisions/atoms/KF-ADR-0041-the-specification-is-an-openwarrant-format-1-0-spec.md) — ADR KF-0041: The specification moves from the SAS to an OpenWarrant Format 1.0 spec
 
 ## Roadmap
 
@@ -7755,5 +7756,6 @@ Every command here has been judged by the act's dry run (`war sign <target> --dr
 | authorize | KF-WAR-0007 | `war sign KF-WAR-0007` | would record | revision 1 awaits authorization |
 | authorize | KF-WAR-0008 | `war sign KF-WAR-0008` | would record | revision 1 awaits authorization |
 | authorize | KF-WAR-0009 | `war sign KF-WAR-0009` | would record | revision 1 awaits authorization |
+| accept | specification | `war sign spec` | would record | 315 of 315 specification record(s) await acceptance (0 edited since accepted, 315 new) |
 | accept | SAS 0.1.0-draft.8 | `war sign 0.1.0-draft.8` | would refuse: sign.needs-decision | a proposed SAS revision awaits acceptance |
 | accept | SAS 0.1.0-draft.9 | `war sign 0.1.0-draft.9` | would refuse: sign.needs-decision | a proposed SAS revision awaits acceptance |

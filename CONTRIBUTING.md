@@ -133,38 +133,61 @@ decision record is never rewritten to satisfy a later rule. A superseded record 
 
 ## The specification
 
-`docs/sas/KF_Software_Architecture_Specification.md` is governed by digest. Editing it is
-proposing a new revision (`war sign sas propose <version>`); accepting one is the owner's act
-(`war sign <version>`) and no automation performs it. `tests/conformance/sas-governance.test.ts`
-holds the parts a test can (KF-SAS-RQ-180, RQ-183): the file's sha256 equals the newest
-revision's recorded digest; revisions form one predecessor chain and only the newest may be proposed; accepted digests match a frozen
-table and, where git history is present, a committed version of the document; each acceptance
-names a human; requirement identifiers only ever grow from one revision to the next; and the
-newest revision, the §106 index and the inline statements name the same set.
+The specification is `SPEC.md` and its parts `spec/*.md`, an OpenWarrant Format 1.0
+specification (FORMAT-1.0 §4.5; ADR 0041). It was migrated from the SAS by
+`war plan spec migrate --write` at revision 0.1.0-draft.9, reworded nothing, and is edited here
+from now on, record by record. Each SAS requirement is a `REQ-nnn` record carrying its old id as
+`legacy.id` (`KF-SAS-RQ-017` is `REQ-017`), so citations of `KF-SAS-RQ-nnn` keep resolving and are
+not rewritten. `tests/conformance/specification.test.ts` holds the migration's invariants: `SPEC.md`
+is the root, every file under `spec/` is a part of it, and the newest SAS revision's requirements
+and the specification's records are the same set, one each. `SPEC.md` and `spec/` are outside
+Prettier: acceptance binds each record's exact bytes.
 
-An accepted revision needs a signed `oh.war/sas-acceptance-response/v1` under
+Accepting the specification is the owner's act and it is signed (FORMAT-1.0 Appendix C.2):
+`war plan spec accept` prints the request and writes nothing, and `war sign spec --ssh-sign`, run
+by the owner with an `ssh_principal` on his `docs/authority/roles.toml` entry and a matching
+line in `docs/authority/allowed_signers` (which does not exist yet), records it. No automation performs it.
+`war plan spec status` counts the accepted records. Accepting is per record: an edit lapses the
+acceptance of the record it touches and no other.
+
+`docs/sas/KF_Software_Architecture_Specification.md` is the specification's legacy encoding and
+its rationale. It stays, with its revisions and their acceptance, and war reads it forever
+(FORMAT-1.0 §14); it is no longer revised. `tests/conformance/sas-governance.test.ts` still holds
+its history (KF-SAS-RQ-180, RQ-183): the file's sha256 equals the newest revision's recorded
+digest; revisions form one predecessor chain and only the newest may be proposed; accepted
+digests match a frozen table and, where git history is present, a committed version of the
+document; each acceptance names a human; requirement identifiers only ever grow from one
+revision to the next; and the newest revision, the §106 index and the inline statements name the
+same set.
+
+An accepted SAS revision needs a signed `oh.war/sas-acceptance-response/v1` under
 `docs/authority/responses/` — or an entry in `docs/sas/owner-pending.json`, which names the
 subject, the rule, the one file, who it waits on, why, and a `recorded` and `review_by` date. The
 test requires that list to equal the unsigned acceptances exactly, so an entry cannot outlive what
-it excuses. Adding an entry records that the owner owes an act; it never performs the act.
+it excuses. Adding an entry records that the owner owes an act; it never performs the act. An
+entry may carry `owner_decision`, the owner's recorded decision, attributed and dated; it is not a
+signature and excuses nothing.
 
-CI's `sas` job runs `war check --generated` (KF-SAS-RQ-017, RQ-181) with OpenWarrant
-1.0.0-alpha.10, built from the commit its tag names (`.github/actions/provision-war` says why not
-the release tarball). Use the same version locally (`war --version`): the generated views under
-`docs/sas/generated/`, `docs/warrants/generated/` and `docs/generated/` are written by
-`war admin compile`, and a different `war` compiles different bytes. A pin move is one change
-that also recompiles them. `scripts/war-check-gate.mjs` turns the report into the verdict: drift
-is never excusable, and an ERROR passes only while `docs/sas/owner-pending.json` names its exact
-rule and file and the entry's `review_by` date has not passed.
-`tests/deployment/normative-projection.test.ts` separately requires the committed
-projection's header to name the document's current digest and a revision record that recorded it.
+CI's `sas` job, "Spec current (war check --generated)" (KF-SAS-RQ-017, RQ-181), runs `war check
+--generated` with OpenWarrant 1.0.0-alpha.10, built from the commit its tag names
+(`.github/actions/provision-war` says why not the release tarball). Use the same version locally
+(`war --version`): the generated views under `docs/sas/generated/`, `docs/warrants/generated/` and
+`docs/generated/` are written by `war admin compile`, and a different `war` compiles different
+bytes. A pin move is one change that also recompiles them. `scripts/war-check-gate.mjs` turns the
+report into the verdict: war must have read the specification (a `format.well-formed` pass over at
+least its file count), drift and any finding on `SPEC.md` or `spec/` are never excusable, and an
+ERROR passes only while `docs/sas/owner-pending.json` names its exact rule and file and the
+entry's `review_by` date has not passed. `tests/deployment/normative-projection.test.ts`
+separately requires the committed SAS projection's header to name the document's current digest
+and a revision record that recorded it.
 
 A requirement cited from another repository is an unverified claim until a tool resolves it
 (KF-SAS-RQ-184). `node scripts/resolve-sas-citations.mjs <file-or-dir>...` is that tool: it
-resolves every `KF-SAS-RQ-nnn` (bare or `sas://`) against `docs/sas/generated/NORMATIVE.json`,
-names the revision and digest it resolved against, reports retired and unresolved citations by
-file and line, and exits 1 on any unresolved one — and 3, not 0, when it found no citation at
-all. `tests/conformance/resolve-sas-citations.test.ts` runs it on fixtures and on this
+resolves every `KF-SAS-RQ-nnn` (bare or `sas://`) against the specification through each
+record's `legacy.id` (or, with `--projection`, a SAS projection such as
+`docs/sas/generated/NORMATIVE.json`), names the version and digest it resolved against, reports
+retired and unresolved citations by file and line, and exits 1 on any unresolved one — and 3, not
+0, when it found no citation at all. `tests/conformance/resolve-sas-citations.test.ts` runs it on fixtures and on this
 repository's own ADRs and Warrants.
 
 ## What is not yours to do

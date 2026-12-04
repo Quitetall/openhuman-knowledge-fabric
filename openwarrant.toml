@@ -1,19 +1,24 @@
 # The Knowledge Fabric as an OpenWarrant program (WAR SAS §6.10).
 #
-# KF is a program, so it has exactly one Software Architecture Specification, its own
-# requirement prefix, and its own Warrants trace to that one. This file is what makes the
-# `war` tool operate on this repository rather than on OpenWarrant's.
+# KF is a program, so it has exactly one specification, its own requirement prefix, and its own
+# Warrants trace to that one. This file is what makes the `war` tool operate on this repository
+# rather than on OpenWarrant's.
 #
-# KF itself is a pnpm/TypeScript workspace and gains no Rust dependency from this: `war` is
-# used to propose, accept and check the SAS, and `pnpm gate` never invokes it.
-# CI's `sas` job does: it builds `war` 1.0.0-alpha.10 from the commit its tag names and runs
-# `war check --generated` (.github/workflows/ci.yml, scripts/war-check-gate.mjs).
+# The specification is OpenWarrant Format 1.0 (OW-ADR-0032; FORMAT-1.0 §4.5): `SPEC.md` and its
+# parts `spec/<area>.md`, written from the SAS by `war plan spec migrate --write` (KF ADR 0041).
+# War finds it by those paths; no key below names it. Accepting it is the owner's signed act,
+# record by record (`war sign spec --ssh-sign`; FORMAT-1.0 Appendix C).
 #
-# OpenWarrant Format 1.0 (OW-ADR-0032, FORMAT-1.0 §4.5 and §14) reads a SAS under `docs/sas/`
-# as a legacy encoding of a specification: read forever, its accepted revisions keep their
-# acceptance, and `war sign sas` still governs it. The Format 1.0 form is `SPEC.md` plus
-# `spec/<area>.md` (`war plan spec migrate`, a dry run by default); KF has not moved, and moving
-# is a decision for the owner, since the new specification is unaccepted until he accepts it.
+# The SAS under `docs/sas/` (`[paths] sas`) is the specification's legacy encoding and its
+# rationale (FORMAT-1.0 §14): read forever, its accepted revisions keep their acceptance, war still
+# compiles its projections and checks its revisions' acceptance, and it is no longer revised. The
+# key stays so that war keeps reading it; removing it would hide its revisions' findings, not
+# resolve them.
+#
+# KF itself is a pnpm/TypeScript workspace and gains no Rust dependency from this: `pnpm gate`
+# never invokes `war`. CI's `sas` job ("Spec current") does: it builds `war` 1.0.0-alpha.10 from
+# the commit its tag names and runs `war check --generated` (.github/workflows/ci.yml,
+# scripts/war-check-gate.mjs).
 
 schema = "oh.war/repository-config/v1"
 

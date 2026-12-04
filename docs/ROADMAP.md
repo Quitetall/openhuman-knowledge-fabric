@@ -68,9 +68,10 @@ For an agent session picking this up cold:
 
 ### House rules
 
-- Read `CONTRIBUTING.md`, and SAS §3 (what the specification is and what governs it). The
-  specification, `docs/sas/KF_Software_Architecture_Specification.md`, is the authority on program
-  state; where this page and it disagree, it is right.
+- Read `CONTRIBUTING.md`, and ADR 0041 (what the specification is and what governs it). The
+  specification, `SPEC.md` and its parts in `spec/` (OpenWarrant Format 1.0, migrated from the SAS
+  `docs/sas/KF_Software_Architecture_Specification.md`, which stays as its rationale), is the
+  authority on program state; where this page and it disagree, it is right.
 - **A guard must be able to fail.** Plant the violation, see the guard fail by name, restore.
 - **Never hand-type a count.** Counts come from a script or a generated file, and a measurement is
   run to a file and its exit status tested before anything is claimed or committed.
@@ -183,13 +184,13 @@ says so.
 
 ## 5. Open gaps: where each goes
 
-Every **open** entry of SAS §100, as the specification on `main` holds it, appears exactly once.
-Count it rather than trust it:
+Every **open** entry of §100 (in `spec/part-X-governance.md`), as the specification on `main` holds
+it, appears exactly once. Count it rather than trust it:
 
 ```sh
 python3 - <<'EOF'
 import re
-s = open('docs/sas/KF_Software_Architecture_Specification.md').read()
+s = open('spec/part-X-governance.md').read()
 sec = s[s.index('## 100. Known gaps'):s.index('## 101.')]
 entries = [(int(n), ' '.join(t.split())) for n, t in re.findall(r'^\*\*100\.(\d+) ([\s\S]+?)\*\*', sec, re.M)]
 open_ = sorted(n for n, t in entries if not re.search(r'—\s*closed\.?$', t))
@@ -228,12 +229,21 @@ does not exist.
 Everything only the owner can do, in the order the milestones need it. `war status --next` and `war sign inbox`
 list the signing acts live; this is the whole list, including what no tool tracks.
 
-**Now, to unblock M0 and the CI `sas` job**
+**Now, to unblock M0 and the CI `sas` job ("Spec current")**
 
-1. Add his `ssh_principal` to `docs/authority/roles.toml` and an allowed-signers file, then re-sign
-   draft.8 (`war sign SAS-0.1.0-draft.8 --ssh-sign`). Until then `war check --generated` reports
-   `authority.actor-not-human` as an ERROR on `docs/sas/revisions/0.1.0-draft.8.toml`, which
-   `docs/sas/owner-pending.json` does not excuse, so `scripts/war-check-gate.mjs` fails on `main`.
+1. Decide what clears draft.8. On 2026-12-04 he decided not to sign it ("I am not going to sign
+   draft.8", recorded on its `docs/sas/owner-pending.json` entry) and moved the specification to
+   OpenWarrant Format 1.0 (ADR 0041). OpenWarrant 1.0.0-alpha.10 still reports
+   `authority.actor-not-human` as an ERROR on `docs/sas/revisions/0.1.0-draft.8.toml` after the
+   move, and only a signature clears it: over draft.8, or over a later SAS revision's acceptance,
+   which makes draft.8 superseded (a WARN). The other way out the gate offers is to re-date the
+   entry with a reason. Until one of these, `scripts/war-check-gate.mjs` fails.
+
+   Separately, accept the Format 1.0 specification: add his `ssh_principal` to
+   `docs/authority/roles.toml` and its key to a new allowed-signers file (docs/authority/allowed_signers), review
+   `war plan spec accept`, then `war sign spec --ssh-sign`. `war plan spec status` counts the
+   accepted records (none today).
+
 2. Sign the four accepted-but-unsigned revisions draft.4 to draft.7, whose owner-pending entries are
    reviewed by 2026-10-31. `war` 1.0.0-alpha.10 reports them as WARN (superseded by draft.8 and
    normative for nothing), not ERROR; the acceptances are still unsigned.
@@ -245,7 +255,9 @@ list the signing acts live; this is the whole list, including what no tool track
 
 **When M0's PR is ready**
 
-6. Review and merge it; accept SAS draft.9 (`war sign 0.1.0-draft.9`); accept ADR 0038 and ADR 0039. Resolve KF-WAR-0002.
+6. Review and merge it; accept ADR 0038, ADR 0039 and ADR 0041. Resolve KF-WAR-0002. (SAS draft.9 is
+   not revised further now that the specification is `SPEC.md`; signing its acceptance would also
+   make draft.8 superseded, item 1.)
 
 **In parallel, for M6 (no code dependency, long lead time)**
 

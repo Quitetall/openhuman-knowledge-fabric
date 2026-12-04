@@ -1,6 +1,6 @@
 /**
  * `scripts/war-check-gate.mjs` turns `war check --generated --json` into the CI verdict of the
- * `sas` job (KF-SAS-RQ-017, RQ-181). It tolerates an ERROR only through a dated, exact
+ * `spec` job (KF-SAS-RQ-017, RQ-181; ADR 0041). It tolerates an ERROR only through a dated, exact
  * owner-pending entry, so every way it could wave something through is planted here and must
  * fail. The fixtures are shaped like a real report from war at the pinned commit.
  *
@@ -26,7 +26,15 @@ interface Diagnostic {
   message: string;
 }
 
+const SPEC_FILES = 11;
+
 const base = (): Diagnostic[] => [
+  {
+    severity: 'pass',
+    rule: 'format.well-formed',
+    file: null,
+    message: '11 Format 1.0 document(s), 315 unit(s): nothing refused, nothing UNKNOWN',
+  },
   {
     severity: 'pass',
     rule: 'sas-normative.section-labels',
@@ -71,6 +79,7 @@ function gate(
   warExit: number,
   today = '2026-09-24',
   schema = 'kf/sas-owner-pending/v1',
+  specFiles = SPEC_FILES,
 ) {
   const id = counter++;
   const report = join(scratch, `report-${id}.json`);
@@ -82,7 +91,18 @@ function gate(
   writeFileSync(register, JSON.stringify({ schema, entries }));
   const run = spawnSync(
     process.execPath,
-    [SCRIPT, report, '--war-exit', String(warExit), '--register', register, '--today', today],
+    [
+      SCRIPT,
+      report,
+      '--war-exit',
+      String(warExit),
+      '--register',
+      register,
+      '--today',
+      today,
+      '--spec-files',
+      String(specFiles),
+    ],
     { encoding: 'utf8' },
   );
   return { status: run.status, out: run.stdout + run.stderr };
@@ -131,10 +151,54 @@ describe('war-check-gate.mjs (KF-SAS-RQ-017, RQ-181)', () => {
   });
 
   it('fails a report that compared nothing', () => {
-    const run = gate(base().slice(5), [entry()], 2);
+    const run = gate(base().slice(6), [entry()], 2);
     expect(run.status).toBe(1);
     expect(run.out).toContain('sas-normative.section-labels');
     expect(run.out).toContain('no passing sas-sections.drift for SECTIONS.json');
+    expect(run.out).toContain('no passing format.well-formed');
+  });
+
+  it('fails when war read fewer Format 1.0 documents than the specification has files', () => {
+    const run = gate(base(), [entry()], 2, '2026-09-24', 'kf/sas-owner-pending/v1', 12);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain("read the specification's 12 file(s) (war read 11");
+  });
+
+  it('never excuses a finding on the specification, or a format.* error, even with an entry', () => {
+    const onSpec: Diagnostic = {
+      severity: 'warn',
+      rule: 'context.statement-shape',
+      file: 'spec/part-X-governance.md',
+      message: 'long statement',
+    };
+    const refused: Diagnostic = {
+      severity: 'error',
+      rule: 'format.heading',
+      file: 'docs/other.md',
+      message: 'refused',
+    };
+    const run = gate(
+      [...base(), onSpec, refused],
+      [
+        entry(),
+        entry({ rule: 'context.statement-shape', file: 'spec/part-X-governance.md' }),
+        entry({ rule: 'format.heading', file: 'docs/other.md' }),
+      ],
+      2,
+    );
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('the specification itself');
+    expect(run.out).toContain('format.heading');
+    expect(run.out).toContain('can never be owner-pending');
+  });
+
+  it("names the owner's recorded decision on a lapsed entry, and still fails it", () => {
+    const decided = entry({}) as Record<string, unknown>;
+    decided.owner_decision = { date: '2026-12-04', quote: 'not signing this one' };
+    const run = gate(base(), [decided], 2, '2026-12-04');
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('The owner decided on 2026-12-04: "not signing this one"');
+    expect(run.out).toContain('does not clear the finding');
   });
 
   it('fails a stale entry that matches no finding', () => {
@@ -155,7 +219,7 @@ describe('war-check-gate.mjs (KF-SAS-RQ-017, RQ-181)', () => {
     );
     expect(unknown.status).toBe(1);
     expect(gate(base(), [entry()], 0).status).toBe(1);
-    const clean = base().slice(0, 6);
+    const clean = base().slice(0, 7);
     expect(gate(clean, [], 2).out).toContain('the report and the status disagree');
   });
 
@@ -173,6 +237,30 @@ describe('war-check-gate.mjs (KF-SAS-RQ-017, RQ-181)', () => {
       readFileSync(join(ROOT, 'docs', 'sas', 'owner-pending.json'), 'utf8'),
     ) as { entries: Array<{ rule: string; file: string }> };
     expect(register.entries.some((candidate) => candidate.file === REVISION)).toBe(true);
-    for (const candidate of register.entries) expect(candidate.file).not.toMatch(/[*?]/);
+    for (const candidate of register.entries) {
+      expect(candidate.file).not.toMatch(/[*?]/);
+      expect(candidate.file === 'SPEC.md' || candidate.file.startsWith('spec/')).toBe(false);
+    }
+  });
+
+  it('counts this tree’s specification files when --spec-files is not given', () => {
+    const report = join(scratch, 'count.json');
+    writeFileSync(
+      report,
+      JSON.stringify({ schema: 'oh.war/report/v1', command: 'check', diagnostics: base() }),
+    );
+    const register = join(scratch, 'count-register.json');
+    writeFileSync(
+      register,
+      JSON.stringify({ schema: 'kf/sas-owner-pending/v1', entries: [entry()] }),
+    );
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, report, '--war-exit', '2', '--register', register, '--today', '2026-09-24'],
+      { encoding: 'utf8' },
+    );
+    // The fixture says war read 11 documents: SPEC.md and the ten parts this tree has.
+    expect(run.stdout).toContain('PASS');
+    expect(run.status).toBe(0);
   });
 });

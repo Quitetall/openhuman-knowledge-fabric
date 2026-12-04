@@ -1,6 +1,9 @@
 /**
- * The specification is governed by digest (KF-SAS-RQ-180) and its requirement identifiers are
- * append-only (KF-SAS-RQ-183).
+ * The SAS — the specification's legacy encoding and rationale since ADR 0041 moved the
+ * specification to OpenWarrant Format 1.0 (`SPEC.md`, `spec/`;
+ * tests/conformance/specification.test.ts) — is governed by digest (KF-SAS-RQ-180) and its requirement identifiers are append-only
+ * (KF-SAS-RQ-183). Its revisions and their acceptance stay, and war reads them forever
+ * (FORMAT-1.0 §14), so what follows still holds of them.
  *
  * `war check` reads the revision records and reports on them, but it is not in `pnpm gate` and
  * CI did not run it, so every one of these properties was held by nobody:
@@ -168,6 +171,8 @@ interface PendingEntry {
   review_by: string;
   pending_on: string;
   reason: string;
+  /** The owner's recorded decision about the finding: attributed and dated, never a signature. */
+  owner_decision?: { date: string; by: string; quote: string; where: string; effect: string };
 }
 
 function ownerPending(): PendingEntry[] {
@@ -326,6 +331,15 @@ describe('the specification is governed by digest (KF-SAS-RQ-180)', () => {
       expect(entry.review_by > entry.recorded, `${where}: review_by precedes recorded`).toBe(true);
       expect(entry.pending_on.trim(), where).not.toBe('');
       expect(entry.reason.trim().length, where).toBeGreaterThan(40);
+      if (entry.owner_decision !== undefined) {
+        const decision = entry.owner_decision;
+        expect(decision.date, where).toMatch(/^\d{4}-\d\d-\d\d$/);
+        expect(decision.date >= entry.recorded, `${where}: a decision before the entry`).toBe(true);
+        expect(decision.by, where).toBe(entry.pending_on);
+        for (const text of [decision.quote, decision.where, decision.effect]) {
+          expect(String(text ?? '').trim(), where).not.toBe('');
+        }
+      }
     }
   });
 });

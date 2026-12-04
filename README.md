@@ -60,10 +60,13 @@ Operational for development and draft use. **Not an authoritative service yet.**
 | Tests            | against a real PostgreSQL 18; file count in [`generated/measurements.md`](generated/measurements.md) |
 | Remaining        | Phase 9, commission a host. Phase 10, version 1.0                                                    |
 
-The single source of truth for program state is the
-[Software Architecture Specification](docs/sas/KF_Software_Architecture_Specification.md). Its
-§98 lists the phases, §99 the acceptance criteria and §100 every known gap. Where this README
-and that document disagree, that document is right.
+The single source of truth for program state is the specification, [`SPEC.md`](SPEC.md) and its
+parts in [`spec/`](spec/): an OpenWarrant Format 1.0 specification, migrated from the
+[Software Architecture Specification](docs/sas/KF_Software_Architecture_Specification.md), which
+stays as its legacy encoding and rationale ([ADR 0041](docs/decisions/0041-the-specification-is-an-openwarrant-format-1-0-spec.md)).
+In [Part X](spec/part-X-governance.md), §98 lists the phases, §99 the acceptance criteria and
+§100 every known gap. Where this README and the specification disagree, the specification is
+right.
 
 **Continuing development? Start with the [roadmap](docs/ROADMAP.md).** It is the single entry
 point: what KF is for, the milestones to v1.0 as one Warrant each, which one is next, and what only
@@ -134,13 +137,13 @@ pnpm gate          # everything CI runs, in CI's order, fail-fast
 
 Five jobs run on every push and pull request:
 
-| Job        | Checks                                                                            |
-| ---------- | --------------------------------------------------------------------------------- |
-| `verify`   | format, lint, typecheck, the full test suite, dependency advisories               |
-| `ontology` | the ontology is consistent and `generated/` is current                            |
-| `build`    | the project builds from a clean checkout                                          |
-| `secrets`  | no secret has ever been committed, over full history                              |
-| `sas`      | `war check --generated`: the SAS projection and Warrant views match a fresh build |
+| Job        | Checks                                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `verify`   | format, lint, typecheck, the full test suite, dependency advisories                                  |
+| `ontology` | the ontology is consistent and `generated/` is current                                               |
+| `build`    | the project builds from a clean checkout                                                             |
+| `secrets`  | no secret has ever been committed, over full history                                                 |
+| `sas`      | "Spec current": `war check --generated` reads the specification; generated views match a fresh build |
 
 `pnpm gate` reproduces three of the five CI jobs. `secrets` scans the full history and `sas`
 builds `war` from the commit OpenWarrant's 1.0.0-alpha.10 tag names; neither tool is on every
@@ -198,15 +201,15 @@ the common and correct case.
 
 ## Documentation
 
-| Document                                                            | Answers                                            |
-| ------------------------------------------------------------------- | -------------------------------------------------- |
-| [Roadmap](docs/ROADMAP.md)                                          | What is left, in order, and whose act each step is |
-| [Specification](docs/sas/KF_Software_Architecture_Specification.md) | What it is, every requirement, every gap           |
-| [Decisions](docs/decisions/)                                        | Why it is this way                                 |
-| [Onboarding](docs/onboarding.md)                                    | How to run it, with the traps                      |
-| [Private host](docs/deployment/private-host.md)                     | How to deploy it properly                          |
-| [Identity and login](docs/deployment/identity-and-login.md)         | How a person gets an account                       |
-| [Threat model](docs/threat-model/)                                  | What it defends against, and what not              |
+| Document                                                    | Answers                                            |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| [Roadmap](docs/ROADMAP.md)                                  | What is left, in order, and whose act each step is |
+| [Specification](SPEC.md)                                    | What it is, every requirement, every gap           |
+| [Decisions](docs/decisions/)                                | Why it is this way                                 |
+| [Onboarding](docs/onboarding.md)                            | How to run it, with the traps                      |
+| [Private host](docs/deployment/private-host.md)             | How to deploy it properly                          |
+| [Identity and login](docs/deployment/identity-and-login.md) | How a person gets an account                       |
+| [Threat model](docs/threat-model/)                          | What it defends against, and what not              |
 
 ## Why the durable record is a file
 

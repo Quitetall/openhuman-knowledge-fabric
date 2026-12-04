@@ -231,11 +231,15 @@ jobs:
       - name: Scan full history
         run: ./gitleaks git --no-banner --redact --config .gitleaks.toml .
 
-  # KF-SAS-RQ-017 and RQ-181: the SAS projections (docs/sas/generated/NORMATIVE.{md,json} and
+  # The specification is OpenWarrant Format 1.0: SPEC.md and its parts spec/*.md (ADR 0041,
+  # FORMAT-1.0 §4.5). `war check --generated` reads every Format 1.0 document and refuses a
+  # malformed one, and it still compiles and drift-checks the SAS's projections, because the SAS
+  # under docs/sas/ is the specification's legacy encoding and is read forever (FORMAT-1.0 §14).
+  # KF-SAS-RQ-017 and RQ-181: those projections (docs/sas/generated/NORMATIVE.{md,json} and
   # SECTIONS.{md,json}), the Warrant views and the corpus views (docs/generated/CURRENT.md,
   # llms.txt) must equal a fresh compile, and state the revision and digest they reproduce.
-  # `war check --generated` is the check; until this job nothing ran it, so NORMATIVE.md could
-  # drift from a fresh compile with CI green.
+  # The job id stays `sas` because Warrant atoms and the specification's own text name it; the
+  # check is named for what it checks now.
   #
   # WAR IS OPENWARRANT 1.0.0-alpha.10, BUILT FROM THE COMMIT ITS TAG NAMES. The release's binary
   # tarball is not used because its manifest says the binary's link to that source is not
@@ -247,16 +251,18 @@ jobs:
   # cached by (rev, toolchain), so it is paid once per pin. That is cheap enough to run always;
   # there is no opt-in variable.
   #
-  # WAR'S EXIT STATUS IS NOT THE VERDICT. It is non-zero today for `authority.actor-not-human` on
-  # the accepted revision 0.1.0-draft.8: it was signed at a terminal, but docs/authority/roles.toml
-  # gives the signer no `ssh_principal`, and fixing that and re-signing are the owner's acts, which
-  # neither CI nor an agent performs. scripts/war-check-gate.mjs tolerates an ERROR only where
-  # docs/sas/owner-pending.json names that exact rule and file, and only until the entry's
-  # review_by date; drift is never excusable, a register entry that matches nothing fails, and a
-  # report missing the NORMATIVE or SECTIONS comparisons fails. Read that script's header before
-  # editing the register.
+  # WAR'S EXIT STATUS IS NOT THE VERDICT. It is non-zero for `authority.actor-not-human` on the
+  # accepted SAS revision 0.1.0-draft.8: it was signed at a terminal, but docs/authority/roles.toml
+  # gives the signer no `ssh_principal`. war 1.0.0-alpha.10 reports that as an ERROR for the newest
+  # accepted SAS revision whether or not a Format 1.0 specification exists, and only a signature
+  # clears it; the owner decided on 2026-12-04 not to sign draft.8, which is recorded on the
+  # register entry and is not a signature. scripts/war-check-gate.mjs tolerates an ERROR only
+  # where docs/sas/owner-pending.json names that exact rule and file, and only until the entry's
+  # review_by date; drift and any finding on the specification are never excusable, a register
+  # entry that matches nothing fails, and a report missing the Format 1.0 read or the NORMATIVE
+  # or SECTIONS comparisons fails. Read that script's header before editing the register.
   sas:
-    name: SAS projection current (war check --generated)
+    name: Spec current (war check --generated)
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
