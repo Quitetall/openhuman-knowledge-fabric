@@ -16,7 +16,7 @@
     "@kf/authorization": "workspace:*",
     "@kf/database": "workspace:*",
     "@kf/operations": "workspace:*",
-    "nodemailer": "10.0.15"
+    "nodemailer": "10.1.4"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

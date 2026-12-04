@@ -37,7 +37,7 @@
     "@kf/retrieval": "workspace:*",
     "@kf/search": "workspace:*",
     "@kf/work-control": "workspace:*",
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.6",
     "jose": "^6.2.8"
   },
   "devDependencies": {
