@@ -89,7 +89,7 @@ describe('the capture form', () => {
     );
     expect(() =>
       captureInputFromForm(form({ body: 'x', gestureId: 'gesture-0001', subjects: 'board-b' })),
-    ).toThrow(/not an object id/);
+    ).toThrow(/not a record ID/);
     expect(() => captureInputFromForm(form({ body: 'x', gestureId: 'short' }))).toThrow(/expired/);
   });
 

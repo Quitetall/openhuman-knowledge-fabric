@@ -70,7 +70,9 @@ export function captureInputFromForm(
   const subjects = list('subjects');
   const invalid = subjects.find((id) => !UUID.test(id));
   if (invalid !== undefined) {
-    throw new CaptureInputRefused(`"${invalid}" is not an object id.`);
+    throw new CaptureInputRefused(
+      `"${invalid}" is not a record ID. Each record’s page shows its ID under Technical details.`,
+    );
   }
   return {
     body,

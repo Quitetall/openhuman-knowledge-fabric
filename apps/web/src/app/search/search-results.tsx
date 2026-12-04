@@ -105,7 +105,16 @@ function RankingName({ ranking }: { readonly ranking: string }) {
 }
 
 /**
- * The two notices that stay visible whatever is folded. The withheld count is the API's, unchanged
+ * With the switch on, no word match but results found by meaning: every result shown is related
+ * by meaning only. Without saying so, a withheld note ("more matching records exist") above a
+ * list of fifty reads as if those fifty contained the words.
+ */
+export function onlyRelatedByMeaning(response: SearchResponse): boolean {
+  return response.lexical.total === 0 && response.ranked.hits.length > 0;
+}
+
+/**
+ * The notices that stay visible whatever is folded. The withheld count is the API's, unchanged
  * by the switch: it is counted over the word-match set, so it is true beside either list. That
  * meaning was unavailable is said only when the person asked for it; why is in the fold.
  */
@@ -119,6 +128,12 @@ export function SearchNotices({
   const withheldSentence = withheldCountSentence(response.withheldCount);
   return (
     <>
+      {meaning && onlyRelatedByMeaning(response) ? (
+        <p role="status" className="kf-status kf-status-neutral" data-only-by-meaning="true">
+          None of the records you can see contain your exact words. The results below are related by
+          meaning instead.
+        </p>
+      ) : null}
       {withheldSentence === undefined ? null : (
         <p
           role="status"
@@ -241,11 +256,15 @@ function LexicalList({
         )
       ) : (
         <div className="kf-hits">
-          <p role="status" className="kf-muted">
-            {lexical.complete
-              ? `All ${lexical.total} word match${lexical.total === 1 ? '' : 'es'}.`
-              : `Showing ${lexical.hits.length} of ${lexical.total} word matches (limit ${limit}).`}
-          </p>
+          {/* As the list read first, its heading already gives the total; repeating "All 3 word
+              matches." under "3 results with your exact words" said it twice. */}
+          {primary && lexical.complete ? null : (
+            <p role="status" className="kf-muted">
+              {lexical.complete
+                ? `All ${lexical.total} word match${lexical.total === 1 ? '' : 'es'}.`
+                : `Showing ${lexical.hits.length} of ${lexical.total} word matches (limit ${limit}).`}
+            </p>
+          )}
           {lexical.hits.map((hit) => (
             <HitCard
               key={hit.objectId}
@@ -302,7 +321,9 @@ export function SearchResults({
         <h2 id="search-ranked-heading" className="kf-results-heading">
           {ranked.hits.length === 0
             ? 'Results'
-            : `${ranked.hits.length} result${ranked.hits.length === 1 ? '' : 's'}`}
+            : `${ranked.hits.length} result${ranked.hits.length === 1 ? '' : 's'}${
+                onlyRelatedByMeaning(response) ? ' related by meaning' : ''
+              }`}
         </h2>
         {ranked.hits.length === 0 ? (
           <NoResults />
@@ -419,7 +440,11 @@ export function SearchPreview({
       aria-labelledby="home-results-heading"
     >
       <h2 id="home-results-heading" className="kf-results-heading">
-        {meaning ? 'Records that match' : 'Records with your exact words'}
+        {!meaning
+          ? 'Records with your exact words'
+          : onlyRelatedByMeaning(response)
+            ? 'Records related by meaning'
+            : 'Records that match'}
       </h2>
       <SearchNotices response={response} meaning={meaning} />
       {hits.length === 0 ? (

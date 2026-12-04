@@ -159,7 +159,12 @@ export default async function DocumentsPage({
             </label>
             <label>
               <span>Revision</span>
-              <input name="revision" required placeholder="R01" className="kf-control" />
+              <input
+                name="revision"
+                required
+                placeholder="e.g. A, 1 or 2.0"
+                className="kf-control"
+              />
             </label>
           </div>
           <div className="kf-responsive-grid">
