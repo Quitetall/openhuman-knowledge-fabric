@@ -76,3 +76,61 @@ describe('Object View verification', () => {
     expect(UNVERIFIED_LABEL).toBe(DOMAIN_UNVERIFIED_LABEL);
   });
 });
+
+describe('Object View overview wording', () => {
+  const CREATOR = '01a00000-0000-7000-8000-0000000000c1';
+  const UNKNOWN = '01a00000-0000-7000-8000-0000000000c2';
+  function withContent(creatorInView: boolean) {
+    const value = body(verified, verified);
+    const subject = value.result.sections[0]!.members[0]! as Record<string, unknown>;
+    subject['content'] = {
+      'content.artifact_version': {
+        id: 'ignored',
+        created_by: CREATOR,
+        generated_by: UNKNOWN,
+        storage_uri: 's3://bucket/key?versionId=1',
+        sha256: 'a'.repeat(64),
+        media_type: 'application/pdf',
+        size_bytes: 2_500_000,
+        revision_label: 'Rev 3.0',
+      },
+    };
+    if (creatorInView) {
+      value.result.sections[1]!.members.push(member(CREATOR, 'Ada Lovelace', verified));
+    }
+    return value;
+  }
+  const section = (html: string, name: string) => {
+    const start = html.indexOf(`data-overview="${name}"`);
+    return start === -1 ? '' : html.slice(start, html.indexOf('</dl>', start));
+  };
+
+  it('shows plain labels, never a raw table.column key, in the overview', () => {
+    const plain = section(render(withContent(false)), 'plain');
+    expect(plain).toContain('File type');
+    expect(plain).toContain('application/pdf');
+    expect(plain).toContain('2.4 MB');
+    expect(plain).toContain('Revision');
+    expect(plain).not.toContain('content.artifact_version');
+    expect(plain).not.toContain('s3://');
+    expect(plain).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  it('names the creator when the view carries them, and links to them', () => {
+    const plain = section(render(withContent(true)), 'plain');
+    expect(plain).toContain('Created by');
+    expect(plain).toContain(`<a href="/objects/${CREATOR}">Ada Lovelace</a>`);
+  });
+
+  it('keeps every raw id and address, but only under Technical details', () => {
+    const html = render(withContent(false));
+    const technical = section(html, 'technical');
+    expect(html.lastIndexOf('<details', html.indexOf('data-overview="technical"'))).toBeGreaterThan(
+      -1,
+    );
+    for (const raw of [SUBJECT, CREATOR, UNKNOWN, 's3://bucket/key?versionId=1', 'a'.repeat(64)]) {
+      expect(technical).toContain(raw);
+    }
+    expect(technical).toContain('content.artifact_version.created_by');
+  });
+});

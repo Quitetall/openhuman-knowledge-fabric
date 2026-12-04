@@ -424,17 +424,35 @@ describe('web API caller boundary', () => {
     await expect(getOperationalReadiness()).resolves.toEqual(report);
   });
 
-  it('refuses HTTP status that follows institutional failure instead of service readiness', async () => {
+  it('accepts HTTP 503 when the service is ready and only institutional checks fail', async () => {
+    // The API answers 503 unless both partitions are ready (apps/api/src/app.ts). Refusing this
+    // body made /status say "unknown" while the service was serving normally.
     process.env['KF_API_URL'] = 'https://api.example.test';
+    const report = readinessReport('ok', 'failed');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(readinessReport('ok', 'failed')), { status: 503 }),
+      new Response(JSON.stringify(report), { status: 503 }),
     );
 
-    await expect(getOperationalReadiness()).rejects.toMatchObject({
-      status: 503,
-      code: 'readiness_unavailable',
-    });
+    await expect(getOperationalReadiness()).resolves.toEqual(report);
   });
+
+  it.each([
+    { service: 'failed', institutional: 'ok', status: 200 },
+    { service: 'failed', institutional: 'failed', status: 200 },
+    { service: 'ok', institutional: 'ok', status: 503 },
+  ] as const)(
+    'refuses HTTP status that contradicts the report (service $service, institutional $institutional, HTTP $status)',
+    async ({ service, institutional, status }) => {
+      process.env['KF_API_URL'] = 'https://api.example.test';
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify(readinessReport(service, institutional)), { status }),
+      );
+
+      await expect(getOperationalReadiness()).rejects.toMatchObject(
+        status === 503 ? { status: 503, code: 'readiness_unavailable' } : { status: 502 },
+      );
+    },
+  );
 
   it('refuses a successful but malformed readiness response', async () => {
     process.env['KF_API_URL'] = 'https://api.example.test';

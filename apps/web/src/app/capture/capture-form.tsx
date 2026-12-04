@@ -1,6 +1,7 @@
 'use client';
 
 import { startTransition, useActionState } from 'react';
+import { CLASSIFICATION_WORDS } from '../../lib/auth/identity-label';
 import { captureNote } from './actions';
 import { CaptureResult } from './capture-result';
 import type { CaptureState } from './state';
@@ -51,7 +52,7 @@ export function CaptureForm({
             name="body"
             rows={5}
             maxLength={65536}
-            placeholder="Channel 3 noise floor 2.1 µV RMS at 250 Hz on board B."
+            placeholder="The printer on floor 2 jammed again at 10:15; clearing the tray fixed it."
             className="kf-control"
           />
         </label>
@@ -70,7 +71,7 @@ export function CaptureForm({
           <VoiceNote accept={voiceAccept} />
           {classifications.length === 0 ? null : (
             <label>
-              <span>Classify the photo and voice note as</span>
+              <span>Who can see the photo and voice note</span>
               <select
                 name="classification"
                 className="kf-control"
@@ -80,7 +81,7 @@ export function CaptureForm({
               >
                 {classifications.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {CLASSIFICATION_WORDS[c] ?? c}
                   </option>
                 ))}
               </select>
@@ -93,12 +94,25 @@ export function CaptureForm({
         </fieldset>
         <label>
           <span>Tags (optional, comma-separated)</span>
-          <input name="tags" className="kf-control" placeholder="bench, eeg-front-end" />
+          <input name="tags" className="kf-control" placeholder="e.g. printer, follow-up" />
         </label>
-        <label>
-          <span>About (optional object ids)</span>
-          <input name="subjects" className="kf-control" />
-        </label>
+        {/* Record ids are for people who already have one to hand; everyone else never needs
+            this. A closed <details> still submits its inputs. */}
+        <details className="kf-explainer" data-advanced="capture">
+          <summary>Advanced</summary>
+          <label>
+            <span>Link to records (optional)</span>
+            <input
+              name="subjects"
+              className="kf-control"
+              aria-describedby="capture-subjects-hint"
+            />
+          </label>
+          <p id="capture-subjects-hint" className="kf-footnote">
+            Paste the ID of a record this note is about (on that record&apos;s page, under Technical
+            details). Separate several with commas.
+          </p>
+        </details>
         <button type="submit" className="kf-button" disabled={pending} aria-busy={pending}>
           {pending ? 'Recording…' : 'Record observation'}
         </button>
