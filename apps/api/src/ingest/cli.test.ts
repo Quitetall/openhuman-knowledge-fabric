@@ -201,7 +201,9 @@ describe('kf ingest --via=api', () => {
     expect(headers['authorization']).toBe('Bearer tok.en');
     expect(headers['x-kf-classification']).toBe('internal');
     const body = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>;
-    expect(body['title']).toBe('note.md');
+    // The document's own heading is its title; the path it was read from is kept as provenance.
+    expect(body['title']).toBe('note');
+    expect(body['sourcePath']).toBe(join(dir, 'note.md'));
     expect(body['artifactKind']).toBe('document');
     expect(body['classification']).toBe('internal');
     expect(Buffer.from(String(body['contentBase64']), 'base64').toString()).toBe('# note\n');
