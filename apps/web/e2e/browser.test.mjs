@@ -364,7 +364,9 @@ test(
                 measured: { requests: apiRequests.length },
               },
             ];
-            return json(response, 200, {
+            // 503, as the real API answers whenever either partition is not ready
+            // (apps/api/src/app.ts). The page once read this as "unknown".
+            return json(response, 503, {
               ready: true,
               checks: serviceChecks,
               service: { ready: true, checks: serviceChecks },
@@ -1396,7 +1398,7 @@ test(
       await assert.doesNotReject(() => page.getByText(/Word match #1/).waitFor());
 
       await page.getByText('More', { exact: true }).click();
-      await page.getByRole('link', { name: 'ML runs' }).click();
+      await page.getByRole('link', { name: 'Model training runs' }).click();
       await page.getByLabel('Run authority').fill(RUN_AUTHORITY_ID);
       await page.getByLabel('Run revision').fill(RUN_REVISION_ID);
       await page.getByRole('button', { name: 'Open run' }).click();
@@ -1591,40 +1593,52 @@ test(
       await assert.doesNotReject(() =>
         page.locator('main').getByRole('link', { name: 'Sign in' }).waitFor(),
       );
-      assert.equal(await page.getByText('Implemented capability gates').count(), 0);
+      assert.equal(await page.getByText('What is built').count(), 0);
       await page.goto(`${webOrigin}/status`);
       await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'Implemented capability gates' }).waitFor(),
+        page.getByRole('heading', { name: 'What is built' }).waitFor(),
       );
       await assert.doesNotReject(() =>
-        page.getByText(/Controlled-document proposal mapping.*implemented/i).waitFor(),
+        page.getByText(/Proposing changes to controlled documents.*built/i).waitFor(),
       );
       await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'Measured service readiness' }).waitFor(),
+        page.getByRole('heading', { name: 'Service checks' }).waitFor(),
       );
-      await assert.doesNotReject(() => page.getByText(/fixture_runtime.*ok/i).waitFor());
+      await assert.doesNotReject(() => page.getByText(/fixture_runtime.*passed/i).waitFor());
       await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'Measured institutional readiness' }).waitFor(),
+        page.getByRole('heading', { name: 'Record-keeping checks' }).waitFor(),
       );
-      await assert.doesNotReject(() => page.getByText(/fixture_checkpoint.*failed/i).waitFor());
+      // Named twice on purpose: once in the plain summary, once in its panel with the detail.
       await assert.doesNotReject(() =>
-        page.getByText(/Governed operations remain blocked\./i).waitFor(),
+        page
+          .getByRole('region', { name: 'Record-keeping checks' })
+          .getByText(/fixture_checkpoint.*failed/i)
+          .waitFor(),
+      );
+      await assert.doesNotReject(() =>
+        page
+          .getByRole('status')
+          .getByText(/fixture_checkpoint — failed/)
+          .waitFor(),
+      );
+      await assert.doesNotReject(() =>
+        page.getByText(/approvals and releases are on hold\./i).waitFor(),
+      );
+      // Institutional failures never turn the service verdict into "unknown" or "down".
+      await assert.doesNotReject(() =>
+        page.getByRole('status').getByText('The service is running.').waitFor(),
       );
       readinessMode = 'failed';
       await page.reload();
       await assert.doesNotReject(() => page.getByText(/fixture_runtime.*failed/i).waitFor());
-      await assert.doesNotReject(() => page.getByText(/Not ready to serve\./).waitFor());
+      await assert.doesNotReject(() =>
+        page.getByText(/the service is not working properly\./).waitFor(),
+      );
       readinessMode = 'malformed';
       await page.reload();
+      await assert.doesNotReject(() => page.getByText(/We could not check right now\./i).waitFor());
       await assert.doesNotReject(() =>
-        page
-          .getByText(/API readiness evidence is unavailable\. Runtime state is unknown\./i)
-          .waitFor(),
-      );
-      await assert.doesNotReject(() =>
-        page
-          .getByRole('heading', { name: 'Known institutional gates outside runtime measurement' })
-          .waitFor(),
+        page.getByRole('heading', { name: 'Still to do before formal use' }).waitFor(),
       );
       const signedOutCookies = await context.cookies(webOrigin);
       assert.equal(

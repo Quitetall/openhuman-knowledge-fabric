@@ -239,3 +239,43 @@ describe('the "Search by meaning" switch', () => {
     expect(down).toContain(UNAVAILABLE_NOTICE);
   });
 });
+
+describe('plain counts', () => {
+  it('off: the heading gives the total once, with no "All N word matches." line under it', () => {
+    const html = render(response(), false, false);
+    expect(html).toContain('1 result with your exact words');
+    expect(html).not.toContain('All 1 word match');
+  });
+
+  it('off and incomplete: still says how many of the total are shown', () => {
+    const html = render(
+      response({ lexical: { ranking: LEXICAL, total: 80, complete: false, hits: [exact] } }),
+      false,
+      false,
+    );
+    expect(html).toContain('Showing 1 of 80 word matches (limit 50).');
+  });
+
+  it('on, no word match but results by meaning: says they are related by meaning, not word matches', () => {
+    const value = response({
+      ranked: { ranking: FUSED, hits: [fusedRelated] },
+      lexical: { ranking: LEXICAL, total: 0, complete: true, hits: [] },
+      hits: [],
+      withheldCount: 2,
+    });
+    const html = render(value);
+    expect(html).toContain('1 result related by meaning');
+    const note = html.indexOf('data-only-by-meaning');
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(html.indexOf('data-list="ranked"'));
+    expect(html).toContain('None of the records you can see contain your exact words.');
+    const preview = renderToStaticMarkup(
+      createElement(SearchPreview, { response: value, query: 'q' }),
+    );
+    expect(preview).toContain('Records related by meaning');
+    expect(preview).toContain('data-only-by-meaning');
+    // With word matches, neither the note nor the qualifier appears.
+    expect(render(response())).not.toContain('data-only-by-meaning');
+    expect(render(response())).not.toContain('related by meaning</h2>');
+  });
+});

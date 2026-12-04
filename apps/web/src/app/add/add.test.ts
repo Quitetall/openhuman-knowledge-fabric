@@ -10,7 +10,7 @@ import {
   titleOf,
 } from '../../lib/api/add';
 import { AddResults } from './add-results';
-import { plainReason, type AddOutcome } from './result';
+import { addButtonLabel, plainReason, type AddOutcome } from './result';
 
 const ARTIFACT = '019ff405-2ec7-736e-898a-1f5687a80a48';
 
@@ -92,5 +92,13 @@ describe('an added file is one ingest of the file alone', () => {
     expect(mediaTypeOf('blob', '')).toBe('application/octet-stream');
     expect(artifactKindOf('image/jpeg')).toBe('other');
     expect(artifactKindOf('text/markdown')).toBe('document');
+  });
+});
+
+describe('the add button', () => {
+  it('says "files" before any is chosen, and counts them after', () => {
+    expect(addButtonLabel(0)).toBe('Add files');
+    expect(addButtonLabel(1)).toBe('Add 1 file');
+    expect(addButtonLabel(3)).toBe('Add 3 files');
   });
 });

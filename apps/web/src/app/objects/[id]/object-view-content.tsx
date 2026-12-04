@@ -8,30 +8,13 @@
  */
 
 import { formatInstant, formatState } from '@kf/ui';
-import type { ObjectView, ObjectViewMember } from '../../../lib/api';
+import type { ObjectView } from '../../../lib/api';
 import { Badge } from '../../components/badge';
 import { VerificationNote } from '../../components/verification-note';
+import { CLASSIFICATION_SHORT } from '../../../lib/auth/identity-label';
+import { typeLabel } from '../../../lib/api/experience';
 import { ArtifactPanel, type ArtifactPanelData } from './artifact-panel';
-
-/** Prominent fields: everything the typed payload carries, one row each, values as text. */
-function payloadRows(member: ObjectViewMember): readonly { key: string; value: string }[] {
-  const rows: { key: string; value: string }[] = [];
-  for (const [table, value] of Object.entries(member.content ?? {})) {
-    if (table === 'core.object') continue;
-    const entries = Array.isArray(value) ? value : [value];
-    for (const entry of entries) {
-      if (typeof entry !== 'object' || entry === null) continue;
-      for (const [field, fieldValue] of Object.entries(entry as Record<string, unknown>)) {
-        if (field === 'id' || fieldValue === null || fieldValue === undefined) continue;
-        rows.push({
-          key: `${table}.${field}`,
-          value: typeof fieldValue === 'string' ? fieldValue : JSON.stringify(fieldValue),
-        });
-      }
-    }
-  }
-  return rows;
-}
+import { overviewFields } from './object-fields';
 
 /**
  * `artifact` is the one type-specific addition: an artifact IS a file, and a page that showed its
@@ -46,12 +29,17 @@ export function ObjectViewContent({
 }) {
   const { subject } = view;
   const byId = new Map(view.relationships.map((m) => [m.objectId, m]));
-  const rows = payloadRows(subject);
+  const titles = new Map<string, string>();
+  for (const m of [subject, ...view.relationships]) {
+    if (m.title !== undefined) titles.set(m.objectId, m.title);
+  }
+  const fields = overviewFields(subject, titles);
 
   return (
     <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
       <p style={{ color: '#666', margin: 0, fontSize: '0.85rem' }}>
-        {subject.objectType} · {subject.classification} · <code>{subject.objectId}</code>
+        {typeLabel(subject.objectType)} ·{' '}
+        {CLASSIFICATION_SHORT[subject.classification] ?? subject.classification}
       </p>
       <h1 style={{ fontSize: '1.5rem', margin: '0.25rem 0 0.5rem' }}>
         {subject.title ?? subject.objectType}
@@ -62,20 +50,44 @@ export function ObjectViewContent({
       {artifact === undefined ? null : <ArtifactPanel view={view} data={artifact} />}
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Overview</h2>
-      {rows.length === 0 ? (
-        <p style={{ color: '#666' }}>No typed fields visible.</p>
+      {fields.plain.length === 0 ? (
+        <p style={{ color: '#666' }}>Nothing more to show about this record.</p>
       ) : (
         <dl
+          data-overview="plain"
           style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.25rem 1rem' }}
         >
-          {rows.map((row) => (
-            <div key={row.key} style={{ display: 'contents' }}>
-              <dt style={{ color: '#666', fontSize: '0.85rem' }}>{row.key}</dt>
-              <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{row.value}</dd>
+          {fields.plain.map((row, index) => (
+            <div key={`${row.key}:${index}`} style={{ display: 'contents' }}>
+              <dt style={{ color: '#666', fontSize: '0.85rem' }}>{row.label}</dt>
+              <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+                {row.href === undefined ? row.value : <a href={row.href}>{row.value}</a>}
+              </dd>
             </div>
           ))}
         </dl>
       )}
+      <details className="kf-explainer" data-overview="technical">
+        <summary>Technical details</summary>
+        <dl
+          style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.25rem 1rem' }}
+        >
+          <dt style={{ color: '#666', fontSize: '0.85rem' }}>Record ID</dt>
+          <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+            <code>{subject.objectId}</code>
+          </dd>
+          {fields.technical.map((row, index) => (
+            <div key={`${row.key}:${index}`} style={{ display: 'contents' }}>
+              <dt style={{ color: '#666', fontSize: '0.85rem' }}>
+                {row.label} <code style={{ fontSize: '0.75rem' }}>{row.key}</code>
+              </dt>
+              <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+                <code>{row.value}</code>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </details>
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Relationships</h2>
       {view.edges.length === 0 ? (

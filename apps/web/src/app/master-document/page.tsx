@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getMasterDocument, type MasterDocumentSection } from '../../lib/api/experience';
+import { inSentence, pluralTitle } from '../../lib/plural';
 import { webCaller } from '../../lib/session';
 import { ClaimSummary, OverviewBody, RecordList } from '../components/dashboard/panels';
 import { PendingButton } from '../components/pending-button';
@@ -32,10 +33,12 @@ const OUTCOME: Readonly<Record<string, string>> = {
 };
 
 function Section({ section }: { readonly section: MasterDocumentSection }) {
+  // Titles are singular in the registry; a section names many records ("Artifacts (2,009)").
+  const heading = section.count === 1 ? section.title : pluralTitle(section.title);
   return (
     <section className="kf-doc-section" data-section={section.objectType}>
       <h2 className="kf-doc-heading">
-        {section.title} <span className="kf-muted">({section.count.toLocaleString('en-GB')})</span>
+        {heading} <span className="kf-muted">({section.count.toLocaleString('en-GB')})</span>
       </h2>
       {section.items.length > 0 ? <RecordList records={section.items} /> : null}
       {section.noLongerInScope > 0 ? (
@@ -50,7 +53,7 @@ function Section({ section }: { readonly section: MasterDocumentSection }) {
           <Link
             href={`/master-document?type=${encodeURIComponent(section.objectType)}&after=${encodeURIComponent(section.next)}`}
           >
-            Show more {section.title.toLowerCase()}
+            Show more {inSentence(pluralTitle(section.title))}
           </Link>
         </p>
       )}

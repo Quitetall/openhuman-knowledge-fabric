@@ -100,7 +100,7 @@ async function Masthead({ density }: { readonly density: Density }) {
             <div className="kf-more-list">
               <Link href="/master-document">Your master document</Link>
               <Link href="/documents">Controlled documents</Link>
-              <Link href="/ml/runs">ML runs</Link>
+              <Link href="/ml/runs">Model training runs</Link>
               <Link href="/ai-answers">AI answers</Link>
               <Link href="/status">Service status</Link>
               <DensitySwitch density={density} />

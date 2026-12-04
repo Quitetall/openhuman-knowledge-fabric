@@ -123,13 +123,31 @@ function operationalReadinessReport(value: unknown): value is OperationalReadine
   );
 }
 
+/**
+ * Whether the HTTP status agrees with the report it carries.
+ *
+ * The API answers 503 unless BOTH partitions are ready (apps/api/src/app.ts, `/readiness`), so
+ * a 503 whose body says the service is ready and only institutional checks fail is the API
+ * working as designed, not a contradiction. This previously required 503 to mean "service not
+ * ready" and refused that body, so `/status` told every visitor the runtime state was unknown
+ * while the API was serving normally and had said precisely which checks were open.
+ *
+ * Still refused: a failed service answered with 2xx, and an all-ready report answered with an
+ * error. A 200 for an institutional-only failure is also accepted, which is what the API sent
+ * before it began reporting the union.
+ */
+function statusAgreesWithReport(status: number, report: OperationalReadinessReport): boolean {
+  if (!report.service.ready) return status === 503;
+  if (report.institutional.ready) return status >= 200 && status < 300;
+  return status === 503 || (status >= 200 && status < 300);
+}
+
 /** Accept both ready and fail-closed readiness evidence after validating the response shape. */
 export async function getOperationalReadiness(): Promise<OperationalReadinessReport> {
   const response = await fetch(`${apiBaseUrl()}/readiness`, { cache: 'no-store' });
   const body: unknown = await response.json().catch(() => undefined);
-  if (operationalReadinessReport(body)) {
-    const statusMatchesServiceVerdict = body.service.ready ? response.ok : response.status === 503;
-    if (statusMatchesServiceVerdict) return body;
+  if (operationalReadinessReport(body) && statusAgreesWithReport(response.status, body)) {
+    return body;
   }
   if (!response.ok) {
     const error = record(body) ?? {};
