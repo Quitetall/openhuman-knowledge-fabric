@@ -42,14 +42,14 @@ The hardening, the specification, the fixtures, search and retrieval all serve t
 For an agent session picking this up cold:
 
 1. **Read this page, then the corpus status.** [CORPUS_STATUS.md](warrants/generated/CORPUS_STATUS.md)
-   says which Warrants are draft, authorized or resolved. `war next` and `war frontier` (below)
+   says which Warrants are draft, authorized or resolved. `war status --next` and `war plan frontier` (below)
    list what can start.
 2. **Take the next milestone.** It is the **first row of the Milestones table (§3) whose Warrant is
    not resolved and whose dependencies are all resolved.** Today that is still **M0, KF-WAR-0002**:
    M0 to M5 are built (§3, "Status"), and no Warrant is resolved until the owner authorizes and
    resolves it.
    Warrant numbers are not the order: KF-WAR-0001 is numbered first because it was written first,
-   but it is M6 and depends on M0. `war next` and `war frontier` know each Warrant's internal
+   but it is M6 and depends on M0. `war status --next` and `war plan frontier` know each Warrant's internal
    milestone order but not the order between Warrants; this table does.
 3. **Check its state.** `war status KF-WAR-000N`. Every Warrant here is **draft** until the owner
    authorizes it (`war sign KF-WAR-000N`). If yours is draft, say so to the owner, it is the first
@@ -76,17 +76,16 @@ For an agent session picking this up cold:
   run to a file and its exit status tested before anything is claimed or committed.
 - **Gaps are recorded, never marked**: in SAS §100, an ADR or a named warning, never an inline
   marker.
-- **`war`**: use the build at /mnt/2tb/cargo-target-kf-war/release/war (OpenWarrant `d758574a`, the
-  commit CI pins in `.github/actions/provision-war/action.yml`), not whatever is on `PATH`. The
-  released 1.0.0-alpha.2 leaks `**` into the normative projection and reports drift for its own
-  defect.
+- **`war`**: use OpenWarrant 1.0.0-alpha.10 (`war --version`), the release CI pins in
+  `.github/actions/provision-war/action.yml`. Another version compiles different generated views,
+  and `war check --generated` reports drift for the version, not the change.
 - **Worktrees for concurrent writers.** Branch from a freshly fetched `origin/main` into a worktree
   of your own. Other sessions hold other worktrees; check who owns one before touching it, and never
   reset another writer's checkout.
 - **Commits**: `git commit -F <file>`; no push, merge or signature unless the owner asks.
 - **The fixture stacks**: Véracier on :3100 and multi on :3200 (`fixtures/veracier/README.md`,
   `fixtures/multi/README.md`). Run them from the main checkout and use `restart`, not `up`.
-- **Before committing**: `war compile`, `pnpm -s measurements:build`, `node apps/api/dist/cli.js overview`,
+- **Before committing**: `war admin compile`, `pnpm -s measurements:build`, `node apps/api/dist/cli.js overview`,
   then `war check --generated`, the relevant `npx vitest run` suites and `pnpm -s format:check`.
 
 ### What only the owner does
@@ -226,7 +225,7 @@ does not exist.
 
 ## 6. Owner action queue
 
-Everything only the owner can do, in the order the milestones need it. `war next` and `war inbox`
+Everything only the owner can do, in the order the milestones need it. `war status --next` and `war sign inbox`
 list the signing acts live; this is the whole list, including what no tool tracks.
 
 **Now, to unblock M0 and the CI `sas` job**
@@ -236,8 +235,10 @@ list the signing acts live; this is the whole list, including what no tool track
    `authority.actor-not-human` as an ERROR on `docs/sas/revisions/0.1.0-draft.8.toml`, which
    `docs/sas/owner-pending.json` does not excuse, so `scripts/war-check-gate.mjs` fails on `main`.
 2. Sign the four accepted-but-unsigned revisions draft.4 to draft.7, whose owner-pending entries are
-   reviewed by 2026-10-31.
-3. Merge OpenWarrant PR #133, then move CI's pinned `war` to an OpenWarrant `main` commit.
+   reviewed by 2026-10-31. `war` 1.0.0-alpha.10 reports them as WARN (superseded by draft.8 and
+   normative for nothing), not ERROR; the acceptances are still unsigned.
+3. Nothing left here: CI's `war` is the OpenWarrant 1.0.0-alpha.10 release commit, which carries
+   the `**` fix PR #133 was waiting on.
 4. Authorize KF-WAR-0002 (`war sign KF-WAR-0002`).
 5. Confirm key custody (§100.39): `docs/deployment/retrieval-key-release.md` records his choice that
    KF releases the engine's key at startup; the SAS still calls it undecided.

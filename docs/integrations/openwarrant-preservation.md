@@ -1,7 +1,7 @@
 # OpenWarrant preservation integration
 
 Shared implementation contract:
-[OW-WAR-0111](https://github.com/Quitetall/OpenWarrant/tree/1a1048d/docs/warrants/OW-WAR-0111).
+[OW-WAR-0111](https://github.com/OpenHuman-Technologies-LLC/OpenWarrant/tree/1a1048d/docs/warrants/OW-WAR-0111).
 This document records the KF side of that scope, not a separate Warrant.
 
 `tests/database/warrant-preservation.test.ts` exercises the public dispatcher and

@@ -59,3 +59,7 @@ fixtures/drbench/reports/
 fixtures/theagentcompany/overlay/
 fixtures/theagentcompany/sample/
 fixtures/theagentcompany/reports/
+
+# `war admin compile` (OpenWarrant 1.0.0-alpha.10) writes its score report and file ledger here,
+# with its own .gitignore: regenerated, never committed, and not ours to format.
+.openwarrant/

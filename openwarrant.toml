@@ -6,8 +6,14 @@
 #
 # KF itself is a pnpm/TypeScript workspace and gains no Rust dependency from this: `war` is
 # used to propose, accept and check the SAS, and `pnpm gate` never invokes it.
-# CI's `sas` job does: it builds `war` from a pinned OpenWarrant commit and runs
+# CI's `sas` job does: it builds `war` 1.0.0-alpha.10 from the commit its tag names and runs
 # `war check --generated` (.github/workflows/ci.yml, scripts/war-check-gate.mjs).
+#
+# OpenWarrant Format 1.0 (OW-ADR-0032, FORMAT-1.0 §4.5 and §14) reads a SAS under `docs/sas/`
+# as a legacy encoding of a specification: read forever, its accepted revisions keep their
+# acceptance, and `war sign sas` still governs it. The Format 1.0 form is `SPEC.md` plus
+# `spec/<area>.md` (`war plan spec migrate`, a dry run by default); KF has not moved, and moving
+# is a decision for the owner, since the new specification is unaccepted until he accepts it.
 
 schema = "oh.war/repository-config/v1"
 

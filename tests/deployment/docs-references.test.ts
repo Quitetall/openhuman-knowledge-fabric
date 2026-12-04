@@ -135,8 +135,14 @@ function relativeLinks(): ReadonlyArray<{ readonly document: string; readonly ta
   // `docs/warrants/generated/` and `docs/decisions/generated/` are OpenWarrant's output, which
   // writes its links relative to the repository root rather than to the page. They are
   // regenerated, never edited here, so the fix belongs upstream; checking them would only fail
-  // on every regeneration until then.
-  const generated = [join(DOCS, 'warrants', 'generated'), join(DOCS, 'decisions', 'generated')];
+  // on every regeneration until then. `docs/generated/CURRENT.md` (OpenWarrant 1.0.0-alpha.10's
+  // master view) is the same case: it pastes each Warrant's atoms verbatim, so their links, written
+  // relative to the atom, are carried to a page where they resolve nowhere.
+  const generated = [
+    join(DOCS, 'warrants', 'generated'),
+    join(DOCS, 'decisions', 'generated'),
+    join(DOCS, 'generated', 'CURRENT.md'),
+  ];
   for (const file of [join(ROOT, 'README.md'), ...markdownFiles(DOCS)]) {
     if (generated.some((directory) => file.startsWith(directory))) continue;
     const text = readFileSync(file, 'utf8').replace(/```[\s\S]*?```/g, '');

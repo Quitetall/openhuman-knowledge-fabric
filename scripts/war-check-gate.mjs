@@ -12,17 +12,26 @@
  * compile and CI would stay green.
  *
  * Why not just use war's exit status: it is non-zero today for a finding that is not a defect of
- * this tree. The accepted revision 0.1.0-draft.7 has no signed acceptance response, and signing
- * is the owner's act (`war sign … --ssh-sign`), not something CI or an agent may do. A gate that
- * cannot pass until the owner signs gets disabled; a gate that ignores `authority.unsigned`
- * forgets the owner owes it. So an ERROR is tolerated only when `docs/sas/owner-pending.json`
- * names that exact rule AND that exact file, and only until the entry's `review_by` date.
+ * this tree. The accepted revision 0.1.0-draft.8 was signed at a terminal by an actor
+ * docs/authority/roles.toml gives no `ssh_principal` (`authority.actor-not-human`), and fixing
+ * that and re-signing is the owner's act (`war sign … --ssh-sign`), not something CI or an agent
+ * may do. A gate that cannot pass until the owner signs gets disabled; a gate that ignores the
+ * finding forgets the owner owes it. So an ERROR is tolerated only when
+ * `docs/sas/owner-pending.json` names that exact rule AND that exact file, and only until the
+ * entry's `review_by` date.
+ *
+ * An entry matches a finding of any severity. Since OpenWarrant 1.0.0-alpha.10 an unsigned
+ * acceptance of a revision a later one superseded (draft.4 to draft.7) is a WARN, "normative for
+ * nothing", not an ERROR; its entry still matches it, so the owner's debt stays named here and in
+ * tests/conformance/sas-governance.test.ts, which requires an entry for every unsigned acceptance.
  *
  * Refused regardless of the register — these are never an owner's pending act:
  *   - any `*.drift` or `sas-normative.*` finding that is not a pass (the point of the job);
  *   - an `unknown` severity, or one this script does not recognise;
- *   - a report with no `sas-normative.drift` pass for both NORMATIVE.md and NORMATIVE.json, or no
- *     `sas-normative.complete` pass — a check that compared nothing is not a pass (RQ-013);
+ *   - a report with no `sas-normative.drift` pass for both NORMATIVE.md and NORMATIVE.json, no
+ *     `sas-sections.drift` pass for both SECTIONS.md and SECTIONS.json, or no
+ *     `sas-normative.section-labels` pass (war before 1.0.0-alpha.10 called it
+ *     `sas-normative.complete`) — a check that compared nothing is not a pass (RQ-013);
  *   - a register entry that matches no finding at all: an excuse that outlives what it excused
  *     is how the next real finding gets waved through;
  *   - war's exit status disagreeing with its own report (non-zero with no error, or zero with one).
@@ -96,14 +105,20 @@ function evaluate(report, register, warExit, today) {
   // The job exists for these; their absence means war checked something else, or nothing.
   const passes = (rule) =>
     diagnostics.filter((entry) => entry.rule === rule && entry.severity === 'pass');
-  const drift = passes('sas-normative.drift').map((entry) => String(entry.message));
-  for (const file of ['NORMATIVE.md', 'NORMATIVE.json']) {
-    if (!drift.some((message) => message.startsWith(`${file} `))) {
-      failures.push(`no passing sas-normative.drift for ${file}: the projection was not compared`);
+  const compared = [
+    ['sas-normative.drift', ['NORMATIVE.md', 'NORMATIVE.json']],
+    ['sas-sections.drift', ['SECTIONS.md', 'SECTIONS.json']],
+  ];
+  for (const [rule, files] of compared) {
+    const drift = passes(rule).map((entry) => String(entry.message));
+    for (const file of files) {
+      if (!drift.some((message) => message.startsWith(`${file} `))) {
+        failures.push(`no passing ${rule} for ${file}: the projection was not compared`);
+      }
     }
   }
-  if (passes('sas-normative.complete').length === 0) {
-    failures.push('no passing sas-normative.complete: section coverage was not checked');
+  if (passes('sas-normative.section-labels').length === 0) {
+    failures.push('no passing sas-normative.section-labels: section coverage was not checked');
   }
 
   const matches = (entry, diagnostic) =>

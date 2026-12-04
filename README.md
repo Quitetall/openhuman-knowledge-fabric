@@ -143,7 +143,8 @@ Five jobs run on every push and pull request:
 | `sas`      | `war check --generated`: the SAS projection and Warrant views match a fresh build |
 
 `pnpm gate` reproduces three of the five CI jobs. `secrets` scans the full history and `sas`
-builds `war` from a pinned OpenWarrant commit; neither tool is on every machine.
+builds `war` from the commit OpenWarrant's 1.0.0-alpha.10 tag names; neither tool is on every
+machine.
 `tests/deployment/gate-parity.test.ts` asserts that the gate and the workflow run the same
 commands, so a step added to one and not the other fails the suite.
 
