@@ -111,12 +111,14 @@ describe('every workflow that runs the gate provisions the same host contract', 
  * is public.
  */
 describe('a fork pull request cannot run on the self-hosted runner', () => {
-  it('every ci.yml job sends pull_request to ubuntu-latest', () => {
+  it('every ci.yml job sends pull_request to a GitHub-hosted Ubuntu image', () => {
+    // A versioned image (ubuntu-24.04) is as GitHub-hosted as ubuntu-latest; ci.yml pins one
+    // while ubuntu-26.04's libgcrypt rejects the backup key type (see its PINNED IMAGE note).
     const runsOn = [...workflow('ci').matchAll(/^ {4}runs-on: (.+)$/gm)].map((m) => m[1]!);
     expect(runsOn.length, 'ci.yml has no jobs').toBeGreaterThan(0);
     for (const expr of runsOn) {
-      expect(expr, 'a ci.yml job does not special-case pull_request').toContain(
-        "github.event_name == 'pull_request' && 'ubuntu-latest'",
+      expect(expr, 'a ci.yml job does not special-case pull_request').toMatch(
+        /github\.event_name == 'pull_request' && 'ubuntu-(latest|\d{2}\.\d{2})'/,
       );
     }
   });
