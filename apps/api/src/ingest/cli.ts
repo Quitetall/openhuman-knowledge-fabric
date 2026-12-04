@@ -9,8 +9,9 @@
 
 import { randomUUID } from 'node:crypto';
 import { readFile, lstat } from 'node:fs/promises';
-import { basename, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { digest, digestBytes, type JsonValue } from '@kf/canonicalization';
+import { ingestTitle } from './document-title.js';
 import {
   createPool,
   issueAttestation,
@@ -458,7 +459,9 @@ function actionPayload(
     if (reference === undefined) throw new IngestCliError(`no manifest entry for ${item.path}`);
     return {
       classification,
-      title: reference.title ?? basename(item.path),
+      title: reference.title ?? ingestTitle(item.path, bytes, item.mediaType),
+      // The path the file was read from: provenance, kept beside the readable title.
+      source_path: item.path,
       artifact_kind: item.artifactKind,
       source_system: reference.source_system,
       revision_label: revisionLabel!,
@@ -475,7 +478,9 @@ function actionPayload(
   return {
     // The record's classification: what the artifact IS, not only what the caller may see.
     classification,
-    title: drive === undefined ? basename(item.path) : drive.name,
+    // The document's own title, else its file name as words; the path stays as provenance.
+    title: drive === undefined ? ingestTitle(item.path, bytes, item.mediaType) : drive.name,
+    ...(drive === undefined ? { source_path: item.path } : {}),
     artifact_kind: item.artifactKind,
     sha256: digestBytes(bytes),
     size_bytes: bytes.length,
@@ -585,7 +590,8 @@ export async function runIngestViaApi(
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        title: basename(item.path),
+        title: ingestTitle(item.path, bytes, item.mediaType),
+        sourcePath: item.path,
         artifactKind: item.artifactKind,
         classification: planned.classification,
         mediaType: item.mediaType,

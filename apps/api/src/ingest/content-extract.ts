@@ -379,6 +379,37 @@ function literalString(source: string, open: number): { text: string; next: numb
 }
 
 /**
+ * The PDF string object that starts at `open` (a `(` literal or a `<` hex string), as text: a
+ * UTF-16BE string (its `FE FF` mark) decoded as such, anything else read as PDFDocEncoding, which
+ * agrees with Latin-1 for every letter a title uses. For reading a document's `/Title`.
+ */
+export function pdfStringAt(source: string, open: number): string {
+  let raw: string;
+  if (source[open] === '(') {
+    raw = literalString(source, open).text;
+  } else {
+    const close = source.indexOf('>', open);
+    const hex = source
+      .slice(open + 1, close < 0 ? source.length : close)
+      .replace(/[^0-9a-fA-F]/g, '');
+    const even = hex.length % 2 === 0 ? hex : `${hex}0`;
+    raw = Buffer.from(even, 'hex').toString('latin1');
+  }
+  if (raw.startsWith('\u00fe\u00ff')) {
+    const bytes = Buffer.from(raw.slice(2), 'latin1');
+    const swapped = Buffer.alloc(bytes.length - (bytes.length % 2));
+    for (let i = 0; i + 1 < bytes.length; i += 2) {
+      swapped[i] = bytes[i + 1]!;
+      swapped[i + 1] = bytes[i]!;
+    }
+    return swapped.toString('utf16le');
+  }
+  if (raw.startsWith('\u00ef\u00bb\u00bf'))
+    return Buffer.from(raw.slice(3), 'latin1').toString('utf8');
+  return raw;
+}
+
+/**
  * The strings a PDF draws, decoded from literal `( … )` and hex `< … >` form, one per line.
  *
  * The one exception is a `[ … ] TJ` array: that is one run of text split for kerning, so its

@@ -15,6 +15,7 @@
 import { coveringGrants, type AccessCoverage } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import { recordVerification, type RecordVerification } from '@kf/domain';
+import { readableExtractionSources, titleList, type TitledFields } from '../record-titles.js';
 
 const RANK: Readonly<Record<string, number>> = {
   public: 0,
@@ -53,7 +54,7 @@ export function coverageParameters(coverage: AccessCoverage): CoverageParameters
   return { organizationRank, objectIds, objectRanks };
 }
 
-export interface GrantedRecord {
+export interface GrantedRecord extends TitledFields {
   readonly id: string;
   readonly objectType: string;
   readonly title: string;
@@ -146,7 +147,9 @@ export async function grantedRecords(
        left join core.object_verification v on v.object_id = candidates.id
       order by candidates.updated_at desc, candidates.id desc
       limit ${limit}`,
-    [...values, query.limit],
+    // Twice the page: an extracted text folded into its file (record-titles.ts) leaves the list,
+    // and each text folds into one file, so twice the rows always fill the page when they exist.
+    [...values, query.limit * 2],
   );
   const total = await tx.one<{ n: string }>(
     `with object_grant(id, ceiling_rank) as (
@@ -165,7 +168,7 @@ export async function grantedRecords(
      )::text as n`,
     values,
   );
-  const records = rows
+  const covered = rows
     // The same rule, in the application: a record the query let through that the coverage does
     // not reach is dropped here rather than shown.
     .filter((row) => coveringGrants(coverage, row.id, row.classification).length > 0)
@@ -186,5 +189,13 @@ export async function grantedRecords(
             },
       ),
     }));
+  const reaches = (id: string, classification: string): boolean =>
+    coveringGrants(coverage, id, classification).length > 0;
+  const sources = await readableExtractionSources(
+    tx,
+    covered.map((r) => r.id),
+    reaches,
+  );
+  const records = titleList(covered, (r) => r.id, sources).slice(0, query.limit);
   return { records, total: Number(total.n) };
 }

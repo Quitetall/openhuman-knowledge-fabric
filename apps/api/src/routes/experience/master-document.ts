@@ -30,12 +30,13 @@ import {
 } from '@kf/documents';
 import { recordVerification, type RecordVerification } from '@kf/domain';
 import type { ProjectionDefinitionSet } from '@kf/projections';
+import { readableExtractionSources, titleList, type TitledFields } from '../record-titles.js';
 
 export const MASTER_DOCUMENT_FORMAT = 'kf-master-document-v1' as const;
 export const MASTER_DOCUMENT_PAGE_LIMIT = 50;
 const FIRST_PAGE = 8;
 
-export interface MasterDocumentItem {
+export interface MasterDocumentItem extends TitledFields {
   readonly objectId: string;
   readonly objectType: string;
   readonly title: string;
@@ -125,7 +126,7 @@ async function sectionPage(
     (row) => coveringGrants(coverage, row.id, row.classification).length > 0,
   );
   const byId = new Map(readable.map((row) => [row.id, row]));
-  const items: MasterDocumentItem[] = [];
+  const items: Omit<MasterDocumentItem, keyof TitledFields>[] = [];
   for (const id of page) {
     const row = byId.get(id);
     if (row === undefined) continue;
@@ -146,7 +147,19 @@ async function sectionPage(
       ),
     });
   }
-  return { objectType, items, noLongerInScope: page.length - items.length, next };
+  // An extracted text on the same page as its file is shown under it, not beside it
+  // (record-titles.ts). That is presentation: it is still in scope and is not counted as gone.
+  const sources = await readableExtractionSources(
+    tx,
+    items.map((item) => item.objectId),
+    (objectId, classification) => coveringGrants(coverage, objectId, classification).length > 0,
+  );
+  return {
+    objectType,
+    items: titleList(items, (item) => item.objectId, sources),
+    noLongerInScope: page.length - items.length,
+    next,
+  };
 }
 
 export async function readMasterDocument(

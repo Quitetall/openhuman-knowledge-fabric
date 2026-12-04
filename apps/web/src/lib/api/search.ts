@@ -176,6 +176,11 @@ function withVerification<T extends object>(
       : undefined;
   return {
     ...(rest as T),
+    // The title a reader is shown: the API's `displayTitle` (stored title without file paths, an
+    // extracted text named after its file), else the stored title from an API older than it.
+    ...(typeof raw['displayTitle'] === 'string' && raw['displayTitle'].trim() !== ''
+      ? { title: raw['displayTitle'] }
+      : {}),
     verification: parseVerification(raw['verification']),
     ...(date === undefined ? {} : { updatedAt: date }),
     ...(passage === undefined ? {} : { excerpt: passage }),
