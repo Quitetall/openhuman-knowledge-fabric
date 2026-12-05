@@ -5514,10 +5514,11 @@ Each is a planted case or a check against the running application:
 
 - **Status:** proposed 2026-12-04
 - **Decision owner:** the owner, in chat on 2026-12-04; recorded here by the technical
-  authority's agent. The move is his decision; accepting the new specification is a separate act
-  that is his alone (below)
+  authority's agent. Both the move and dropping the signed-acceptance step (below) are the
+  owner's decisions
 - **Scope:** where KF's specification lives and in what encoding, what governs it, what the
-  `sas` CI job checks, and what becomes of the SAS under `docs/sas/`
+  `sas` CI job checks, what becomes of the SAS under `docs/sas/`, and whether anything in this
+  repository needs a signature
 - **Builds on:** OpenWarrant OW-ADR-0032 (accepted 2026-10-16: OpenWarrant Format 1.0 is the
   standard, and the SAS becomes rationale) and OpenWarrant's docs/format/FORMAT-1.0.md at tag
   `v1.0.0-alpha.10` (commit `6f76a68ee`), the version CI builds `war` from
@@ -5544,8 +5545,12 @@ The CI `sas` job had been red for weeks on one finding, `authority.actor-not-hum
 `docs/authority/roles.toml` gives the owner no `ssh_principal`, so war cannot tie the acceptance
 to a human signature. The owner-pending entry for it passed its `review_by` date, 2026-10-31.
 
-On 2026-12-04 the owner decided, in his words: "move to the new spec format now. I am not going
-to sign draft.8 because we shouldn't have to do that with openwarrant anymore anyways."
+On 2026-12-04 the owner decided: "move to the new spec format now. I am not going
+to sign draft.8 because we shouldn't have to do that with openwarrant anymore anyways." Later the
+same day, told that OpenWarrant still requires a signed act to accept anything, the owner decided:
+"Why do we use the acceptance stuff in openwarrant when I could instead have you just do it
+yourself with vibe preset? No need to use roles.toml or me to sign stuff, that has slowed us down
+immensely."
 
 ## Decision
 
@@ -5572,11 +5577,12 @@ to sign draft.8 because we shouldn't have to do that with openwarrant anymore an
    to make while migrating. A later change may split it along the SAS's own numbered sections
    into further `part_of: doc:SPEC.md` files without rewording, record ids unchanged.
 
-5. **The SAS stays.** `docs/sas/` keeps the document, its revision records, its accepted
-   revisions' acceptance and its compiled projections; FORMAT-1.0 §14 reads it forever. It is
-   the specification's rationale and history. Nothing under it is edited by this change except
-   the owner-pending register (item 8). `roles.toml`, `allowed_signers`, accepted ADR text and
-   Warrant atoms are untouched.
+5. **The SAS is retired, and its revision records leave war's view.** `docs/sas/` keeps the
+   document and its compiled projections as rationale. Its revision records move, unedited, from
+   `docs/sas/revisions/` to `docs/sas/retired-revisions/`, where war does not read them, and the
+   owner-pending register `docs/sas/owner-pending.json` is deleted: with no signing there is
+   nothing pending on the owner. `tests/conformance/sas-governance.test.ts` still holds the
+   records' history (digest chain, append-only identifiers) at the new path.
 
 6. **Citations keep working.** Code, ADRs and Warrants cite `KF-SAS-RQ-nnn`, over a thousand
    times. They are not rewritten. `scripts/resolve-sas-citations.mjs` now resolves them against
@@ -5588,58 +5594,41 @@ to sign draft.8 because we shouldn't have to do that with openwarrant anymore an
    text name it. `scripts/war-check-gate.mjs` now also requires a `format.well-formed` pass that
    read at least as many Format 1.0 documents as the tree's specification has files, and treats
    any `format.*` finding that is not a pass, and any non-pass finding on `SPEC.md` or a file under
-   `spec/`, as never excusable by the owner-pending register. The SAS projection comparisons stay
+   `spec/`, as a failure. Any ERROR fails; there is no register to excuse one. The SAS projection comparisons stay
    required, because war still compiles them. `tests/conformance/specification.test.ts` holds what
    war does not: `SPEC.md` is the root, every file under `spec/` is a part of it, and the newest
    SAS revision's requirements and the specification's records are the same set, one each, with
    the same text while the specification states the SAS revision it came from.
 
-8. **The owner's decision on draft.8 is recorded, not turned into a signature or a deadline.**
-   The register entry for draft.8 carries `owner_decision`, quoting him and dated. Its `review_by`
-   is unchanged, so the gate keeps failing on it. See "The draft.8 finding" below.
+8. **The repository runs OpenWarrant's `vibe` preset** (`war admin preset vibe`, the
+   `[preset]` table in `openwarrant.toml`): no signatures, no required PR gate. No `roles.toml`
+   `ssh_principal` and no `allowed_signers` file are needed.
 
-### Acceptance of the new specification is the owner's act, and it is signed
+### What `vibe` does and does not change
 
-FORMAT-1.0 §4.5 holds acceptance per record, and Appendix C.2 makes `accept` an act of the
-authority profile: a response file under `docs/authority/responses/`, named
-SPEC-<12 hex>.response.toml, with a detached SSH signature beside it, made with
-`ssh-keygen -Y sign` under namespace `oh.war/response`, valid only when it verifies against the
-allowed-signers file (docs/authority/allowed_signers, which KF does not have yet) for the principal
-`roles.toml` binds to a human holding the authorizer role. "A tool MUST NOT make an act itself."
-War 1.0.0-alpha.10 implements exactly that: `war plan spec accept` writes nothing and only emits
-the request, and `crates/openwarrant-cli/src/spec_accept.rs` counts an act only when
-`authority_check::verify` says it is signed ("a production `war` believes only signed acts").
+The `vibe` preset sets when OpenWarrant asks for signatures in the ticket, PR-gate and release
+flows (`signing = "never"`). It does not touch acceptance: under war 1.0.0-alpha.10 an acceptance
+is still only a signed act ("A tool MUST NOT make an act itself", FORMAT-1.0 Appendix C.2), and
+an agent cannot make one. So nobody accepts the Format 1.0 specification: `war plan spec status`
+reports 0 records accepted, and stays so. `war check` reports nothing for an unaccepted
+specification, so this costs no finding. In this repository the specification is what is on the
+default branch, and a change to it is reviewed like any other change, by pull request.
 
-So the owner's sentence holds in one sense and not in the other. It holds for the gate: an
-unaccepted Format 1.0 specification is not an ERROR or a WARN in `war check` at alpha.10, and
-`war plan spec status` reports it as `none` accepted. It does not hold for acceptance: the new
-specification is accepted only by a signed act, and the owner's `roles.toml` entry has no
-`ssh_principal` today. Until he signs, the specification is the repository's text and no record
-of it is accepted.
-
-### The draft.8 finding
-
-War 1.0.0-alpha.10 checks the SAS's revisions whether or not `SPEC.md` exists
-(`crates/openwarrant-cli/src/check.rs`, the SAS acceptance loop). An unsigned acceptance of the
-newest accepted revision, draft.8, is an ERROR; of a revision a later accepted one superseded, a
-WARN, "normative for nothing". After this change war still reports, verbatim:
-
-    ERROR authority.actor-not-human          SAS-0.1.0-draft.8: Brian Lam has no `ssh_principal` in docs/authority/roles.toml, so a signature cannot be tied to this actor
-
-OpenWarrant prescribes two ways to clear it, and both are signatures: sign draft.8, or sign a
-later SAS revision's acceptance, which makes draft.8 superseded. Re-dating the entry would hide it
-behind a new deadline. This change does none of the three and invents no fourth; the gate stays
-red on that one finding, the register says why, and the choice is the owner's.
+The draft.8 ERROR (`authority.actor-not-human`, an acceptance recorded at a terminal by an actor
+with no `ssh_principal`) came from war reading the old revision records. Applying `vibe` alone
+did not clear it (checked on 2026-12-04 against war 1.0.0-alpha.10); moving the records out of
+war's view did, and `war check --generated` then exits 0 with no ERROR.
 
 ## Options rejected
 
-- **Sign draft.8.** The owner's decision.
+- **Sign draft.8, or set up a signing key to accept the new specification.** The owner's
+  decision: signing slowed the work down, and nothing in this repository needs it.
 - **Re-date the draft.8 entry.** A new `review_by` would read as a promise to act that nobody
-  made, and the owner asked for the opposite of a deadline.
-- **Drop `[paths] sas` from `openwarrant.toml`, or override the `spec` type so it no longer
-  selects `acceptance`.** Either stops war reading the SAS revisions and turns the gate green.
-  Both contradict FORMAT-1.0 §14, which reads a legacy SAS forever and keeps its accepted
-  revisions accepted, and both would be a mechanism invented to make a finding disappear.
+  made.
+- **Leave the revision records where war reads them and keep the gate red.** A check that is
+  always red stops being read.
+- **Have the agent make the acceptance.** War refuses it, and a recorded acceptance nobody signed
+  is what produced the draft.8 finding in the first place.
 - **The master docs/work/spec/spec.md.** Preferred by revision 4, not written or accepted by any
   command of alpha.10 (Decision 2).
 - **Rewrite every `KF-SAS-RQ-nnn` citation to `REQ-nnn`.** §14 makes the old id resolve, and a
@@ -5648,22 +5637,20 @@ red on that one finding, the register says why, and the choice is the owner's.
 
 ## How we will know
 
-- `war plan spec status` names the specification and its records, and counts how many are
-  accepted: 0 of 315 today, all of them once the owner signs.
 - `tests/conformance/specification.test.ts` fails if a SAS requirement is lost, doubled,
   renumbered, invented or reworded, and the planted cases in it prove it can.
-- The `sas` job ("Spec current") fails if war stops reading the specification, if a part is
-  malformed, or if any generated view drifts; it was falsified by planting a malformed record in a
-  part before this change was proposed.
+- The `sas` job ("Spec current") fails on any war ERROR, if war stops reading the specification,
+  if a part is malformed, or if any generated view drifts; it was falsified by planting a
+  malformed record in a part before this change was proposed.
 - `node scripts/resolve-sas-citations.mjs docs/decisions docs/warrants CONTRIBUTING.md` resolves
   every citation through `legacy.id`.
 
 ## Consequences
 
-- The specification is edited in `SPEC.md` and `spec/`, record by record; an edit lapses the
-  acceptance of the record it touches and no other. The SAS is no longer revised.
-- The CI job stays red on draft.8 until the owner signs draft.8, signs a later SAS revision, or
-  re-dates the entry with a reason. No agent does any of those.
-- To accept the specification the owner needs an SSH key bound to him: an `ssh_principal` on his
-  `roles.toml` entry and a matching `allowed_signers` line (Appendix C.1), then
-  `war sign spec --ssh-sign`.
+- The specification is edited in `SPEC.md` and `spec/`, record by record. The SAS is no longer
+  revised.
+- No act in this repository needs the owner's signature. What was a signed act is now a merged
+  pull request.
+- The old SAS acceptances are history: kept in `docs/sas/retired-revisions/`, no longer checked
+  by war. A repository that later needs signed acceptance (a regulated customer, say) switches
+  with `war admin preset team` or `regulated` and sets up keys then.

@@ -13,7 +13,7 @@
  *                           `SPEC.md` and its parts `spec/*.md` (default: this repository)
  *     --projection <file>   resolve against a legacy SAS projection (NORMATIVE.json) instead
  *     --revisions <dir>     revision records, for recognising retired identifiers
- *                           (default: docs/sas/revisions beside this script)
+ *                           (default: docs/sas/retired-revisions beside this script)
  *     --json                one JSON report on stdout instead of lines
  *     --allow-none          exit 0 when the paths contain no citation at all
  *
@@ -61,7 +61,7 @@ function parseArguments(argv) {
   const options = {
     spec: undefined,
     projection: undefined,
-    revisions: join(ROOT, 'docs', 'sas', 'revisions'),
+    revisions: join(ROOT, 'docs', 'sas', 'retired-revisions'),
     json: false,
     allowNone: false,
     paths: [],

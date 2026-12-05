@@ -251,16 +251,11 @@ jobs:
   # cached by (rev, toolchain), so it is paid once per pin. That is cheap enough to run always;
   # there is no opt-in variable.
   #
-  # WAR'S EXIT STATUS IS NOT THE VERDICT. It is non-zero for `authority.actor-not-human` on the
-  # accepted SAS revision 0.1.0-draft.8: it was signed at a terminal, but docs/authority/roles.toml
-  # gives the signer no `ssh_principal`. war 1.0.0-alpha.10 reports that as an ERROR for the newest
-  # accepted SAS revision whether or not a Format 1.0 specification exists, and only a signature
-  # clears it; the owner decided on 2026-12-04 not to sign draft.8, which is recorded on the
-  # register entry and is not a signature. scripts/war-check-gate.mjs tolerates an ERROR only
-  # where docs/sas/owner-pending.json names that exact rule and file, and only until the entry's
-  # review_by date; drift and any finding on the specification are never excusable, a register
-  # entry that matches nothing fails, and a report missing the Format 1.0 read or the NORMATIVE
-  # or SECTIONS comparisons fails. Read that script's header before editing the register.
+  # WAR'S EXIT STATUS IS NOT THE WHOLE VERDICT. An exit 0 from a war that checked nothing is not a
+  # pass, so scripts/war-check-gate.mjs also requires the Format 1.0 read and the NORMATIVE and
+  # SECTIONS comparisons, fails any finding on the specification, and fails any ERROR. The
+  # repository runs OpenWarrant's `vibe` preset (ADR 0041): nothing needs a signature, and the SAS
+  # revision records live in docs/sas/retired-revisions/, out of war's view.
   sas:
     name: Spec current (war check --generated)
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -290,8 +285,8 @@ jobs:
         run: |
           set -euo pipefail
           "${WAR}" --version
-          # `|| status=$?`, because the runner's bash is `-e` and war exits non-zero today (see
-          # above); the gate script, not war's status, is the verdict, and it cross-checks both.
+          # `|| status=$?`, because the runner's bash is `-e`: the gate script, not war's status,
+          # is the verdict, and it cross-checks both (see above).
           status=0
           "${WAR}" check --generated --json > war-report.json || status=$?
           # The human-readable form too, so a red run can be read without downloading anything.

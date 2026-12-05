@@ -28,7 +28,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(import.meta.dirname, '..', '..');
 const SPEC = join(ROOT, 'SPEC.md');
 const PARTS = join(ROOT, 'spec');
-const REVISIONS = join(ROOT, 'docs', 'sas', 'revisions');
+const REVISIONS = join(ROOT, 'docs', 'sas', 'retired-revisions');
 
 interface Requirement {
   record: string;

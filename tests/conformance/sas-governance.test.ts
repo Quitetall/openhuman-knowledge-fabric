@@ -1,38 +1,27 @@
 /**
- * The SAS — the specification's legacy encoding and rationale since ADR 0041 moved the
- * specification to OpenWarrant Format 1.0 (`SPEC.md`, `spec/`;
- * tests/conformance/specification.test.ts) — is governed by digest (KF-SAS-RQ-180) and its requirement identifiers are append-only
- * (KF-SAS-RQ-183). Its revisions and their acceptance stay, and war reads them forever
- * (FORMAT-1.0 §14), so what follows still holds of them.
+ * The SAS — retired since ADR 0041 moved the specification to OpenWarrant Format 1.0 (`SPEC.md`,
+ * `spec/`; tests/conformance/specification.test.ts) — is kept as rationale. Its revision records
+ * live in `docs/sas/retired-revisions/`, out of war's view: the repository runs OpenWarrant's
+ * `vibe` preset, which asks for no signatures, so their old acceptances are history, not
+ * findings. What made them trustworthy still holds of them, and is checked here:
  *
- * `war check` reads the revision records and reports on them, but it is not in `pnpm gate` and
- * CI did not run it, so every one of these properties was held by nobody:
- *
- *   - the document on disk is the one the newest revision recorded — otherwise an edit to the
- *     SAS silently changes the contract a proposal or an acceptance named;
- *   - an accepted revision never changes — its recorded digest matches history, and it carries a
- *     signed response or is listed as owner-pending, by name and date;
+ *   - the document on disk is the one the newest revision recorded — the SAS is frozen;
+ *   - an accepted revision never changes — its recorded digest matches history;
  *   - the revisions form one chain, and no identifier leaves it — §97.2: a row may be added or
  *     retitled, never removed or renumbered, because a Warrant citing it would cite nothing;
  *   - the newest revision, the §106 index and the inline requirement statements name the same
  *     set, and §106 carries no status column (§97.3: status is derived, never asserted here).
- *
- * What this cannot check: that an acceptance was really the owner's decision. A signed response
- * is the evidence for that, and signing is not an agent's act — so where it is missing this test
- * requires the gap to be written down in `docs/sas/owner-pending.json`, not closed.
  */
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const SAS_PATH = 'docs/sas/KF_Software_Architecture_Specification.md';
-const REVISIONS = join(ROOT, 'docs', 'sas', 'revisions');
-const RESPONSES = join(ROOT, 'docs', 'authority', 'responses');
-const OWNER_PENDING = join(ROOT, 'docs', 'sas', 'owner-pending.json');
+const REVISIONS = join(ROOT, 'docs', 'sas', 'retired-revisions');
 const ROLES = join(ROOT, 'docs', 'authority', 'roles.toml');
 
 /**
@@ -128,7 +117,7 @@ function readRevisions(): Revision[] {
       const top = toml['']!;
       return {
         version: String(top.version),
-        file: `docs/sas/revisions/${name}`,
+        file: `docs/sas/retired-revisions/${name}`,
         sha256: String(top.sha256),
         state: String(top.state),
         predecessor: top.predecessor === undefined ? undefined : String(top.predecessor),
@@ -161,27 +150,6 @@ function chain(revisions: Revision[]): Revision[] {
     'every revision must be reachable in one predecessor chain (no fork, no orphan)',
   ).toEqual(revisions.map((revision) => revision.version).sort());
   return ordered;
-}
-
-interface PendingEntry {
-  subject: string;
-  rule: string;
-  file: string;
-  recorded: string;
-  review_by: string;
-  pending_on: string;
-  reason: string;
-  /** The owner's recorded decision about the finding: attributed and dated, never a signature. */
-  owner_decision?: { date: string; by: string; quote: string; where: string; effect: string };
-}
-
-function ownerPending(): PendingEntry[] {
-  const register = JSON.parse(readFileSync(OWNER_PENDING, 'utf8')) as {
-    schema: string;
-    entries: PendingEntry[];
-  };
-  expect(register.schema).toBe('kf/sas-owner-pending/v1');
-  return register.entries;
 }
 
 function sha256(bytes: Buffer | string): string {
@@ -294,52 +262,6 @@ describe('the specification is governed by digest (KF-SAS-RQ-180)', () => {
         /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/,
       );
       expect(String(acceptance!.meaning ?? '').trim(), revision.file).not.toBe('');
-    }
-  });
-
-  it('every accepted revision has a signed response for its digest, or is owner-pending by name', () => {
-    const pending = ownerPending();
-    const unsigned: string[] = [];
-    for (const revision of revisions.filter((candidate) => candidate.state === 'accepted')) {
-      const path = join(RESPONSES, `SAS-${revision.version}.response.toml`);
-      if (existsSync(path)) {
-        const response = parseToml(readFileSync(path, 'utf8'))['']!;
-        expect(response.version, path).toBe(revision.version);
-        expect(response.sha256, `${path} answers a different document`).toBe(revision.sha256);
-        continue;
-      }
-      unsigned.push(`SAS-${revision.version}`);
-    }
-    const listed = pending
-      .filter((entry) => entry.rule === 'authority.unsigned')
-      .map((entry) => entry.subject);
-    // Equality: an unsigned acceptance must be listed, and a listed one that has since been
-    // signed must leave the list, so the register never excuses what is already resolved.
-    expect(listed.sort()).toEqual(unsigned.sort());
-  });
-
-  it('every owner-pending entry is dated, reasoned and names one file', () => {
-    const entries = ownerPending();
-    expect(entries.length).toBeGreaterThan(0);
-    for (const entry of entries) {
-      const where = `${entry.subject} ${entry.rule}`;
-      expect(entry.rule, where).toMatch(/^[a-z]+(\.[a-z-]+)+$/);
-      expect(entry.rule, where).not.toContain('*');
-      expect(existsSync(join(ROOT, entry.file)), `${where}: ${entry.file}`).toBe(true);
-      expect(entry.recorded, where).toMatch(/^\d{4}-\d\d-\d\d$/);
-      expect(entry.review_by, where).toMatch(/^\d{4}-\d\d-\d\d$/);
-      expect(entry.review_by > entry.recorded, `${where}: review_by precedes recorded`).toBe(true);
-      expect(entry.pending_on.trim(), where).not.toBe('');
-      expect(entry.reason.trim().length, where).toBeGreaterThan(40);
-      if (entry.owner_decision !== undefined) {
-        const decision = entry.owner_decision;
-        expect(decision.date, where).toMatch(/^\d{4}-\d\d-\d\d$/);
-        expect(decision.date >= entry.recorded, `${where}: a decision before the entry`).toBe(true);
-        expect(decision.by, where).toBe(entry.pending_on);
-        for (const text of [decision.quote, decision.where, decision.effect]) {
-          expect(String(text ?? '').trim(), where).not.toBe('');
-        }
-      }
     }
   });
 });

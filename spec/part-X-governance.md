@@ -28,7 +28,7 @@ and is deliberately outstanding.
 
 **94.6** After acceptance, the accepted revision is normative. Every export, mirror and generated
 copy states the exact revision it was compiled from and that revision's digest, and whether that
-revision is accepted is read from its record under `docs/sas/revisions/`, never inferred from the
+revision is accepted is read from its record under `docs/sas/retired-revisions/`, never inferred from the
 copy. Earlier wording said every copy states "the accepted revision", which the one generated copy
 cannot honestly do: `docs/sas/generated/NORMATIVE.md` is compiled by `war compile` from the
 document as it stands, which between a proposal and its acceptance is a proposed revision, and
@@ -377,8 +377,7 @@ rehearsal is not commissioning: the real host, its accounts and a person's alert
 **100.11 Continuous integration has never been green on a tagged commit**, which is a v1.0
 criterion in its own right. The criterion now covers this document too: a `sas` job runs
 `war check --generated` on every change, so `docs/sas/generated/NORMATIVE.md` drifting from a
-fresh compile fails the build, and an error passes only while `docs/sas/owner-pending.json` names
-that exact rule and file and its review date has not passed.
+fresh compile fails the build, and so does any error war reports.
 
 **100.12 Cross-repository requirement resolution does not exist — closed.** Closed in
 `0.1.0-draft.8`: `scripts/resolve-sas-citations.mjs` resolves every `KF-SAS-RQ-NNN` citation in

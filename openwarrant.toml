@@ -61,3 +61,17 @@ cannot_modify_gate_fixtures = false
 separate_context_compilation = false
 distinct_model_required = false
 distinct_human_required = false
+
+[preset]
+name = "vibe"
+ticks = "claimed"
+signing = "never"
+pr_requires_official = false
+
+[roles]
+admin = "vibe"
+maintain = "vibe"
+write = "tested"
+triage = "formal"
+read = "formal"
+none = "formal"

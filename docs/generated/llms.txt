@@ -874,216 +874,216 @@
 - S-98-implementation-phases · section · - · 98. Implementation phases · spec/part-X-governance.md:104
 - S-99-system-acceptance-criteria · section · - · 99. System acceptance criteria · spec/part-X-governance.md:263
 - S-100-known-gaps-and-accepted-limits · section · - · 100. Known gaps and accepted limits · spec/part-X-governance.md:296
-- S-101-refusal-vocabulary · section · - · 101. Refusal vocabulary · spec/part-X-governance.md:1057
-- S-102-digest-and-canonicalization-conventions · section · - · 102. Digest and canonicalization conventions · spec/part-X-governance.md:1096
-- S-103-document-conventions-and-provenance · section · - · 103. Document conventions and provenance · spec/part-X-governance.md:1160
-- S-104-neighbouring-programs · section · - · 104. Neighbouring programs · spec/part-X-governance.md:1205
-- S-105-amendment-history · section · - · 105. Amendment history · spec/part-X-governance.md:1229
-- S-106-architecture-requirements-index · section · - · 106. Architecture requirements index · spec/part-X-governance.md:1243
-- REQ-001 · requirement · - · One coherent typed graph over records whose authorities remain distinct · spec/part-X-governance.md:1565
-- REQ-002 · requirement · - · Visibility, immutability and integrity enforced in the database · spec/part-X-governance.md:1569
-- REQ-003 · requirement · - · An unbound access context reads nothing · spec/part-X-governance.md:1573
-- REQ-010 · requirement · - · Every record names its authority; a mirror is distinguishable from the original · spec/part-X-governance.md:1577
-- REQ-011 · requirement · - · Every controlled write is an attributed act in the transaction that applies it · spec/part-X-governance.md:1581
-- REQ-012 · requirement · - · Every refusal carries a named code and a detail object · spec/part-X-governance.md:1585
-- REQ-013 · requirement · - · Where a check cannot be performed, refuse; a gate that compared nothing fails · spec/part-X-governance.md:1589
-- REQ-014 · requirement · - · An allocated identifier is never reissued; a retired namespace stays resolvable · spec/part-X-governance.md:1593
-- REQ-015 · requirement · - · Withdrawal, supersession, revocation and unpublication are state changes, not deletes · spec/part-X-governance.md:1597
-- REQ-016 · requirement · - · Every digest is over an RFC 8785 canonical form under a named format tag · spec/part-X-governance.md:1601
-- REQ-017 · requirement · - · A generated artifact is reproducible, and a difference fails the build · spec/part-X-governance.md:1605
-- REQ-018 · requirement · - · A known gap is recorded somewhere enumerable, never as an inline marker · spec/part-X-governance.md:1609
-- REQ-019 · requirement · - · The human-only acts are refused to a service actor by name · spec/part-X-governance.md:1613
-- REQ-020 · requirement · - · No generic authenticated write path accepting a caller-supplied action type · spec/part-X-governance.md:1617
-- REQ-021 · requirement · - · External content is admitted one named item at a time, never by container sync · spec/part-X-governance.md:1621
-- REQ-022 · requirement · - · The ontology preserves every approved R01 definition and declares every addition · spec/part-X-governance.md:1625
-- REQ-023 · requirement · - · One package opens connections; one package provides the controlled write path · spec/part-X-governance.md:1629
-- REQ-030 · requirement · - · Every governed record has exactly one object row carrying its governed fields · spec/part-X-governance.md:1633
-- REQ-031 · requirement · - · Event time and record time are separate, and record time is server-assigned · spec/part-X-governance.md:1637
-- REQ-032 · requirement · - · An enterprise identifier is opaque and carries an error-detecting check character · spec/part-X-governance.md:1641
-- REQ-033 · requirement · - · The allocation request has no field for a caller-supplied identifier · spec/part-X-governance.md:1645
-- REQ-034 · requirement · - · Every act names a live acting role assignment, verified first · spec/part-X-governance.md:1649
-- REQ-035 · requirement · - · Only a human person carries an external authentication identity · spec/part-X-governance.md:1653
-- REQ-036 · requirement · - · Classification is a closed, totally ordered set compared by rank · spec/part-X-governance.md:1657
-- REQ-037 · requirement · - · A requested ceiling is resolved against recorded clearance before it is bound · spec/part-X-governance.md:1661
-- REQ-038 · requirement · - · Clearance is organization-scoped and effective-dated; the session ceiling is at most the clearance, and an assignment... · spec/part-X-governance.md:1665
-- REQ-039 · requirement · - · Read authorization is row visibility intersected with live grant coverage · spec/part-X-governance.md:1669
-- REQ-040 · requirement · - · Live grants for one principal, scope and capability do not overlap in time · spec/part-X-governance.md:1673
-- REQ-041 · requirement · - · The read path and the write path consult the same grant view · spec/part-X-governance.md:1677
-- REQ-042 · requirement · - · Any access decision is explainable as a path to the deciding grant, exclusion, principal-kind bar or separation-of-du... · spec/part-X-governance.md:1681
-- REQ-043 · requirement · - · An institutional act requires an act grant reaching every locked target · spec/part-X-governance.md:1685
-- REQ-044 · requirement · - · Which actions are institutional is declared in the ontology and consulted by the database, not encoded in control flow · spec/part-X-governance.md:1689
-- REQ-045 · requirement · - · Automated work acts as a declared service actor through the same write path · spec/part-X-governance.md:1693
-- REQ-046 · requirement · - · A service actor is refused every institutional act, whatever grants reach it · spec/part-X-governance.md:1697
-- REQ-047 · requirement · - · An act that judges another act is refused to the actor who performed it · spec/part-X-governance.md:1701
-- REQ-048 · requirement · - · Authentication establishes only the subject; authorization comes from the database · spec/part-X-governance.md:1705
-- REQ-049 · requirement · - · A fixed-identity profile is unreachable by configuration from a serving profile · spec/part-X-governance.md:1709
-- REQ-050 · requirement · - · All controlled writes pass one dispatcher, one transaction per act · spec/part-X-governance.md:1713
-- REQ-051 · requirement · - · Authority resolves before materialization; coverage is asserted after locking · spec/part-X-governance.md:1717
-- REQ-052 · requirement · - · Targets lock in canonical order; an invisible target is refused · spec/part-X-governance.md:1721
-- REQ-053 · requirement · - · A stale expected row version is refused · spec/part-X-governance.md:1725
-- REQ-054 · requirement · - · A refused act raises; the result type cannot represent a refusal · spec/part-X-governance.md:1729
-- REQ-055 · requirement · - · A retried act applies at most once; the replayed result is re-read from state · spec/part-X-governance.md:1733
-- REQ-056 · requirement · - · The idempotency digest covers semantics only, excluding transport and read scope · spec/part-X-governance.md:1737
-- REQ-057 · requirement · - · A replay re-verifies the prior act's audit receipt before returning it · spec/part-X-governance.md:1741
-- REQ-058 · requirement · - · Every act appends one audit event, by one implementation, in the same transaction · spec/part-X-governance.md:1745
-- REQ-059 · requirement · - · The audit chain is independently verifiable · spec/part-X-governance.md:1749
-- REQ-060 · requirement · - · External side effects are driven from a durable record written inside the act · spec/part-X-governance.md:1753
-- REQ-061 · requirement · - · A rehearsal uses the real write path in a transaction that cannot commit · spec/part-X-governance.md:1757
-- REQ-062 · requirement · - · A bootstrap act still extends the audit chain, and is enumerable · spec/part-X-governance.md:1761
-- REQ-070 · requirement · - · An undeclared type, state or action token fails a referential constraint · spec/part-X-governance.md:1765
-- REQ-071 · requirement · - · Each schema names one authority; a derived schema is reconstructible · spec/part-X-governance.md:1769
-- REQ-072 · requirement · - · One role may change schema, and it is not the application role · spec/part-X-governance.md:1773
-- REQ-073 · requirement · - · Row-level security is forced, not merely enabled, on governed tables · spec/part-X-governance.md:1777
-- REQ-074 · requirement · - · A table brought under row-level security is statically discoverable · spec/part-X-governance.md:1781
-- REQ-075 · requirement · - · A predicate refactored for plan shape preserves visibility and uses invoker rights · spec/part-X-governance.md:1785
-- REQ-076 · requirement · - · Load-bearing planner settings are identical across environments, and gated · spec/part-X-governance.md:1789
-- REQ-077 · requirement · - · A record asserting an event is immutable but for later verification fields · spec/part-X-governance.md:1793
-- REQ-078 · requirement · - · Every declared invariant is enforced, and the mapping is asserted by a test · spec/part-X-governance.md:1797
-- REQ-079 · requirement · - · Schema changes are ordered and applied from one declared sequence · spec/part-X-governance.md:1801
-- REQ-080 · requirement · - · An irreversible migration is identified as such and offers no false safe path · spec/part-X-governance.md:1805
-- REQ-081 · requirement · - · A fresh install verifies the seeded ontology by digest and refuses a mismatch · spec/part-X-governance.md:1809
-- REQ-090 · requirement · - · An artifact version is immutable; a change produces a new version · spec/part-X-governance.md:1813
-- REQ-091 · requirement · - · Content is addressed by digest, and the producing toolchain is recorded · spec/part-X-governance.md:1817
-- REQ-092 · requirement · - · Ingestion requires an explicit copy-or-reference intent · spec/part-X-governance.md:1821
-- REQ-093 · requirement · - · An external artifact can be recorded by digest and locator without its bytes · spec/part-X-governance.md:1825
-- REQ-094 · requirement · - · Object writes are create-only; a failed act leaves no unreferenced content · spec/part-X-governance.md:1829
-- REQ-095 · requirement · - · A version's bytes may exist in several stores, each with role and verification · spec/part-X-governance.md:1833
-- REQ-096 · requirement · - · A fallback read serves only a copy whose digest has been verified · spec/part-X-governance.md:1837
-- REQ-097 · requirement · - · Replication and verification are recorded acts; a failure is recorded · spec/part-X-governance.md:1841
-- REQ-098 · requirement · - · A parse records the executable identity of its tool, not only the data format · spec/part-X-governance.md:1845
-- REQ-099 · requirement · - · A cross-host golden is frozen only over measured agreement · spec/part-X-governance.md:1849
-- REQ-100 · requirement · - · Conversion loss is enumerated and recorded with the parse · spec/part-X-governance.md:1853
-- REQ-101 · requirement · - · A controlled document's effective state changes only by institutional act · spec/part-X-governance.md:1857
-- REQ-102 · requirement · - · Compilation is deterministic and addressed by digest · spec/part-X-governance.md:1861
-- REQ-103 · requirement · - · The preservation inventory is closed; an omitted governed table fails a gate · spec/part-X-governance.md:1865
-- REQ-104 · requirement · - · An export imported into an empty database re-exports byte-identically · spec/part-X-governance.md:1869
-- REQ-105 · requirement · - · Restore is exercised on a schedule using the shipped scripts · spec/part-X-governance.md:1873
-- REQ-110 · requirement · - · A person can obtain the complete set of records about them they may see · spec/part-X-governance.md:1877
-- REQ-111 · requirement · - · A master record's identity is its corpus; an unchanged corpus replays · spec/part-X-governance.md:1881
-- REQ-112 · requirement · - · Staleness is computed by comparing the corpus, or shown absent by the database's record of input writes since the com... · spec/part-X-governance.md:1885
-- REQ-113 · requirement · - · Every reading is a declared projection whose members subset the corpus · spec/part-X-governance.md:1889
-- REQ-114 · requirement · - · Projection sections cover the corpus with an explicit remainder · spec/part-X-governance.md:1893
-- REQ-115 · requirement · - · Agent context is a projection under the same invariants as a human reading · spec/part-X-governance.md:1897
-- REQ-116 · requirement · - · The projection grammar is closed, non-executable and statically bounded · spec/part-X-governance.md:1901
-- REQ-117 · requirement · - · Every object type has a read view derived from ontology metadata · spec/part-X-governance.md:1905
-- REQ-118 · requirement · - · Every governed table carries a boundary classification; unclassified fails · spec/part-X-governance.md:1909
-- REQ-119 · requirement · - · No external system is resolved live into a master record · spec/part-X-governance.md:1913
-- REQ-120 · requirement · - · A compiled record enumerates what was withheld and on what basis · spec/part-X-governance.md:1917
-- REQ-121 · requirement · - · One search index for all audiences, filtered by the same context at read time · spec/part-X-governance.md:1921
-- REQ-130 · requirement · - · Allocation is atomic with its act, skips occupied numbers, refuses unknown namespaces · spec/part-X-governance.md:1925
-- REQ-131 · requirement · - · An act can return a computed value read back from durable state, stable on replay · spec/part-X-governance.md:1929
-- REQ-132 · requirement · - · KF is institutional authority without becoming Source Holder, and records their digests · spec/part-X-governance.md:1933
-- REQ-133 · requirement · - · A federated record's identity here is the identity its Source Holder uses · spec/part-X-governance.md:1937
-- REQ-134 · requirement · - · Publication writes exactly one verified public copy; the database refuses others · spec/part-X-governance.md:1941
-- REQ-135 · requirement · - · Unpublication is a recorded state change over the copy, never a delete · spec/part-X-governance.md:1945
-- REQ-136 · requirement · - · An external copy records the source, the exact revision, and any converter · spec/part-X-governance.md:1949
-- REQ-137 · requirement · - · A conversion impossible at the cited revision is refused, not relabelled · spec/part-X-governance.md:1953
-- REQ-138 · requirement · - · A federation adapter creates no writable local copy that could diverge · spec/part-X-governance.md:1957
-- REQ-139 · requirement · - · The product is separable from one deployment's registry; couplings are recorded · spec/part-X-governance.md:1961
-- REQ-140 · requirement · - · Model lineage is append-only and holds measurements, not underlying data · spec/part-X-governance.md:1965
-- REQ-141 · requirement · - · Secure-object access is by issued, recorded capability with a declared purpose · spec/part-X-governance.md:1969
-- REQ-142 · requirement · - · The work-control path is reachable through declared actions alone · spec/part-X-governance.md:1973
-- REQ-143 · requirement · - · Product, quality and engineering records use the same model, with no privileged path · spec/part-X-governance.md:1977
-- REQ-150 · requirement · - · The HTTP layer holds no authority and permits nothing the write path refuses; its own refusals are admission checks t... · spec/part-X-governance.md:1981
-- REQ-151 · requirement · - · Operator commands take secrets by file only, refusing an inline secret by name · spec/part-X-governance.md:1985
-- REQ-152 · requirement · - · A release package carries its gaps, and an approval commits to them · spec/part-X-governance.md:1989
-- REQ-153 · requirement · - · A manifest does not contain its own digest; verifying it is a distinct act · spec/part-X-governance.md:1993
-- REQ-154 · requirement · - · Approved definitions preserved, additions declared, divergences exhaustive · spec/part-X-governance.md:1997
-- REQ-155 · requirement · - · A rule that cannot be machine-enforced is recorded as such · spec/part-X-governance.md:2001
-- REQ-156 · requirement · - · Generated artifacts contain nothing non-deterministic and are verified by rebuild · spec/part-X-governance.md:2005
-- REQ-157 · requirement · - · The presentation layer contains no authority decision or business rule · spec/part-X-governance.md:2009
-- REQ-158 · requirement · - · Every canonical format carries a version tag inside its digest preimage · spec/part-X-governance.md:2013
-- REQ-160 · requirement · - · One declared platform contract, stated rather than implied · spec/part-X-governance.md:2017
-- REQ-161 · requirement · - · Every host requirement is stated and probed, on a minimal image · spec/part-X-governance.md:2021
-- REQ-162 · requirement · - · The artifact tested is the artifact deployed; installation is atomic and reversible · spec/part-X-governance.md:2025
-- REQ-163 · requirement · - · Each service runs under a distinct unprivileged account · spec/part-X-governance.md:2029
-- REQ-164 · requirement · - · The alert path is exercised on a schedule and its delivery evidenced · spec/part-X-governance.md:2033
-- REQ-165 · requirement · - · A backup is verified at its destination and restore proven on a schedule · spec/part-X-governance.md:2037
-- REQ-166 · requirement · - · An archiving command fails on a write it did not perform · spec/part-X-governance.md:2041
-- REQ-167 · requirement · - · Checkpoint signing runs where the serving application cannot reach the key · spec/part-X-governance.md:2045
-- REQ-168 · requirement · - · Commissioning requires host evidence; availability is not authorisation · spec/part-X-governance.md:2049
-- REQ-169 · requirement · - · Controls no automated check covers are enumerated as such · spec/part-X-governance.md:2053
-- REQ-170 · requirement · - · Every documented control cites an artifact, and a gate verifies the path resolves · spec/part-X-governance.md:2057
-- REQ-171 · requirement · - · Claims needing host, provider or human evidence are outstanding until it exists · spec/part-X-governance.md:2061
-- REQ-180 · requirement · - · This specification is governed by digest; accepted revisions are immutable · spec/part-X-governance.md:2065
-- REQ-181 · requirement · - · Every copy states the revision and digest it reproduces, and presents no revision as accepted that its record does not · spec/part-X-governance.md:2069
-- REQ-182 · requirement · - · Decisions record measurement and rejected options; superseded records are retained · spec/part-X-governance.md:2073
-- REQ-183 · requirement · - · Requirement identifiers are append-only; status is derived from evidence · spec/part-X-governance.md:2077
-- REQ-184 · requirement · - · A cross-repository requirement citation is unverified until a tool resolves it · spec/part-X-governance.md:2081
-- REQ-185 · requirement · - · KF duplicates no neighbouring program's authority and records who owns each fact · spec/part-X-governance.md:2085
-- REQ-186 · requirement · - · The forced-RLS set is derivable from migrations and reconciled with the database · spec/part-X-governance.md:2089
-- REQ-190 · requirement · - · Business logic is computed by callers and reaches the Fabric only as acts · spec/part-X-governance.md:2093
-- REQ-191 · requirement · - · Dataset, transform and lineage capability, if built, is a core primitive · spec/part-X-governance.md:2097
-- REQ-192 · requirement · - · The deploying organization's identity is configuration, not compiled in · spec/part-X-governance.md:2101
-- REQ-200 · requirement · - · Recording an observation asks the actor for no authority, concurrency or idempotency detail · spec/part-X-governance.md:2105
-- REQ-201 · requirement · - · Capture and retrieval latency are stated as bars, measured, and architectural · spec/part-X-governance.md:2109
-- REQ-202 · requirement · - · An observation is recordable as a draft, attributed from the first moment; promotion is a separate act · spec/part-X-governance.md:2113
-- REQ-203 · requirement · - · Every capture surface dispatches the same acts through the same seam · spec/part-X-governance.md:2117
-- REQ-204 · requirement · - · An agent can act on behalf of a named human, attributed to them, with its participation recorded · spec/part-X-governance.md:2121
-- REQ-210 · requirement · - · A kernel holds the rules, consumers project, callers reach records only through acts; no layer above the kernel can w... · spec/part-X-governance.md:2125
-- REQ-211 · requirement · - · A layer above the kernel writes only as an attributed act, never to storage directly · spec/part-X-governance.md:2129
-- REQ-212 · requirement · - · Each layer reads only what the layer below authorised, and is replaceable without changing the layers below · spec/part-X-governance.md:2133
-- REQ-213 · requirement · - · The retrieval index holds a vector and an identifier, no authorization input, and every hit passes the same grant che... · spec/part-X-governance.md:2137
-- REQ-214 · requirement · - · Retrieval authorization is computed from live records and applied during scoring; no derived copy of an authorization... · spec/part-X-governance.md:2141
-- REQ-215 · requirement · - · A short mask excludes the unaddressed slots; a long mask is refused · spec/part-X-governance.md:2145
-- REQ-216 · requirement · - · A retrieval engine that cannot serve refuses, and a result without semantic ranking says so in the withholding ledger · spec/part-X-governance.md:2149
-- REQ-217 · requirement · - · Near misses are returned only on request, separately labelled, naming the scoring function · spec/part-X-governance.md:2153
-- REQ-218 · requirement · - · Controlled content never leaves the host to be embedded; a non-local provider is refused, and the embedder binding is... · spec/part-X-governance.md:2157
-- REQ-219 · requirement · - · The retrieval trace is derived and disposable; the kernel holds the record of what was disclosed as its digest · spec/part-X-governance.md:2161
-- REQ-220 · requirement · - · A stored thing that is neither authoritative nor rebuildable is a transient observation with a stated expiry, exclude... · spec/part-X-governance.md:2165
-- REQ-221 · requirement · - · Recorded queries are transient observations; the durable demand aggregate names records and counts of distinct person... · spec/part-X-governance.md:2169
-- REQ-222 · requirement · - · What a query withheld is computed on demand at the asking person's ceiling, never persisted, and disclosed to them on... · spec/part-X-governance.md:2173
-- REQ-223 · requirement · - · A band bitmap or derived scope tag lives only for the life of its process and never reaches durable storage · spec/part-X-governance.md:2177
-- REQ-224 · requirement · - · One list fused from the lexical and semantic rankings by a named, stated method, served beside the exhaustive lexical... · spec/part-X-governance.md:2181
-- REQ-225 · requirement · - · Text may transit to an on-host embedder and is never persisted there; a controlled record offered to a persisting pat... · spec/part-X-governance.md:2185
-- REQ-226 · requirement · - · A derived index never decides visibility from a denormalised copy; the decision is taken against the record in the sa... · spec/part-X-governance.md:2189
-- REQ-227 · requirement · - · One gesture may dispatch many acts; at least one per item, never one covering several · spec/part-X-governance.md:2193
-- REQ-228 · requirement · - · An unverified record is a record under Law 6, attributed from the first moment, exported marked unverified · spec/part-X-governance.md:2197
-- REQ-229 · requirement · - · A projection labels an unverified member and never omits it silently · spec/part-X-governance.md:2201
-- REQ-230 · requirement · - · An unverified record is not citable as evidence · spec/part-X-governance.md:2205
-- REQ-231 · requirement · - · A promotion act records whether the item was reviewed individually or in bulk · spec/part-X-governance.md:2209
-- REQ-232 · requirement · - · Verification is recorded independently of lifecycle state, never inferred from it · spec/part-X-governance.md:2213
-- REQ-233 · requirement · - · The transaction context is written only by the database's binding functions, sealed, and readable only as sealed · spec/part-X-governance.md:2217
-- REQ-234 · requirement · - · The application binds only a principal derived from a live assignment and recorded clearance, and may then only narrow · spec/part-X-governance.md:2221
-- REQ-235 · requirement · - · An application bind requires a current attestation from a separate process that verified the person's token · spec/part-X-governance.md:2225
-- REQ-236 · requirement · - · People, role assignments and identity links are created only through the owner credential; an identity link is revoke... · spec/part-X-governance.md:2229
-- REQ-237 · requirement · - · The database recomputes each audit event's digest and refuses a mismatch · spec/part-X-governance.md:2233
-- REQ-238 · requirement · - · The database refuses a ledger row for an institutional act no live act grant covers, or by a service actor · spec/part-X-governance.md:2237
-- REQ-239 · requirement · - · Every table that enables row-level security forces it, and a gate fails on one that does not · spec/part-X-governance.md:2241
-- REQ-240 · requirement · - · An unreachable attestor refuses a bearer request as unavailable, binds nobody, and has no in-process fallback outside... · spec/part-X-governance.md:2245
-- REQ-241 · requirement · - · Commissioning refuses an access-token lifetime, realm-wide or per client, above the attestation replay bound · spec/part-X-governance.md:2249
-- REQ-242 · requirement · - · The database refuses an application or service write that belongs to no act recorded by the sealed actor; exemptions... · spec/part-X-governance.md:2253
-- REQ-243 · requirement · - · A closed record's identity-bearing fields are immutable for every session, the owner's included · spec/part-X-governance.md:2257
-- REQ-244 · requirement · - · Every relation declares its endpoint types, and the database refuses an edge of an undeclared shape · spec/part-X-governance.md:2261
-- REQ-245 · requirement · - · A backup is taken by a backup-only login, holds every row it claims, and its restore is proven from that login's backup · spec/part-X-governance.md:2265
-- REQ-246 · requirement · - · Delegation goes one level deep, and every new role assignment and project membership ends within 366 days · spec/part-X-governance.md:2269
-- REQ-247 · requirement · - · A recorded query is disclosed only to its asker; another person's replay returns only the aggregate · spec/part-X-governance.md:2273
-- REQ-248 · requirement · - · An export from an earlier exporter of the same format imports, converted as its migrations converted · spec/part-X-governance.md:2277
-- REQ-249 · requirement · - · A process addresses a store only at its declared, bound address, which never changes and carries no credential · spec/part-X-governance.md:2281
-- REQ-250 · requirement · - · A context read is recorded as a disclosure bound to the corpus of the master record that included it at the revision... · spec/part-X-governance.md:2285
-- REQ-251 · requirement · - · Every refusal of a context read is recorded, and one for a record the reader was never shown names no record · spec/part-X-governance.md:2289
-- REQ-252 · requirement · - · "No longer permitted" only for a record the reader's own master record included; every other refusal is one identical... · spec/part-X-governance.md:2293
-- REQ-253 · requirement · - · A context source re-checks current authority on every call, refuses a moved record, and serves only a direct loopback... · spec/part-X-governance.md:2297
-- REQ-254 · requirement · - · One qualification protocol for every person; roles differ only in their pack, and nothing branches on a role or title · spec/part-X-governance.md:2301
-- REQ-255 · requirement · - · A requirement states an outcome and the evidence that counts; opening a document establishes nothing unless acknowled... · spec/part-X-governance.md:2305
-- REQ-256 · requirement · - · Evidence is acknowledged, located or demonstrated, and a mode is never upgraded · spec/part-X-governance.md:2309
-- REQ-257 · requirement · - · The reviewer who accepts the work credits its evidence in the same act; no duplicate approval · spec/part-X-governance.md:2313
-- REQ-258 · requirement · - · Qualification grants nothing and a permission implies none; the database enforces one only where an action declares it · spec/part-X-governance.md:2317
-- REQ-259 · requirement · - · Only a behavioural revision of a requirement creates a gap, and only for the scope it touches · spec/part-X-governance.md:2321
-- REQ-260 · requirement · - · A mandatory requirement names what becomes unsafe, unauthorized or unreliable without it · spec/part-X-governance.md:2325
-- REQ-261 · requirement · - · An unavailable resource or reviewer is the organization's blocker, never the person's failure · spec/part-X-governance.md:2329
-- REQ-262 · requirement · - · One dashboard layout for everyone, each panel scoped by the viewer's grants; nothing branches on a role or title · spec/part-X-governance.md:2333
-- REQ-263 · requirement · - · A record written with an agent's participation is the person's act and is unverified until authority or a policy in f... · spec/part-X-governance.md:2337
-- REQ-264 · requirement · - · Verification policy is per organization, kind and agent, set by an attributed act, requires a person by default, and... · spec/part-X-governance.md:2341
-- REQ-265 · requirement · - · An agent performs no institutional act without the authority holder's explicit confirmation, and no policy verifies one · spec/part-X-governance.md:2345
-- REQ-266 · requirement · - · An agent's draft shows the fields a person would fill and is written only by that person's gesture or setting, never... · spec/part-X-governance.md:2349
-- REQ-267 · requirement · - · A master document is scope compiled; an overview or handbook reaches it only as an ordinary record through grants · spec/part-X-governance.md:2353
-- REQ-268 · requirement · - · A generated overview links every statement to its source and is evaluated over its reader's corpus, withholding and c... · spec/part-X-governance.md:2357
-- REQ-269 · requirement · - · A role is a preset of scope that may include roles, acyclic by the database, projected into the one effective grant view · spec/part-X-governance.md:2361
-- REQ-270 · requirement · - · An explanation of access names the role path by which a grant arrived · spec/part-X-governance.md:2365
-- REQ-271 · requirement · - · Confidential and restricted content is never sent to a model off the host; with no on-host model the request is refused · spec/part-X-governance.md:2369
-- REQ-272 · requirement · - · Every agent answer names its backend, cites its records and counts what was withheld · spec/part-X-governance.md:2373
-- REQ-273 · requirement · - · Reading, verifying from Needs you and capturing work at phone width · spec/part-X-governance.md:2377
-- REQ-274 · requirement · - · Notifications are a digest plus an urgent-only push, carrying no content a provider model may not receive · spec/part-X-governance.md:2381
-- REQ-275 · requirement · - · An invited person reaches Start Here from their qualification record; joining needs nothing beyond grants and qualifi... · spec/part-X-governance.md:2385
-- REQ-276 · requirement · - · Density changes presentation only, and every view is usable at its most compact · spec/part-X-governance.md:2389
+- S-101-refusal-vocabulary · section · - · 101. Refusal vocabulary · spec/part-X-governance.md:1056
+- S-102-digest-and-canonicalization-conventions · section · - · 102. Digest and canonicalization conventions · spec/part-X-governance.md:1095
+- S-103-document-conventions-and-provenance · section · - · 103. Document conventions and provenance · spec/part-X-governance.md:1159
+- S-104-neighbouring-programs · section · - · 104. Neighbouring programs · spec/part-X-governance.md:1204
+- S-105-amendment-history · section · - · 105. Amendment history · spec/part-X-governance.md:1228
+- S-106-architecture-requirements-index · section · - · 106. Architecture requirements index · spec/part-X-governance.md:1242
+- REQ-001 · requirement · - · One coherent typed graph over records whose authorities remain distinct · spec/part-X-governance.md:1564
+- REQ-002 · requirement · - · Visibility, immutability and integrity enforced in the database · spec/part-X-governance.md:1568
+- REQ-003 · requirement · - · An unbound access context reads nothing · spec/part-X-governance.md:1572
+- REQ-010 · requirement · - · Every record names its authority; a mirror is distinguishable from the original · spec/part-X-governance.md:1576
+- REQ-011 · requirement · - · Every controlled write is an attributed act in the transaction that applies it · spec/part-X-governance.md:1580
+- REQ-012 · requirement · - · Every refusal carries a named code and a detail object · spec/part-X-governance.md:1584
+- REQ-013 · requirement · - · Where a check cannot be performed, refuse; a gate that compared nothing fails · spec/part-X-governance.md:1588
+- REQ-014 · requirement · - · An allocated identifier is never reissued; a retired namespace stays resolvable · spec/part-X-governance.md:1592
+- REQ-015 · requirement · - · Withdrawal, supersession, revocation and unpublication are state changes, not deletes · spec/part-X-governance.md:1596
+- REQ-016 · requirement · - · Every digest is over an RFC 8785 canonical form under a named format tag · spec/part-X-governance.md:1600
+- REQ-017 · requirement · - · A generated artifact is reproducible, and a difference fails the build · spec/part-X-governance.md:1604
+- REQ-018 · requirement · - · A known gap is recorded somewhere enumerable, never as an inline marker · spec/part-X-governance.md:1608
+- REQ-019 · requirement · - · The human-only acts are refused to a service actor by name · spec/part-X-governance.md:1612
+- REQ-020 · requirement · - · No generic authenticated write path accepting a caller-supplied action type · spec/part-X-governance.md:1616
+- REQ-021 · requirement · - · External content is admitted one named item at a time, never by container sync · spec/part-X-governance.md:1620
+- REQ-022 · requirement · - · The ontology preserves every approved R01 definition and declares every addition · spec/part-X-governance.md:1624
+- REQ-023 · requirement · - · One package opens connections; one package provides the controlled write path · spec/part-X-governance.md:1628
+- REQ-030 · requirement · - · Every governed record has exactly one object row carrying its governed fields · spec/part-X-governance.md:1632
+- REQ-031 · requirement · - · Event time and record time are separate, and record time is server-assigned · spec/part-X-governance.md:1636
+- REQ-032 · requirement · - · An enterprise identifier is opaque and carries an error-detecting check character · spec/part-X-governance.md:1640
+- REQ-033 · requirement · - · The allocation request has no field for a caller-supplied identifier · spec/part-X-governance.md:1644
+- REQ-034 · requirement · - · Every act names a live acting role assignment, verified first · spec/part-X-governance.md:1648
+- REQ-035 · requirement · - · Only a human person carries an external authentication identity · spec/part-X-governance.md:1652
+- REQ-036 · requirement · - · Classification is a closed, totally ordered set compared by rank · spec/part-X-governance.md:1656
+- REQ-037 · requirement · - · A requested ceiling is resolved against recorded clearance before it is bound · spec/part-X-governance.md:1660
+- REQ-038 · requirement · - · Clearance is organization-scoped and effective-dated; the session ceiling is at most the clearance, and an assignment... · spec/part-X-governance.md:1664
+- REQ-039 · requirement · - · Read authorization is row visibility intersected with live grant coverage · spec/part-X-governance.md:1668
+- REQ-040 · requirement · - · Live grants for one principal, scope and capability do not overlap in time · spec/part-X-governance.md:1672
+- REQ-041 · requirement · - · The read path and the write path consult the same grant view · spec/part-X-governance.md:1676
+- REQ-042 · requirement · - · Any access decision is explainable as a path to the deciding grant, exclusion, principal-kind bar or separation-of-du... · spec/part-X-governance.md:1680
+- REQ-043 · requirement · - · An institutional act requires an act grant reaching every locked target · spec/part-X-governance.md:1684
+- REQ-044 · requirement · - · Which actions are institutional is declared in the ontology and consulted by the database, not encoded in control flow · spec/part-X-governance.md:1688
+- REQ-045 · requirement · - · Automated work acts as a declared service actor through the same write path · spec/part-X-governance.md:1692
+- REQ-046 · requirement · - · A service actor is refused every institutional act, whatever grants reach it · spec/part-X-governance.md:1696
+- REQ-047 · requirement · - · An act that judges another act is refused to the actor who performed it · spec/part-X-governance.md:1700
+- REQ-048 · requirement · - · Authentication establishes only the subject; authorization comes from the database · spec/part-X-governance.md:1704
+- REQ-049 · requirement · - · A fixed-identity profile is unreachable by configuration from a serving profile · spec/part-X-governance.md:1708
+- REQ-050 · requirement · - · All controlled writes pass one dispatcher, one transaction per act · spec/part-X-governance.md:1712
+- REQ-051 · requirement · - · Authority resolves before materialization; coverage is asserted after locking · spec/part-X-governance.md:1716
+- REQ-052 · requirement · - · Targets lock in canonical order; an invisible target is refused · spec/part-X-governance.md:1720
+- REQ-053 · requirement · - · A stale expected row version is refused · spec/part-X-governance.md:1724
+- REQ-054 · requirement · - · A refused act raises; the result type cannot represent a refusal · spec/part-X-governance.md:1728
+- REQ-055 · requirement · - · A retried act applies at most once; the replayed result is re-read from state · spec/part-X-governance.md:1732
+- REQ-056 · requirement · - · The idempotency digest covers semantics only, excluding transport and read scope · spec/part-X-governance.md:1736
+- REQ-057 · requirement · - · A replay re-verifies the prior act's audit receipt before returning it · spec/part-X-governance.md:1740
+- REQ-058 · requirement · - · Every act appends one audit event, by one implementation, in the same transaction · spec/part-X-governance.md:1744
+- REQ-059 · requirement · - · The audit chain is independently verifiable · spec/part-X-governance.md:1748
+- REQ-060 · requirement · - · External side effects are driven from a durable record written inside the act · spec/part-X-governance.md:1752
+- REQ-061 · requirement · - · A rehearsal uses the real write path in a transaction that cannot commit · spec/part-X-governance.md:1756
+- REQ-062 · requirement · - · A bootstrap act still extends the audit chain, and is enumerable · spec/part-X-governance.md:1760
+- REQ-070 · requirement · - · An undeclared type, state or action token fails a referential constraint · spec/part-X-governance.md:1764
+- REQ-071 · requirement · - · Each schema names one authority; a derived schema is reconstructible · spec/part-X-governance.md:1768
+- REQ-072 · requirement · - · One role may change schema, and it is not the application role · spec/part-X-governance.md:1772
+- REQ-073 · requirement · - · Row-level security is forced, not merely enabled, on governed tables · spec/part-X-governance.md:1776
+- REQ-074 · requirement · - · A table brought under row-level security is statically discoverable · spec/part-X-governance.md:1780
+- REQ-075 · requirement · - · A predicate refactored for plan shape preserves visibility and uses invoker rights · spec/part-X-governance.md:1784
+- REQ-076 · requirement · - · Load-bearing planner settings are identical across environments, and gated · spec/part-X-governance.md:1788
+- REQ-077 · requirement · - · A record asserting an event is immutable but for later verification fields · spec/part-X-governance.md:1792
+- REQ-078 · requirement · - · Every declared invariant is enforced, and the mapping is asserted by a test · spec/part-X-governance.md:1796
+- REQ-079 · requirement · - · Schema changes are ordered and applied from one declared sequence · spec/part-X-governance.md:1800
+- REQ-080 · requirement · - · An irreversible migration is identified as such and offers no false safe path · spec/part-X-governance.md:1804
+- REQ-081 · requirement · - · A fresh install verifies the seeded ontology by digest and refuses a mismatch · spec/part-X-governance.md:1808
+- REQ-090 · requirement · - · An artifact version is immutable; a change produces a new version · spec/part-X-governance.md:1812
+- REQ-091 · requirement · - · Content is addressed by digest, and the producing toolchain is recorded · spec/part-X-governance.md:1816
+- REQ-092 · requirement · - · Ingestion requires an explicit copy-or-reference intent · spec/part-X-governance.md:1820
+- REQ-093 · requirement · - · An external artifact can be recorded by digest and locator without its bytes · spec/part-X-governance.md:1824
+- REQ-094 · requirement · - · Object writes are create-only; a failed act leaves no unreferenced content · spec/part-X-governance.md:1828
+- REQ-095 · requirement · - · A version's bytes may exist in several stores, each with role and verification · spec/part-X-governance.md:1832
+- REQ-096 · requirement · - · A fallback read serves only a copy whose digest has been verified · spec/part-X-governance.md:1836
+- REQ-097 · requirement · - · Replication and verification are recorded acts; a failure is recorded · spec/part-X-governance.md:1840
+- REQ-098 · requirement · - · A parse records the executable identity of its tool, not only the data format · spec/part-X-governance.md:1844
+- REQ-099 · requirement · - · A cross-host golden is frozen only over measured agreement · spec/part-X-governance.md:1848
+- REQ-100 · requirement · - · Conversion loss is enumerated and recorded with the parse · spec/part-X-governance.md:1852
+- REQ-101 · requirement · - · A controlled document's effective state changes only by institutional act · spec/part-X-governance.md:1856
+- REQ-102 · requirement · - · Compilation is deterministic and addressed by digest · spec/part-X-governance.md:1860
+- REQ-103 · requirement · - · The preservation inventory is closed; an omitted governed table fails a gate · spec/part-X-governance.md:1864
+- REQ-104 · requirement · - · An export imported into an empty database re-exports byte-identically · spec/part-X-governance.md:1868
+- REQ-105 · requirement · - · Restore is exercised on a schedule using the shipped scripts · spec/part-X-governance.md:1872
+- REQ-110 · requirement · - · A person can obtain the complete set of records about them they may see · spec/part-X-governance.md:1876
+- REQ-111 · requirement · - · A master record's identity is its corpus; an unchanged corpus replays · spec/part-X-governance.md:1880
+- REQ-112 · requirement · - · Staleness is computed by comparing the corpus, or shown absent by the database's record of input writes since the com... · spec/part-X-governance.md:1884
+- REQ-113 · requirement · - · Every reading is a declared projection whose members subset the corpus · spec/part-X-governance.md:1888
+- REQ-114 · requirement · - · Projection sections cover the corpus with an explicit remainder · spec/part-X-governance.md:1892
+- REQ-115 · requirement · - · Agent context is a projection under the same invariants as a human reading · spec/part-X-governance.md:1896
+- REQ-116 · requirement · - · The projection grammar is closed, non-executable and statically bounded · spec/part-X-governance.md:1900
+- REQ-117 · requirement · - · Every object type has a read view derived from ontology metadata · spec/part-X-governance.md:1904
+- REQ-118 · requirement · - · Every governed table carries a boundary classification; unclassified fails · spec/part-X-governance.md:1908
+- REQ-119 · requirement · - · No external system is resolved live into a master record · spec/part-X-governance.md:1912
+- REQ-120 · requirement · - · A compiled record enumerates what was withheld and on what basis · spec/part-X-governance.md:1916
+- REQ-121 · requirement · - · One search index for all audiences, filtered by the same context at read time · spec/part-X-governance.md:1920
+- REQ-130 · requirement · - · Allocation is atomic with its act, skips occupied numbers, refuses unknown namespaces · spec/part-X-governance.md:1924
+- REQ-131 · requirement · - · An act can return a computed value read back from durable state, stable on replay · spec/part-X-governance.md:1928
+- REQ-132 · requirement · - · KF is institutional authority without becoming Source Holder, and records their digests · spec/part-X-governance.md:1932
+- REQ-133 · requirement · - · A federated record's identity here is the identity its Source Holder uses · spec/part-X-governance.md:1936
+- REQ-134 · requirement · - · Publication writes exactly one verified public copy; the database refuses others · spec/part-X-governance.md:1940
+- REQ-135 · requirement · - · Unpublication is a recorded state change over the copy, never a delete · spec/part-X-governance.md:1944
+- REQ-136 · requirement · - · An external copy records the source, the exact revision, and any converter · spec/part-X-governance.md:1948
+- REQ-137 · requirement · - · A conversion impossible at the cited revision is refused, not relabelled · spec/part-X-governance.md:1952
+- REQ-138 · requirement · - · A federation adapter creates no writable local copy that could diverge · spec/part-X-governance.md:1956
+- REQ-139 · requirement · - · The product is separable from one deployment's registry; couplings are recorded · spec/part-X-governance.md:1960
+- REQ-140 · requirement · - · Model lineage is append-only and holds measurements, not underlying data · spec/part-X-governance.md:1964
+- REQ-141 · requirement · - · Secure-object access is by issued, recorded capability with a declared purpose · spec/part-X-governance.md:1968
+- REQ-142 · requirement · - · The work-control path is reachable through declared actions alone · spec/part-X-governance.md:1972
+- REQ-143 · requirement · - · Product, quality and engineering records use the same model, with no privileged path · spec/part-X-governance.md:1976
+- REQ-150 · requirement · - · The HTTP layer holds no authority and permits nothing the write path refuses; its own refusals are admission checks t... · spec/part-X-governance.md:1980
+- REQ-151 · requirement · - · Operator commands take secrets by file only, refusing an inline secret by name · spec/part-X-governance.md:1984
+- REQ-152 · requirement · - · A release package carries its gaps, and an approval commits to them · spec/part-X-governance.md:1988
+- REQ-153 · requirement · - · A manifest does not contain its own digest; verifying it is a distinct act · spec/part-X-governance.md:1992
+- REQ-154 · requirement · - · Approved definitions preserved, additions declared, divergences exhaustive · spec/part-X-governance.md:1996
+- REQ-155 · requirement · - · A rule that cannot be machine-enforced is recorded as such · spec/part-X-governance.md:2000
+- REQ-156 · requirement · - · Generated artifacts contain nothing non-deterministic and are verified by rebuild · spec/part-X-governance.md:2004
+- REQ-157 · requirement · - · The presentation layer contains no authority decision or business rule · spec/part-X-governance.md:2008
+- REQ-158 · requirement · - · Every canonical format carries a version tag inside its digest preimage · spec/part-X-governance.md:2012
+- REQ-160 · requirement · - · One declared platform contract, stated rather than implied · spec/part-X-governance.md:2016
+- REQ-161 · requirement · - · Every host requirement is stated and probed, on a minimal image · spec/part-X-governance.md:2020
+- REQ-162 · requirement · - · The artifact tested is the artifact deployed; installation is atomic and reversible · spec/part-X-governance.md:2024
+- REQ-163 · requirement · - · Each service runs under a distinct unprivileged account · spec/part-X-governance.md:2028
+- REQ-164 · requirement · - · The alert path is exercised on a schedule and its delivery evidenced · spec/part-X-governance.md:2032
+- REQ-165 · requirement · - · A backup is verified at its destination and restore proven on a schedule · spec/part-X-governance.md:2036
+- REQ-166 · requirement · - · An archiving command fails on a write it did not perform · spec/part-X-governance.md:2040
+- REQ-167 · requirement · - · Checkpoint signing runs where the serving application cannot reach the key · spec/part-X-governance.md:2044
+- REQ-168 · requirement · - · Commissioning requires host evidence; availability is not authorisation · spec/part-X-governance.md:2048
+- REQ-169 · requirement · - · Controls no automated check covers are enumerated as such · spec/part-X-governance.md:2052
+- REQ-170 · requirement · - · Every documented control cites an artifact, and a gate verifies the path resolves · spec/part-X-governance.md:2056
+- REQ-171 · requirement · - · Claims needing host, provider or human evidence are outstanding until it exists · spec/part-X-governance.md:2060
+- REQ-180 · requirement · - · This specification is governed by digest; accepted revisions are immutable · spec/part-X-governance.md:2064
+- REQ-181 · requirement · - · Every copy states the revision and digest it reproduces, and presents no revision as accepted that its record does not · spec/part-X-governance.md:2068
+- REQ-182 · requirement · - · Decisions record measurement and rejected options; superseded records are retained · spec/part-X-governance.md:2072
+- REQ-183 · requirement · - · Requirement identifiers are append-only; status is derived from evidence · spec/part-X-governance.md:2076
+- REQ-184 · requirement · - · A cross-repository requirement citation is unverified until a tool resolves it · spec/part-X-governance.md:2080
+- REQ-185 · requirement · - · KF duplicates no neighbouring program's authority and records who owns each fact · spec/part-X-governance.md:2084
+- REQ-186 · requirement · - · The forced-RLS set is derivable from migrations and reconciled with the database · spec/part-X-governance.md:2088
+- REQ-190 · requirement · - · Business logic is computed by callers and reaches the Fabric only as acts · spec/part-X-governance.md:2092
+- REQ-191 · requirement · - · Dataset, transform and lineage capability, if built, is a core primitive · spec/part-X-governance.md:2096
+- REQ-192 · requirement · - · The deploying organization's identity is configuration, not compiled in · spec/part-X-governance.md:2100
+- REQ-200 · requirement · - · Recording an observation asks the actor for no authority, concurrency or idempotency detail · spec/part-X-governance.md:2104
+- REQ-201 · requirement · - · Capture and retrieval latency are stated as bars, measured, and architectural · spec/part-X-governance.md:2108
+- REQ-202 · requirement · - · An observation is recordable as a draft, attributed from the first moment; promotion is a separate act · spec/part-X-governance.md:2112
+- REQ-203 · requirement · - · Every capture surface dispatches the same acts through the same seam · spec/part-X-governance.md:2116
+- REQ-204 · requirement · - · An agent can act on behalf of a named human, attributed to them, with its participation recorded · spec/part-X-governance.md:2120
+- REQ-210 · requirement · - · A kernel holds the rules, consumers project, callers reach records only through acts; no layer above the kernel can w... · spec/part-X-governance.md:2124
+- REQ-211 · requirement · - · A layer above the kernel writes only as an attributed act, never to storage directly · spec/part-X-governance.md:2128
+- REQ-212 · requirement · - · Each layer reads only what the layer below authorised, and is replaceable without changing the layers below · spec/part-X-governance.md:2132
+- REQ-213 · requirement · - · The retrieval index holds a vector and an identifier, no authorization input, and every hit passes the same grant che... · spec/part-X-governance.md:2136
+- REQ-214 · requirement · - · Retrieval authorization is computed from live records and applied during scoring; no derived copy of an authorization... · spec/part-X-governance.md:2140
+- REQ-215 · requirement · - · A short mask excludes the unaddressed slots; a long mask is refused · spec/part-X-governance.md:2144
+- REQ-216 · requirement · - · A retrieval engine that cannot serve refuses, and a result without semantic ranking says so in the withholding ledger · spec/part-X-governance.md:2148
+- REQ-217 · requirement · - · Near misses are returned only on request, separately labelled, naming the scoring function · spec/part-X-governance.md:2152
+- REQ-218 · requirement · - · Controlled content never leaves the host to be embedded; a non-local provider is refused, and the embedder binding is... · spec/part-X-governance.md:2156
+- REQ-219 · requirement · - · The retrieval trace is derived and disposable; the kernel holds the record of what was disclosed as its digest · spec/part-X-governance.md:2160
+- REQ-220 · requirement · - · A stored thing that is neither authoritative nor rebuildable is a transient observation with a stated expiry, exclude... · spec/part-X-governance.md:2164
+- REQ-221 · requirement · - · Recorded queries are transient observations; the durable demand aggregate names records and counts of distinct person... · spec/part-X-governance.md:2168
+- REQ-222 · requirement · - · What a query withheld is computed on demand at the asking person's ceiling, never persisted, and disclosed to them on... · spec/part-X-governance.md:2172
+- REQ-223 · requirement · - · A band bitmap or derived scope tag lives only for the life of its process and never reaches durable storage · spec/part-X-governance.md:2176
+- REQ-224 · requirement · - · One list fused from the lexical and semantic rankings by a named, stated method, served beside the exhaustive lexical... · spec/part-X-governance.md:2180
+- REQ-225 · requirement · - · Text may transit to an on-host embedder and is never persisted there; a controlled record offered to a persisting pat... · spec/part-X-governance.md:2184
+- REQ-226 · requirement · - · A derived index never decides visibility from a denormalised copy; the decision is taken against the record in the sa... · spec/part-X-governance.md:2188
+- REQ-227 · requirement · - · One gesture may dispatch many acts; at least one per item, never one covering several · spec/part-X-governance.md:2192
+- REQ-228 · requirement · - · An unverified record is a record under Law 6, attributed from the first moment, exported marked unverified · spec/part-X-governance.md:2196
+- REQ-229 · requirement · - · A projection labels an unverified member and never omits it silently · spec/part-X-governance.md:2200
+- REQ-230 · requirement · - · An unverified record is not citable as evidence · spec/part-X-governance.md:2204
+- REQ-231 · requirement · - · A promotion act records whether the item was reviewed individually or in bulk · spec/part-X-governance.md:2208
+- REQ-232 · requirement · - · Verification is recorded independently of lifecycle state, never inferred from it · spec/part-X-governance.md:2212
+- REQ-233 · requirement · - · The transaction context is written only by the database's binding functions, sealed, and readable only as sealed · spec/part-X-governance.md:2216
+- REQ-234 · requirement · - · The application binds only a principal derived from a live assignment and recorded clearance, and may then only narrow · spec/part-X-governance.md:2220
+- REQ-235 · requirement · - · An application bind requires a current attestation from a separate process that verified the person's token · spec/part-X-governance.md:2224
+- REQ-236 · requirement · - · People, role assignments and identity links are created only through the owner credential; an identity link is revoke... · spec/part-X-governance.md:2228
+- REQ-237 · requirement · - · The database recomputes each audit event's digest and refuses a mismatch · spec/part-X-governance.md:2232
+- REQ-238 · requirement · - · The database refuses a ledger row for an institutional act no live act grant covers, or by a service actor · spec/part-X-governance.md:2236
+- REQ-239 · requirement · - · Every table that enables row-level security forces it, and a gate fails on one that does not · spec/part-X-governance.md:2240
+- REQ-240 · requirement · - · An unreachable attestor refuses a bearer request as unavailable, binds nobody, and has no in-process fallback outside... · spec/part-X-governance.md:2244
+- REQ-241 · requirement · - · Commissioning refuses an access-token lifetime, realm-wide or per client, above the attestation replay bound · spec/part-X-governance.md:2248
+- REQ-242 · requirement · - · The database refuses an application or service write that belongs to no act recorded by the sealed actor; exemptions... · spec/part-X-governance.md:2252
+- REQ-243 · requirement · - · A closed record's identity-bearing fields are immutable for every session, the owner's included · spec/part-X-governance.md:2256
+- REQ-244 · requirement · - · Every relation declares its endpoint types, and the database refuses an edge of an undeclared shape · spec/part-X-governance.md:2260
+- REQ-245 · requirement · - · A backup is taken by a backup-only login, holds every row it claims, and its restore is proven from that login's backup · spec/part-X-governance.md:2264
+- REQ-246 · requirement · - · Delegation goes one level deep, and every new role assignment and project membership ends within 366 days · spec/part-X-governance.md:2268
+- REQ-247 · requirement · - · A recorded query is disclosed only to its asker; another person's replay returns only the aggregate · spec/part-X-governance.md:2272
+- REQ-248 · requirement · - · An export from an earlier exporter of the same format imports, converted as its migrations converted · spec/part-X-governance.md:2276
+- REQ-249 · requirement · - · A process addresses a store only at its declared, bound address, which never changes and carries no credential · spec/part-X-governance.md:2280
+- REQ-250 · requirement · - · A context read is recorded as a disclosure bound to the corpus of the master record that included it at the revision... · spec/part-X-governance.md:2284
+- REQ-251 · requirement · - · Every refusal of a context read is recorded, and one for a record the reader was never shown names no record · spec/part-X-governance.md:2288
+- REQ-252 · requirement · - · "No longer permitted" only for a record the reader's own master record included; every other refusal is one identical... · spec/part-X-governance.md:2292
+- REQ-253 · requirement · - · A context source re-checks current authority on every call, refuses a moved record, and serves only a direct loopback... · spec/part-X-governance.md:2296
+- REQ-254 · requirement · - · One qualification protocol for every person; roles differ only in their pack, and nothing branches on a role or title · spec/part-X-governance.md:2300
+- REQ-255 · requirement · - · A requirement states an outcome and the evidence that counts; opening a document establishes nothing unless acknowled... · spec/part-X-governance.md:2304
+- REQ-256 · requirement · - · Evidence is acknowledged, located or demonstrated, and a mode is never upgraded · spec/part-X-governance.md:2308
+- REQ-257 · requirement · - · The reviewer who accepts the work credits its evidence in the same act; no duplicate approval · spec/part-X-governance.md:2312
+- REQ-258 · requirement · - · Qualification grants nothing and a permission implies none; the database enforces one only where an action declares it · spec/part-X-governance.md:2316
+- REQ-259 · requirement · - · Only a behavioural revision of a requirement creates a gap, and only for the scope it touches · spec/part-X-governance.md:2320
+- REQ-260 · requirement · - · A mandatory requirement names what becomes unsafe, unauthorized or unreliable without it · spec/part-X-governance.md:2324
+- REQ-261 · requirement · - · An unavailable resource or reviewer is the organization's blocker, never the person's failure · spec/part-X-governance.md:2328
+- REQ-262 · requirement · - · One dashboard layout for everyone, each panel scoped by the viewer's grants; nothing branches on a role or title · spec/part-X-governance.md:2332
+- REQ-263 · requirement · - · A record written with an agent's participation is the person's act and is unverified until authority or a policy in f... · spec/part-X-governance.md:2336
+- REQ-264 · requirement · - · Verification policy is per organization, kind and agent, set by an attributed act, requires a person by default, and... · spec/part-X-governance.md:2340
+- REQ-265 · requirement · - · An agent performs no institutional act without the authority holder's explicit confirmation, and no policy verifies one · spec/part-X-governance.md:2344
+- REQ-266 · requirement · - · An agent's draft shows the fields a person would fill and is written only by that person's gesture or setting, never... · spec/part-X-governance.md:2348
+- REQ-267 · requirement · - · A master document is scope compiled; an overview or handbook reaches it only as an ordinary record through grants · spec/part-X-governance.md:2352
+- REQ-268 · requirement · - · A generated overview links every statement to its source and is evaluated over its reader's corpus, withholding and c... · spec/part-X-governance.md:2356
+- REQ-269 · requirement · - · A role is a preset of scope that may include roles, acyclic by the database, projected into the one effective grant view · spec/part-X-governance.md:2360
+- REQ-270 · requirement · - · An explanation of access names the role path by which a grant arrived · spec/part-X-governance.md:2364
+- REQ-271 · requirement · - · Confidential and restricted content is never sent to a model off the host; with no on-host model the request is refused · spec/part-X-governance.md:2368
+- REQ-272 · requirement · - · Every agent answer names its backend, cites its records and counts what was withheld · spec/part-X-governance.md:2372
+- REQ-273 · requirement · - · Reading, verifying from Needs you and capturing work at phone width · spec/part-X-governance.md:2376
+- REQ-274 · requirement · - · Notifications are a digest plus an urgent-only push, carrying no content a provider model may not receive · spec/part-X-governance.md:2380
+- REQ-275 · requirement · - · An invited person reaches Start Here from their qualification record; joining needs nothing beyond grants and qualifi... · spec/part-X-governance.md:2384
+- REQ-276 · requirement · - · Density changes presentation only, and every view is usable at its most compact · spec/part-X-governance.md:2388

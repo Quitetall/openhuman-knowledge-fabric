@@ -229,24 +229,12 @@ does not exist.
 Everything only the owner can do, in the order the milestones need it. `war status --next` and `war sign inbox`
 list the signing acts live; this is the whole list, including what no tool tracks.
 
-**Now, to unblock M0 and the CI `sas` job ("Spec current")**
+Nothing here needs a signature: on 2026-12-04 the owner put the repository on OpenWarrant's
+`vibe` preset and dropped signed acceptance (ADR 0041). The SAS revision records moved to
+`docs/sas/retired-revisions/`, so the draft.4 to draft.8 signing debt is history, not a finding.
 
-1. Decide what clears draft.8. On 2026-12-04 he decided not to sign it ("I am not going to sign
-   draft.8", recorded on its `docs/sas/owner-pending.json` entry) and moved the specification to
-   OpenWarrant Format 1.0 (ADR 0041). OpenWarrant 1.0.0-alpha.10 still reports
-   `authority.actor-not-human` as an ERROR on `docs/sas/revisions/0.1.0-draft.8.toml` after the
-   move, and only a signature clears it: over draft.8, or over a later SAS revision's acceptance,
-   which makes draft.8 superseded (a WARN). The other way out the gate offers is to re-date the
-   entry with a reason. Until one of these, `scripts/war-check-gate.mjs` fails.
-
-   Separately, accept the Format 1.0 specification: add his `ssh_principal` to
-   `docs/authority/roles.toml` and its key to a new allowed-signers file (docs/authority/allowed_signers), review
-   `war plan spec accept`, then `war sign spec --ssh-sign`. `war plan spec status` counts the
-   accepted records (none today).
-
-2. Sign the four accepted-but-unsigned revisions draft.4 to draft.7, whose owner-pending entries are
-   reviewed by 2026-10-31. `war` 1.0.0-alpha.10 reports them as WARN (superseded by draft.8 and
-   normative for nothing), not ERROR; the acceptances are still unsigned.
+1. Nothing left here: the CI `sas` job ("Spec current") no longer waits on a signature.
+2. Nothing left here: draft.4 to draft.7 need no signature under `vibe`.
 3. Nothing left here: CI's `war` is the OpenWarrant 1.0.0-alpha.10 release commit, which carries
    the `**` fix PR #133 was waiting on.
 4. Authorize KF-WAR-0002 (`war sign KF-WAR-0002`).

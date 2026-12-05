@@ -13,9 +13,8 @@ Source: every Warrant under the configured warrants path, its sidecar records, a
 
 ## Release
 
-- **SAS revision:** 0.1.0-draft.8
-- **digest:** `sha256:b7cfdf1f0eea15625b61ba00c43beb9466171280d08e77bd3d8911415b2c23ea`
-- Revision 0.1.0-draft.8 is ACCEPTED (§101.2) and normative. A Warrant compiles against the revision its authorization recorded (§14), so a later revision does not move an authorized contract: 9 against 0.1.0-draft.8.
+- **SAS revision:** *not recorded*
+- No SAS revision is recorded (`war sign sas propose`). The requirement ladder is against §106 as read from the document on disk.
 
 **Requirements (207 in §106)** — strictest rung first:
 
