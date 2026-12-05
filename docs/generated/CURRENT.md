@@ -6295,7 +6295,7 @@ only for urgent items, sharing the alert path).
 | Fixture baselines for fusion | `fixtures/veracier/reports/search-baseline.md` and the three other corpora's |
 | The alert path | `deploy/systemd/kf-alert@.service`, `scripts/alert-dispatch.sh`, `deploy/systemd/alert-ntfy-healthchecks.conf`, `docs/deployment/phone-alerts.md` |
 | Capture and drafts | `apps/api/src/routes/capture.ts`; the act contracts in `apps/api/src/routes/actions/contracts.ts` |
-| The LAMU engine | pinned at `26923afb` by KF-WAR-0002 |
+| The LAMU engine | pinned at `20fb9c89` in `deploy/retrieval/retrieval.release` (first pinned at `26923afb` by KF-WAR-0002) |
 
 ## The unknown
 
@@ -6827,7 +6827,7 @@ intent to durable, and attaching evidence).
 # Basis
 
 - **The host commissioned by KF-WAR-0001** (ADR 0039: a VPS on the tailnet, SeaweedFS, B2, the CPU
-  embedder, LAMU `26923afb`), and the product built by KF-WAR-0004 to KF-WAR-0007.
+  embedder, LAMU `20fb9c89`), and the product built by KF-WAR-0004 to KF-WAR-0007.
 - **ADR 0040** (to be written by KF-WAR-0003): the decisions the pass checks the product against.
 - **ADR 0024** and SAS §100.18: two latency bars are unmeasured because each includes a person,
   and every recorded run is a workstation's. This pass is where both change.
