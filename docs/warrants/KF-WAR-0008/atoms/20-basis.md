@@ -10,7 +10,7 @@ classification: internal
 # Basis
 
 - **The host commissioned by KF-WAR-0001** (ADR 0039: a VPS on the tailnet, SeaweedFS, B2, the CPU
-  embedder, LAMU `26923afb`), and the product built by KF-WAR-0004 to KF-WAR-0007.
+  embedder, LAMU `20fb9c89`), and the product built by KF-WAR-0004 to KF-WAR-0007.
 - **ADR 0040** (to be written by KF-WAR-0003): the decisions the pass checks the product against.
 - **ADR 0024** and SAS §100.18: two latency bars are unmeasured because each includes a person,
   and every recorded run is a workstation's. This pass is where both change.

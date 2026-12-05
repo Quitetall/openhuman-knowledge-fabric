@@ -16,7 +16,7 @@ classification: internal
    preflight passing on the VPS's own image; joined to the tailnet with nginx bound to the tailnet
    interface and the certificate from `tailscale cert`; the host firewall admitting nothing from
    the public interface but the tailnet transport; `kf-objects` (SeaweedFS) running with
-   versioning enabled on every bucket; the LAMU engine at `26923afb` and the bge-m3 embedder on the
+   versioning enabled on every bucket; the LAMU engine at `20fb9c89` and the bge-m3 embedder on the
    CPU; `scripts/deploy/provision-host.sh` with `--check` listing nothing left for a person to supply.
 1. **A durable artifact store in B2**, declared in `content.artifact_store` with role `durable`
    and bound to its bucket, with the storage sweep replicating to it and re-verifying on a timer.

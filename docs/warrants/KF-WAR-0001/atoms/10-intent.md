@@ -29,7 +29,7 @@ proposed 2026-10-03, every option chosen by the owner) settles it: **a rented KV
 vCPU and 8 GB, Debian 13, reached only over a **Tailscale** tailnet with a certificate from
 `tailscale cert`; **SeaweedFS** as the working store; **Backblaze B2** for durable artifact copies
 and object-locked off-site backups; semantic search on the host's **CPU**, with the LAMU engine
-pinned at `26923afb` and the bge-m3 embedder local. The VM on the workstation, `kf-host-1`, stays a
+pinned at `20fb9c89` and the bge-m3 embedder local. The VM on the workstation, `kf-host-1`, stays a
 rehearsal host. This is milestone **M6** of `docs/ROADMAP.md`, after KF-WAR-0002 (M0) lands the
 code it runs.
 

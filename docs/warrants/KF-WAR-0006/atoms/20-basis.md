@@ -41,7 +41,7 @@ classification: internal
 | Fixture baselines for fusion | `fixtures/veracier/reports/search-baseline.md` and the three other corpora's |
 | The alert path | `deploy/systemd/kf-alert@.service`, `scripts/alert-dispatch.sh`, `deploy/systemd/alert-ntfy-healthchecks.conf`, `docs/deployment/phone-alerts.md` |
 | Capture and drafts | `apps/api/src/routes/capture.ts`; the act contracts in `apps/api/src/routes/actions/contracts.ts` |
-| The LAMU engine | pinned at `26923afb` by KF-WAR-0002 |
+| The LAMU engine | pinned at `20fb9c89` in `deploy/retrieval/retrieval.release` (first pinned at `26923afb` by KF-WAR-0002) |
 
 ## The unknown
 

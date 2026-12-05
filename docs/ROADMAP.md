@@ -282,10 +282,11 @@ Nothing here needs a signature: on 2026-12-04 the owner put the repository on Op
 
 **Found by the build pass of 2026-10-11**
 
-- Pin a LAMU build that has both KF's current retrieval protocol and the key-release client
-  (`26923afb` lacks `--key-release-socket`; `a20e515` fails 7 of 10 real-engine tests), then re-pin
-  `deploy/retrieval/retrieval.release` and KF-WAR-0001's basis together (§100.66). Blocks M6's
-  semantic search.
+- Pinned 2026-12-05: LAMU `20fb9c89`, the first build with both KF's current retrieval protocol
+  and the key-release client, in `deploy/retrieval/retrieval.release` and KF-WAR-0001's basis
+  together (§100.66); the real-engine suite passes against it, 11 of 11. Remaining for M6's semantic
+  search: place the owner's kept build (`lamu-20fb9c89-x86_64-linux-gnu`) in the host's
+  `/var/lib/kf/retrieval-supply/lamu` and provision.
 - Decide whether a push names an item at the provider ceiling or under a stricter one, since a
   free ntfy topic is public (§100.69); and whether push destinations should travel in the
   preservation export, sealed, rather than being set again after a restore to a new deployment.

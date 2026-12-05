@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BandBitmaps } from './index.js';
 import type { Tx } from '@kf/database';
@@ -156,6 +157,26 @@ describe.runIf(ENGINE_BIN !== '')('the retrieval client against the real engine'
     expect(hello.protocol).toBe(1);
     expect(hello.embedder).toEqual({ identity: PIN, local: true });
     expect(client.embedderIdentity).toBe(PIN);
+  });
+
+  it('lists every option the host startup passes it, as provisioning asks', async () => {
+    // provision-retrieval.sh refuses an engine whose `serve --help` lacks any of these.
+    const config = join(import.meta.dirname, '../../../scripts/retrieval/config.mjs');
+    const { engineArguments } = (await import(pathToFileURL(config).href)) as {
+      engineArguments: (config: unknown) => string[];
+    };
+    const options = engineArguments({
+      releaseManifestSha256: '0'.repeat(64),
+      modelIdentity: 'm',
+      embeddingPort: 1,
+      allowedPeerUids: [1],
+    }).filter((argument) => argument.startsWith('--'));
+    expect(options).toContain('--key-release-socket');
+    const help = lamu(['serve', '--help']);
+    expect(help.status).toBe(0);
+    for (const option of options) {
+      expect(help.stdout, option).toMatch(new RegExp(`(^|[^a-z-])${option}([^a-z-]|$)`, 'm'));
+    }
   });
 
   it('writes every record through the vectors-only path and persists none of its text', async () => {

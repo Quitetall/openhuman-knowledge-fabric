@@ -1455,8 +1455,8 @@ exit 2
     });
 
     it('refuses the pinned engine when it lacks an option the startup gives it', async () => {
-      // LAMU 26923afb, the build the fixture stacks run, has no --key-release-socket: it cannot take
-      // its index key from the KF broker, so the startup contract could never start it.
+      // An engine without --key-release-socket cannot take its index key from the KF broker, so the
+      // startup contract could never start it. LAMU 26923afb, the previous pin, was such a build.
       const r = await retrievalHost({ lacking: '--key-release-socket' });
       supplyEngine(r);
       const run = r.h.run([], r.env);
