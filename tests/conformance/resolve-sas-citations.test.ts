@@ -1,7 +1,8 @@
 /**
  * KF-SAS-RQ-184 / SAS §100.12: `scripts/resolve-sas-citations.mjs` resolves `KF-SAS-RQ-nnn`
- * citations in any file or directory — another repository included — against the normative
- * projection, and fails on one that names nothing.
+ * citations in any file or directory — another repository included — against the specification
+ * (the Format 1.0 `SPEC.md` and `spec/*.md`, through each record's `legacy.id`; ADR 0041) or a
+ * legacy SAS projection, and fails on one that names nothing.
  *
  * Fixtures first, because the three outcomes (resolved, retired, unresolved) and the four exit
  * statuses are the tool's contract and each needs a case that can only pass one way. Then this
@@ -20,12 +21,12 @@ const SCRIPT = join(ROOT, 'scripts', 'resolve-sas-citations.mjs');
 
 interface Report {
   schema: string;
-  projection: { revision: string; sha256: string };
+  against: { kind: string; revision: string; sha256: string };
   citations: number;
   resolved: number;
   retired: number;
   unresolved: number;
-  problems: Array<{ file: string; id: string; line: number; status: string }>;
+  problems: Array<{ file: string; id: string; line: number; status: string; record?: string }>;
   exit_code: number;
 }
 
@@ -89,8 +90,8 @@ describe('resolve-sas-citations.mjs (KF-SAS-RQ-184)', () => {
     const run = resolveCitations([...fixtureArgs(), '--json', join(fixture, 'other-repo')]);
     expect(run.status).toBe(1);
     const report = JSON.parse(run.stdout) as Report;
-    expect(report.projection.revision).toBe('9.9.9-fixture');
-    expect({ ...report, problems: undefined, projection: undefined }).toMatchObject({
+    expect(report.against).toMatchObject({ kind: 'projection', revision: '9.9.9-fixture' });
+    expect({ ...report, problems: undefined, against: undefined }).toMatchObject({
       citations: 5,
       resolved: 3,
       retired: 1,
@@ -143,10 +144,61 @@ describe('resolve-sas-citations.mjs (KF-SAS-RQ-184)', () => {
     expect(resolveCitations(['--projection', join(fixture, 'nope.json'), fixture]).status).toBe(2);
   });
 
-  it("resolves every citation in this repository's own docs against the committed projection", () => {
+  it('resolves through a Format 1.0 specification by legacy.id, and refuses an id carried twice', () => {
+    const spec = join(fixture, 'spec-repo');
+    mkdirSync(join(spec, 'spec'), { recursive: true });
+    writeFileSync(
+      join(spec, 'SPEC.md'),
+      '---\nformat: openwarrant/1.0\nprofile: spec\nversion: 9.9.9-spec\n---\n# S\n\n## Purpose\nx\n\n## Scope\ny\n',
+    );
+    const part = (records: string) =>
+      `---\nformat: openwarrant/1.0\nprofile: spec\npart_of: doc:SPEC.md\n---\n# P\n\n${records}`;
+    const record = (req: string, legacy: string) =>
+      `## ${req} · requirement — t\nstatement: t\nlegacy.id: ${legacy}\n\n`;
+    writeFileSync(join(spec, 'spec', 'a.md'), part(record('REQ-001', 'KF-SAS-RQ-001')));
+    // A file under spec/ that is not a part of SPEC.md states nothing for it.
+    writeFileSync(join(spec, 'spec', 'stray.md'), record('REQ-002', 'KF-SAS-RQ-002'));
+    const args = ['--spec', spec, '--revisions', revisions, '--json'];
+    const run = resolveCitations([...args, join(fixture, 'other-repo', 'warrants')]);
+    expect(run.status).toBe(1);
+    const report = JSON.parse(run.stdout) as Report;
+    expect(report.against).toMatchObject({ kind: 'spec', revision: '9.9.9-spec' });
+    expect(report.against.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(report.problems.map((problem) => [problem.id, problem.status]).sort()).toEqual([
+      ['KF-SAS-RQ-002', 'unresolved'],
+      ['KF-SAS-RQ-050', 'retired'],
+      ['KF-SAS-RQ-999', 'unresolved'],
+    ]);
+
+    // Planted: the same legacy.id on two records is ambiguous, so the reader refuses it.
+    writeFileSync(join(spec, 'spec', 'b.md'), part(record('REQ-009', 'KF-SAS-RQ-001')));
+    const twice = resolveCitations([...args, join(fixture, 'other-repo', 'clean')]);
+    expect(twice.status).toBe(2);
+    expect(twice.stderr).toContain('KF-SAS-RQ-001 is the legacy.id of REQ-001 and REQ-009');
+    expect(resolveCitations(['--spec', join(fixture, 'no-spec'), fixture]).status).toBe(2);
+    expect(resolveCitations(['--spec', spec, '--projection', projection, fixture]).status).toBe(2);
+  });
+
+  it("resolves every citation in this repository's own docs against its specification", () => {
     const run = resolveCitations(['--json', 'docs/decisions', 'docs/warrants', 'CONTRIBUTING.md']);
     const report = JSON.parse(run.stdout) as Report;
+    expect(report.against.kind).toBe('spec');
     expect(report.citations, 'no citations reached the resolver').toBeGreaterThan(100);
+    expect(report.problems).toEqual([]);
+    expect(run.status).toBe(0);
+  });
+
+  it('and, the same docs, against the legacy SAS projection that is still compiled', () => {
+    const run = resolveCitations([
+      '--json',
+      '--projection',
+      'docs/sas/generated/NORMATIVE.json',
+      'docs/decisions',
+      'docs/warrants',
+      'CONTRIBUTING.md',
+    ]);
+    const report = JSON.parse(run.stdout) as Report;
+    expect(report.against.kind).toBe('projection');
     expect(report.problems).toEqual([]);
     expect(run.status).toBe(0);
   });

@@ -113,7 +113,12 @@ const ontology = (file) => {
   return (source.match(/^ {2}- /gm) ?? []).length;
 };
 
-const sas = readFileSync(join(ROOT, 'docs/sas/KF_Software_Architecture_Specification.md'), 'utf8');
+// The specification is OpenWarrant Format 1.0 (ADR 0041): SPEC.md and its parts spec/*.md. Each
+// requirement is a `## REQ-… · requirement — …` record.
+const specification = ['SPEC.md', ...readdirSync(join(ROOT, 'spec')).map((name) => `spec/${name}`)]
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => readFileSync(join(ROOT, file), 'utf8'))
+  .join('\n');
 
 const measures = [
   ['migrations', migrations.length, 'files under `database/migrations/`'],
@@ -192,8 +197,8 @@ const measures = [
   ],
   [
     'architecture requirements',
-    new Set(sas.match(/KF-SAS-RQ-\d{3,}/g) ?? []).size,
-    'distinct identifiers in §106',
+    new Set(specification.match(/^## REQ-[A-Za-z0-9-]+ · requirement — /gm) ?? []).size,
+    '`REQ-` records in `SPEC.md` and `spec/`',
   ],
   [
     'test files',

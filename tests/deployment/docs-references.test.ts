@@ -73,6 +73,29 @@ function symbolicLinks(directory: string): string[] {
   return found.sort();
 }
 
+/**
+ * Paths a frozen record still cites after they moved or were deleted. The SAS is digest-locked
+ * (tests/conformance/sas-governance.test.ts) and Warrant atoms and ADRs are history, so their
+ * text is not rewritten; each retired path names where it went, or the decision that deleted it.
+ * An entry is checked both ways: the old path must really be gone, and its successor must exist.
+ */
+const RETIRED: Readonly<Record<string, string>> = {
+  // ADR 0041: the SAS revision records moved, unedited, out of war's view.
+  'docs/sas/revisions/': 'docs/sas/retired-revisions/',
+  // ADR 0041: deleted with the owner-pending register under the `vibe` preset.
+  'docs/sas/owner-pending.json':
+    'docs/decisions/atoms/KF-ADR-0041-the-specification-is-an-openwarrant-format-1-0-spec.md',
+};
+
+/** The path a citation resolves to today: its successor when it was retired, else itself. */
+function current(path: string): string {
+  for (const [old, successor] of Object.entries(RETIRED)) {
+    if (path === old) return successor;
+    if (old.endsWith('/') && path.startsWith(old)) return successor + path.slice(old.length);
+  }
+  return path;
+}
+
 /** Every backticked repo-relative path in the docs tree, with the file that cites it. */
 function citations(): ReadonlyArray<{ readonly document: string; readonly path: string }> {
   const found: { document: string; path: string }[] = [];
@@ -90,7 +113,7 @@ function citations(): ReadonlyArray<{ readonly document: string; readonly path: 
 describe('the documentation cites files that exist', () => {
   it('resolves every repo-relative path named in docs/', () => {
     const broken = citations()
-      .filter(({ path }) => !existsSync(join(ROOT, path)))
+      .filter(({ path }) => !existsSync(join(ROOT, current(path))))
       .map(({ document, path }) => `${document} -> ${path}`);
     expect(
       broken,
@@ -98,6 +121,13 @@ describe('the documentation cites files that exist', () => {
         'the citation finds nothing, and a claim whose evidence cannot be located is ' +
         'indistinguishable from one that was never true.',
     ).toEqual([]);
+  });
+
+  it('a retired path is really gone, and where it went exists', () => {
+    for (const [old, successor] of Object.entries(RETIRED)) {
+      expect(existsSync(join(ROOT, old)), `${old} still exists: drop it from RETIRED`).toBe(false);
+      expect(existsSync(join(ROOT, successor)), `${old}'s successor ${successor}`).toBe(true);
+    }
   });
 
   it('finds enough citations to be worth checking', () => {

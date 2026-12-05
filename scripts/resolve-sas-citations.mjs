@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Resolve `KF-SAS-RQ-nnn` citations against this repository's normative projection.
+ * Resolve `KF-SAS-RQ-nnn` citations against this repository's specification.
  *
  * KF-SAS-RQ-184: a requirement cited from another repository SHOULD be resolvable against the
  * specification by a tool, and until it is, the citation is an unverified claim (SAS §100.12).
@@ -9,33 +9,44 @@
  *
  *   node scripts/resolve-sas-citations.mjs [options] <path>...
  *
- *     --projection <file>   NORMATIVE.json to resolve against
- *                           (default: docs/sas/generated/NORMATIVE.json beside this script)
+ *     --spec <dir>          a repository root holding an OpenWarrant Format 1.0 specification,
+ *                           `SPEC.md` and its parts `spec/*.md` (default: this repository)
+ *     --projection <file>   resolve against a legacy SAS projection (NORMATIVE.json) instead
  *     --revisions <dir>     revision records, for recognising retired identifiers
- *                           (default: docs/sas/revisions beside this script)
+ *                           (default: docs/sas/retired-revisions beside this script)
  *     --json                one JSON report on stdout instead of lines
  *     --allow-none          exit 0 when the paths contain no citation at all
  *
+ * The specification is the Format 1.0 one (ADR 0041, FORMAT-1.0 §4.5 and §14): each SAS
+ * requirement is a `REQ-nnn` record that carries its old id as `legacy.id`, and FORMAT-1.0 §14
+ * says a reader resolves an old id through that field, so `KF-SAS-RQ-017` keeps resolving and the
+ * report names the record it resolved to (`REQ-017`). The legacy SAS projection is still compiled
+ * (`docs/sas/generated/NORMATIVE.json`) and can be named with --projection.
+ *
  * A citation is `KF-SAS-RQ-<digits>`, bare or as `sas://KF-SAS-RQ-<digits>`. It is:
  *
- *   resolved    the projection states that requirement;
- *   retired     a revision record once listed it and the projection no longer does. §97.2 says
+ *   resolved    the specification has a record whose `legacy.id` is that id (or, with
+ *               --projection, the projection states that requirement);
+ *   retired     a revision record once listed it and the specification no longer does. §97.2 says
  *               this never happens — identifiers are append-only — so a retired citation is
  *               reported loudly, but it did once mean something and is not an invention;
- *   unresolved  no revision and no projection has ever held it: the citation names nothing.
+ *   unresolved  no revision and no specification has ever held it: the citation names nothing.
  *
  * Exit status: 0 every citation resolved (retired ones are reported, not fatal); 1 at least one
- * unresolved; 2 a usage error or an unreadable projection; 3 no citation found at all, unless
- * --allow-none. The last is deliberate: a gate that compared nothing does not report success
- * (KF-SAS-RQ-013), and a typo in the path argument must not read as "all citations resolve".
+ * unresolved; 2 a usage error, an unreadable specification or projection, or one that states no
+ * requirement or states one id twice; 3 no citation found at all, unless --allow-none. The last
+ * is deliberate: a gate that compared nothing does not report success (KF-SAS-RQ-013), and a typo
+ * in the path argument must not read as "all citations resolve".
  *
  * What this cannot tell you: whether the cited requirement SAYS what the citing text claims. It
  * resolves the reference; reading the sentence is review. It also resolves against whatever
- * revision the projection was compiled from — the report names that revision and digest, so a
- * citation resolved against a proposed revision is visibly not resolved against an accepted one.
+ * version the specification is at — the report names that version and a digest of its files, so
+ * a citation resolved against an unaccepted specification is visibly not resolved against an
+ * accepted one (`war plan spec status` says which records are accepted).
  */
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,15 +59,16 @@ class UsageError extends Error {}
 
 function parseArguments(argv) {
   const options = {
-    projection: join(ROOT, 'docs', 'sas', 'generated', 'NORMATIVE.json'),
-    revisions: join(ROOT, 'docs', 'sas', 'revisions'),
+    spec: undefined,
+    projection: undefined,
+    revisions: join(ROOT, 'docs', 'sas', 'retired-revisions'),
     json: false,
     allowNone: false,
     paths: [],
   };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
-    if (argument === '--projection' || argument === '--revisions') {
+    if (argument === '--spec' || argument === '--projection' || argument === '--revisions') {
       const value = argv[++index];
       if (value === undefined) throw new UsageError(`${argument} needs a value`);
       options[argument.slice(2)] = resolve(value);
@@ -73,6 +85,10 @@ function parseArguments(argv) {
     }
   }
   if (options.paths.length === 0) throw new UsageError('name at least one file or directory');
+  if (options.spec !== undefined && options.projection !== undefined) {
+    throw new UsageError('name --spec or --projection, not both');
+  }
+  if (options.projection === undefined) options.spec ??= ROOT;
   return options;
 }
 
@@ -94,7 +110,63 @@ function readProjection(path) {
   }
   // A projection that states nothing would make every citation "unresolved" for the wrong reason.
   if (stated.size === 0) throw new UsageError(`${path} states no KF-SAS-RQ requirement`);
-  return { stated, revision: projection.revision, sha256: projection.sha256 };
+  return {
+    kind: 'projection',
+    stated: new Map([...stated].map((id) => [id, id])),
+    revision: projection.revision,
+    sha256: projection.sha256,
+  };
+}
+
+const RECORD_HEADING = /^## (REQ-[A-Za-z0-9-]+) (?:·|\|) requirement (?:—|--) /;
+
+/**
+ * Every `legacy.id` a Format 1.0 specification carries, mapped to the record that carries it.
+ * `SPEC.md` must say it is the specification (profile `spec`, a `version`); parts are the
+ * `spec/*.md` files that say they are part of it. An id carried twice is refused: a citation
+ * that resolves to two records resolves to neither.
+ */
+function readSpecification(root) {
+  const rootFile = join(root, 'SPEC.md');
+  if (!existsSync(rootFile)) throw new UsageError(`no Format 1.0 specification: ${rootFile}`);
+  const frontmatter = (text) => /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
+  const field = (block, key) =>
+    new RegExp(`^${key.replace('.', '\\.')}: (.+)$`, 'm').exec(block)?.[1]?.trim();
+  const rootText = readFileSync(rootFile, 'utf8');
+  const rootMatter = frontmatter(rootText);
+  const version = field(rootMatter, 'version');
+  if (field(rootMatter, 'profile') !== 'spec' || version === undefined) {
+    throw new UsageError(`${rootFile} is not a specification (profile spec with a version)`);
+  }
+  const partsDirectory = join(root, 'spec');
+  const parts = existsSync(partsDirectory)
+    ? readdirSync(partsDirectory)
+        .filter((name) => name.endsWith('.md'))
+        .sort()
+        .map((name) => join(partsDirectory, name))
+        .filter(
+          (path) => field(frontmatter(readFileSync(path, 'utf8')), 'part_of') === 'doc:SPEC.md',
+        )
+    : [];
+  const files = [rootFile, ...parts];
+  const digest = createHash('sha256');
+  const stated = new Map();
+  for (const file of files) {
+    const bytes = readFileSync(file);
+    digest.update(bytes);
+    let record;
+    for (const line of bytes.toString('utf8').split('\n')) {
+      if (line.startsWith('## ')) record = RECORD_HEADING.exec(line)?.[1];
+      const legacy = record === undefined ? undefined : /^legacy\.id: (\S+)$/.exec(line)?.[1];
+      if (legacy === undefined) continue;
+      if (stated.has(legacy)) {
+        throw new UsageError(`${legacy} is the legacy.id of ${stated.get(legacy)} and ${record}`);
+      }
+      stated.set(legacy, record);
+    }
+  }
+  if (stated.size === 0) throw new UsageError(`${rootFile} and its parts carry no legacy.id`);
+  return { kind: 'spec', stated, revision: version, sha256: digest.digest('hex') };
 }
 
 /** Every id any revision record has listed. Absent directory: nothing is known to be retired. */
@@ -155,7 +227,10 @@ function citationsIn(file) {
 
 function main(argv) {
   const options = parseArguments(argv);
-  const projection = readProjection(options.projection);
+  const projection =
+    options.projection === undefined
+      ? readSpecification(options.spec)
+      : readProjection(options.projection);
   const historical = readHistoricalIdentifiers(options.revisions);
 
   const citations = [];
@@ -167,15 +242,21 @@ function main(argv) {
           : historical.has(citation.id)
             ? 'retired'
             : 'unresolved';
-        citations.push({ file: relative(process.cwd(), file) || file, ...citation, status });
+        const record = projection.stated.get(citation.id);
+        citations.push({
+          file: relative(process.cwd(), file) || file,
+          ...citation,
+          status,
+          ...(record !== undefined && record !== citation.id ? { record } : {}),
+        });
       }
     }
   }
 
   const count = (status) => citations.filter((citation) => citation.status === status).length;
   const summary = {
-    schema: 'kf/sas-citation-report/v1',
-    projection: { revision: projection.revision, sha256: projection.sha256 },
+    schema: 'kf/sas-citation-report/v2',
+    against: { kind: projection.kind, revision: projection.revision, sha256: projection.sha256 },
     citations: citations.length,
     resolved: count('resolved'),
     retired: count('retired'),
@@ -195,7 +276,7 @@ function main(argv) {
       );
     }
     process.stdout.write(
-      `${summary.citations} citation(s) against revision ${projection.revision} ` +
+      `${summary.citations} citation(s) against ${projection.kind === 'spec' ? 'specification' : 'revision'} ${projection.revision} ` +
         `(sha256:${String(projection.sha256).slice(0, 12)}): ${summary.resolved} resolved, ` +
         `${summary.retired} retired, ${summary.unresolved} unresolved\n`,
     );
@@ -215,7 +296,7 @@ try {
   if (!(error instanceof UsageError)) throw error;
   process.stderr.write(
     error.message === 'usage'
-      ? 'usage: resolve-sas-citations.mjs [--projection f] [--revisions d] [--json] [--allow-none] <path>...\n'
+      ? 'usage: resolve-sas-citations.mjs [--spec dir | --projection f] [--revisions d] [--json] [--allow-none] <path>...\n'
       : `resolve-sas-citations: ${error.message}\n`,
   );
   process.exitCode = 2;

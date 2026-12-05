@@ -1,0 +1,1 @@
+atoms/KF-ADR-0041-the-specification-is-an-openwarrant-format-1-0-spec.md
