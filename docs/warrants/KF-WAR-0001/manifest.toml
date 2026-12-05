@@ -14,7 +14,7 @@ assurance_level = "controlled"
 
 # Milestone M6 of docs/ROADMAP.md. The host is the one ADR 0039 chose: a rented VPS on a tailnet,
 # SeaweedFS as the working store, Backblaze B2 for durable copies and off-site backups, semantic
-# search on the host's CPU with the LAMU engine pinned at 26923afb. It depends on KF-WAR-0002 (M0),
+# search on the host's CPU with the LAMU engine pinned at 20fb9c89. It depends on KF-WAR-0002 (M0),
 # which lands that code.
 #
 # Phase 9's exit. Every requirement below is an OPERATIONS requirement (SAS §106) that only a

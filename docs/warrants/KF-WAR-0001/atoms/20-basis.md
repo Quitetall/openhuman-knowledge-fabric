@@ -34,7 +34,7 @@ classification: internal
 | Working store | SeaweedFS as `kf-objects`, versioning on for every bucket | KF-WAR-0002 |
 | Durable copies | a `durable` store in the registry bound to a B2 bucket (ADR 0017) | the owner (bucket, application key) |
 | Off-site backup | encrypted archive to an object-locked B2 bucket, read back at the destination, version recorded | the owner (bucket, key); KF-WAR-0002 (code) |
-| Semantic search | LAMU `kf-retrieval serve` pinned at `26923afb` (binary sha256 `c45c672ff498b6df36dbcff4829c4e480b2e79d2f084e37179f6959d6946e962`), bge-m3 on CPU, nothing sent off the host | KF-WAR-0002 |
+| Semantic search | LAMU `kf-retrieval serve` pinned at `20fb9c89` (binary sha256 `588cfc89ca54ed08d1fb42935116b40ece7c087641fa95e924513c0651fd3c88`), bge-m3 on CPU, nothing sent off the host | KF-WAR-0002 |
 | Identity | Keycloak, unchanged; the tailnet decides who can reach the host, Keycloak who someone is | the owner (realm users) |
 | Access for commissioning | SSH to the host, plus the provider's console as the second way in | the owner |
 

@@ -4651,7 +4651,7 @@ proposed 2026-10-03, every option chosen by the owner) settles it: **a rented KV
 vCPU and 8 GB, Debian 13, reached only over a **Tailscale** tailnet with a certificate from
 `tailscale cert`; **SeaweedFS** as the working store; **Backblaze B2** for durable artifact copies
 and object-locked off-site backups; semantic search on the host's **CPU**, with the LAMU engine
-pinned at `26923afb` and the bge-m3 embedder local. The VM on the workstation, `kf-host-1`, stays a
+pinned at `20fb9c89` and the bge-m3 embedder local. The VM on the workstation, `kf-host-1`, stays a
 rehearsal host. This is milestone **M6** of `docs/ROADMAP.md`, after KF-WAR-0002 (M0) lands the
 code it runs.
 
@@ -4704,7 +4704,7 @@ could not look" as a failure, which is the whole reason it exists.
 | Working store | SeaweedFS as `kf-objects`, versioning on for every bucket | KF-WAR-0002 |
 | Durable copies | a `durable` store in the registry bound to a B2 bucket (ADR 0017) | the owner (bucket, application key) |
 | Off-site backup | encrypted archive to an object-locked B2 bucket, read back at the destination, version recorded | the owner (bucket, key); KF-WAR-0002 (code) |
-| Semantic search | LAMU `kf-retrieval serve` pinned at `26923afb` (binary sha256 `c45c672ff498b6df36dbcff4829c4e480b2e79d2f084e37179f6959d6946e962`), bge-m3 on CPU, nothing sent off the host | KF-WAR-0002 |
+| Semantic search | LAMU `kf-retrieval serve` pinned at `20fb9c89` (binary sha256 `588cfc89ca54ed08d1fb42935116b40ece7c087641fa95e924513c0651fd3c88`), bge-m3 on CPU, nothing sent off the host | KF-WAR-0002 |
 | Identity | Keycloak, unchanged; the tailnet decides who can reach the host, Keycloak who someone is | the owner (realm users) |
 | Access for commissioning | SSH to the host, plus the provider's console as the second way in | the owner |
 
@@ -4760,7 +4760,7 @@ any other store (ADR 0017), and holding only versioned evidence and ciphertext.
    preflight passing on the VPS's own image; joined to the tailnet with nginx bound to the tailnet
    interface and the certificate from `tailscale cert`; the host firewall admitting nothing from
    the public interface but the tailnet transport; `kf-objects` (SeaweedFS) running with
-   versioning enabled on every bucket; the LAMU engine at `26923afb` and the bge-m3 embedder on the
+   versioning enabled on every bucket; the LAMU engine at `20fb9c89` and the bge-m3 embedder on the
    CPU; `scripts/deploy/provision-host.sh` with `--check` listing nothing left for a person to supply.
 1. **A durable artifact store in B2**, declared in `content.artifact_store` with role `durable`
    and bound to its bucket, with the storage sweep replicating to it and re-verifying on a timer.
@@ -4976,7 +4976,7 @@ produced on the workstation satisfies none of them.
 - **scope:** ADR 0039 decisions 3 and 5; KF-SAS-RQ-090, KF-SAS-RQ-218.
 - **gate:** `gate://kf.host.commissioning@1.0.0`
 - **evidence:** every KF bucket in `kf-objects` reads back versioning `Enabled`; the running engine
-  reports the `26923afb` build and the pinned embedder identity; and the host's outbound traffic
+  reports the `20fb9c89` build and the pinned embedder identity; and the host's outbound traffic
   during an ingest shows no embedding request leaving it.
 
 ## Gate Adequacy

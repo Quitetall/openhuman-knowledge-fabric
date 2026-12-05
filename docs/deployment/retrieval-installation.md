@@ -53,17 +53,26 @@ checked. The conversion was reproduced on the workstation on 2026-10-11 with the
 (Python 3.13.14, `torch 2.11.0+cpu`, `transformers 5.5.3`, `numpy 2.5.4`): its `SHA256SUMS` hashed
 to `ab6184aa…54f9a`, the provider's pin.
 
-## The engine pin, and why it is refused today
+## The engine pin
 
-The pin is LAMU `26923afb` (sha256 `c45c672f…6e962`), the build KF-WAR-0002 pinned and the fixture
-stacks run; KF's real-engine suite passes against it (10 of 10, re-run 2026-10-11). It has no
-`--key-release-socket` or `--kf-release-sha256`: the KF key-release client is on LAMU's
-`kf/startup-key-release` branch, whose build (`a20e515`, sha256 `e02e3bf7…c93a33`) has the client but
-fails 7 of KF's 10 real-engine tests against the current KF client (every request answers
-`unavailable`; re-run 2026-10-11). No LAMU build has both, so the installer refuses `26923afb` with
-the options it lacks, renders no contract, and `--check` says so. Pinning a build that carries both
-is the owner's decision: change `LAMU_COMMIT` and `LAMU_SHA256_amd64` in
-[`retrieval.release`](../../deploy/retrieval/retrieval.release) and the KF-WAR pins together.
+The pin is LAMU `20fb9c89` (`lamu 1.0.0-rc.1`, sha256 `588cfc89…fd3c88`), the first LAMU `main`
+build with both KF's current retrieval protocol and the key-release client
+(`--key-release-socket`, `--kf-release-sha256`). It is `cargo build --release --locked -p lamu` at
+that commit with LAMU's default features; the retrieval engine needs no optional feature. The
+owner keeps the pinned bytes; a rebuild is not guaranteed to reproduce them, so a host is supplied
+that copy, not a fresh build. KF's real-engine suite (`packages/retrieval/src/real-engine.test.ts`,
+`KF_RETRIEVAL_ENGINE_BIN=<the build>`) passes against it, 11 of 11 on 2026-12-05, including the
+check that its `kf-retrieval serve --help` lists every option the host startup passes, the probe
+the installer makes. Each write is synced to the store before it is answered, and the suite's client
+waits 5 s: on a temp directory under heavy disk load the suite can fail with `engine did not answer`, for
+this build and the previous pin alike; run it with `TMPDIR` on a quiet disk or tmpfs.
+
+The previous pin, `26923afb` (sha256 `c45c672f…6e962`), the build KF-WAR-0002 pinned and the
+fixture stacks run, has no `--key-release-socket`, so the installer refuses it with the option it
+lacks, renders no contract, and `--check` says so. Moving the pin is the owner's decision: change
+`LAMU_COMMIT` and `LAMU_SHA256_amd64` in [`retrieval.release`](../../deploy/retrieval/retrieval.release)
+and KF-WAR-0001's basis together; `tests/deployment/retrieval-installation.test.ts` holds them
+equal.
 
 ## Evidence
 

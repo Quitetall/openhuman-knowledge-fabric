@@ -64,14 +64,14 @@ describe('the retrieval pins agree with the code that enforces them', () => {
 
   it('pins the engine KF-WAR-0001 names, and probes it for every option the startup passes', async () => {
     const p = pins();
-    expect(p['LAMU_COMMIT']).toMatch(/^26923afb[0-9a-f]{32}$/);
+    expect(p['LAMU_COMMIT']).toMatch(/^20fb9c89[0-9a-f]{32}$/);
     expect(read('docs/warrants/KF-WAR-0001/atoms/20-basis.md')).toContain(
-      `binary sha256 \`${p['LAMU_SHA256_amd64']}\``,
+      `pinned at \`${p['LAMU_COMMIT']!.slice(0, 8)}\` (binary sha256 \`${p['LAMU_SHA256_amd64']}\``,
     );
     const { engineArguments } = (await import(
       pathToFileURL(join(ROOT, 'scripts/retrieval/config.mjs')).href
     )) as { engineArguments: (config: unknown) => string[] };
-    // The option the pinned build lacks is one the probe asks for.
+    // The option the previous pin (26923afb) lacked is one the probe asks for.
     expect(
       engineArguments({
         releaseManifestSha256: '0'.repeat(64),

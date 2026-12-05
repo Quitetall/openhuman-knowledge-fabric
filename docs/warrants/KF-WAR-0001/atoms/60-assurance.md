@@ -74,7 +74,7 @@ produced on the workstation satisfies none of them.
 - **scope:** ADR 0039 decisions 3 and 5; KF-SAS-RQ-090, KF-SAS-RQ-218.
 - **gate:** `gate://kf.host.commissioning@1.0.0`
 - **evidence:** every KF bucket in `kf-objects` reads back versioning `Enabled`; the running engine
-  reports the `26923afb` build and the pinned embedder identity; and the host's outbound traffic
+  reports the `20fb9c89` build and the pinned embedder identity; and the host's outbound traffic
   during an ingest shows no embedding request leaving it.
 
 ## Gate Adequacy
