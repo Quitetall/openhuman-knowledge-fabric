@@ -70,21 +70,35 @@ server asks for it on every call. Configure exactly one of:
 
 - `KF_MCP_TOKEN_FILE` — a file holding the token, mode `0600`, owned by you; re-read on every call,
   so a helper only has to rewrite it. A file anyone else can read is refused.
-- `KF_MCP_TOKEN_COMMAND` — a command that prints a fresh token on stdout, run when the last one is
-  within 30 s of expiry (like a git credential helper). Keep the agent client's secret where the
-  command can read it and nothing else can — for example `secrets run -- …`.
+- `KF_MCP_TOKEN_COMMAND` — a command that prints a fresh token on stdout, run by `/bin/sh -c`
+  (20 s timeout) when the last one is within 30 s of expiry (like a git credential helper). Keep
+  the agent client's secret where the command can read it and nothing else can — for example
+  `secrets run -- …`.
 
-A token-exchange helper is the step-3 `curl` of `docs/deployment/identity-and-login.md` with the
-person's own access token as `subject_token`. There is deliberately no variable that takes a
-token's value: `KF_MCP_TOKEN` and `KF_TOKEN` make the server refuse to start.
+Knowledge Fabric ships no token helper: you write one. It is the step-3 `curl` of
+`docs/deployment/identity-and-login.md` ("Using it — derived") with the person's own access token
+as `subject_token`, printing the response's `access_token`. There is deliberately no variable that
+takes a token's value: `KF_MCP_TOKEN` and `KF_TOKEN` make the server refuse to start.
 
-The other variables: `KF_API_URL` (loopback http, or https; default `http://127.0.0.1:4000`),
-`KF_ORGANIZATION` (uuid, required), `KF_ACTING_ROLE` (the assignment uuid you act under),
-`KF_CLASSIFICATION` (the ceiling asked for; the database clamps it to your clearance).
+The other variables (`apps/mcp/src/config.ts`): `KF_API_URL` (loopback http, or https; default
+`http://127.0.0.1:4000`), `KF_ORGANIZATION` (uuid, required), `KF_ACTING_ROLE` (the assignment uuid
+you act under; optional for capture, which derives the person's only one, and required for
+everything else the API binds), `KF_CLASSIFICATION` (the ceiling asked for: `public`, `internal`,
+`confidential` or `restricted`, default `internal`; the database clamps it to your clearance) and,
+with `--http`, `KF_MCP_HTTP_PORT`.
 
 ### 3. Register it with the client
 
-Build once: `pnpm --filter @kf/mcp... build`.
+The server runs on the agent's machine, from a checkout of this repository: a host release does not
+ship it (`scripts/deploy/build-release.sh` deploys no `@kf/mcp`). Build it once in the checkout:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @kf/mcp... build
+```
+
+The entry point is then `<checkout>/apps/mcp/dist/main.js` (`kf-mcp`, `apps/mcp/package.json`).
+Below, `/home/<you>/Projects/KnowledgeFabric/code` stands for the checkout; use your own path.
 
 **Claude Code** (`.mcp.json` in a project, or `claude mcp add-json`):
 
@@ -93,7 +107,7 @@ Build once: `pnpm --filter @kf/mcp... build`.
   "mcpServers": {
     "knowledge-fabric": {
       "command": "node",
-      "args": ["/opt/kf/current/apps/mcp/dist/main.js"],
+      "args": ["/home/<you>/Projects/KnowledgeFabric/code/apps/mcp/dist/main.js"],
       "env": {
         "KF_API_URL": "http://127.0.0.1:4000",
         "KF_ORGANIZATION": "<organization uuid>",
@@ -106,25 +120,43 @@ Build once: `pnpm --filter @kf/mcp... build`.
 }
 ```
 
-**LAMU** (its MCP client configuration; same process, same environment):
+**LAMU** (`~/.config/lamu/mcp-servers.yaml`, or the file `$LAMU_MCP_SERVERS` names; LAMU ADR
+0063). `lamu start` reads it at startup, spawns each server over stdio and puts its tools behind
+LAMU's own MCP surface, namespaced `<server>__<tool>` (here `knowledge-fabric__search` and so on):
 
-```toml
-[mcp.servers.knowledge-fabric]
-command = "node"
-args = ["/opt/kf/current/apps/mcp/dist/main.js"]
-env = { KF_API_URL = "http://127.0.0.1:4000", KF_ORGANIZATION = "<organization uuid>", KF_ACTING_ROLE = "<assignment uuid>", KF_MCP_TOKEN_COMMAND = "secrets run -- kf-agent-token lamu" }
+```yaml
+servers:
+  knowledge-fabric:
+    command: node
+    args: [/home/<you>/Projects/KnowledgeFabric/code/apps/mcp/dist/main.js]
+    env:
+      KF_API_URL: http://127.0.0.1:4000
+      KF_ORGANIZATION: <organization uuid>
+      KF_ACTING_ROLE: <assignment uuid>
+      KF_MCP_TOKEN_COMMAND: secrets run -- <your token helper>
 ```
+
+An `env` value may be `${VAR}`, read from `lamu start`'s own environment. Leave `sandbox` off (the
+default): a sandboxed downstream server gets no network, so it cannot reach `KF_API_URL`.
+`lamu mcp list` shows the entry and `lamu mcp probe` starts it and checks the handshake.
+`lamu mcp import-claude` copies `~/.claude.json`'s servers into this file but not their `env`, so
+add the variables above by hand after importing.
 
 **Codex** (`~/.codex/config.toml`):
 
 ```toml
 [mcp_servers.knowledge-fabric]
 command = "node"
-args = ["/opt/kf/current/apps/mcp/dist/main.js"]
+args = ["/home/<you>/Projects/KnowledgeFabric/code/apps/mcp/dist/main.js"]
 env = { KF_ORGANIZATION = "<organization uuid>", KF_ACTING_ROLE = "<assignment uuid>", KF_MCP_TOKEN_FILE = "/home/<you>/.local/state/kf/codex-token" }
 ```
 
 Each agent should be a different declared client, so the ledger says which one acted.
+
+This section previously pointed every client at `/opt/kf/current/apps/mcp/dist/main.js`, a path no
+host has (the live release is `/opt/kf`, and it does not ship the MCP server); gave LAMU a TOML
+`[mcp.servers.…]` table, which LAMU does not read; and named a `kf-agent-token` command that does
+not exist. `tests/deployment/mcp-configuration-doc.test.ts` now holds the snippets to the code.
 
 ### Streamable HTTP
 
@@ -155,4 +187,7 @@ refuses a policy that names an institutional act (`KF-VPOL-001`).
 
 `tests/permissions/mcp-server.test.ts` (the MCP client through the real API, attestor and
 database), `tests/database/agents-as-colleagues.test.ts` (each database guard, and each falsified),
-`apps/mcp/src/config.test.ts`, `packages/domain/src/agent-acts.test.ts`.
+`apps/mcp/src/config.test.ts`, `packages/domain/src/agent-acts.test.ts`, and
+`tests/deployment/mcp-configuration-doc.test.ts` (this page's snippets against `config.ts`, the
+package's entry point, the registered tools and the release builder). That last test checks the
+LAMU snippet's stated shape, not LAMU's parser, and starts no client.
