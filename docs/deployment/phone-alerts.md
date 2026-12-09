@@ -9,7 +9,8 @@ sends an empty daily heartbeat to Healthchecks. Healthchecks sends a notificatio
 topic when a heartbeat is missed. A heartbeat cannot clear an unrelated failure notification.
 No host/unit names, timestamps, invocation IDs, log commands, record identifiers, logs or
 document content are sent by this provider. The existing JSON webhook provider remains the
-default for other deployments.
+default for other deployments. To send an event to more than one destination, or by e-mail, see
+[Routing alerts to several destinations](#routing-alerts-to-several-destinations).
 
 ## Urgent items for a person
 
@@ -131,6 +132,84 @@ does not establish either property inside a VM.
 
 Install only with a release containing this provider, preserving release integrity. Do not
 edit the installed sealed release in place or treat a successful local test as host deployment.
+
+## Routing alerts to several destinations
+
+ADR 0042 replaces the choice of one provider with a routing file. When
+`/etc/kf/alert/routes.json` exists, `alert-dispatch.sh` hands each event to
+`apps/notify/dist/alert-route.js`, which sends it to every destination the file routes it to and
+exits non-zero if any one of them did not accept it. `KF_ALERT_PROVIDER` is then not read. Without
+the file, everything above is unchanged.
+
+```json
+{
+  "schema": "kf.alert.routes.v1",
+  "destinations": {
+    "phone": {
+      "adapter": "ntfy",
+      "urlFile": "/etc/kf/alert/ntfy-url",
+      "tokenFile": "/etc/kf/alert/ntfy-token"
+    },
+    "ops-mail": {
+      "adapter": "email",
+      "host": "smtp.example.org",
+      "port": 465,
+      "security": "tls",
+      "username": "alerts@example.org",
+      "passwordFile": "/etc/kf/alert/smtp-password",
+      "from": "kf@example.org",
+      "to": ["ops@example.org"]
+    },
+    "pager": { "adapter": "webhook", "urlFile": "/etc/kf/alert/webhook-url" },
+    "deadman": { "adapter": "healthchecks", "urlFile": "/etc/kf/alert/heartbeat-url" }
+  },
+  "routes": {
+    "failure": ["phone", "ops-mail", "pager"],
+    "urgent": ["phone"],
+    "heartbeat": ["deadman"]
+  }
+}
+```
+
+| Adapter        | Events                     | Receives                                                      |
+| -------------- | -------------------------- | ------------------------------------------------------------- |
+| `ntfy`         | failure, urgent            | the same fixed line as the `ntfy-healthchecks` provider       |
+| `email`        | failure, urgent            | a fixed subject and the same fixed line; TLS or STARTTLS only |
+| `webhook`      | failure, urgent, heartbeat | the `kf.alert.v1` JSON payload                                |
+| `healthchecks` | heartbeat                  | an empty POST; only the answer `OK` counts                    |
+
+The rules:
+
+- The routing file is owner-only (0600, owned by `kf-alert`), at most 64 KiB, and validated
+  strictly: an unknown key, adapter or event, an undefined or duplicated destination, a
+  destination routed nowhere, or an adapter given an event it does not carry, and nothing is sent.
+- URLs, tokens and passwords are never written in it. Each `*File` names an owner-only file, or,
+  in a unit with `KF_SECRET_CUSTODY=systemd`, `credential:<name>` for a credential the unit
+  loads. The native custody helper admits only `ntfy-url` and `heartbeat-url` today, so the
+  e-mail password and an ntfy token are owner-only files.
+- The heartbeat goes only to `healthchecks` or `webhook`; a failure never goes to Healthchecks.
+- A `digest` route is refused: the daily digest still uses `/etc/kf/notify/smtp.json` (ADR 0042
+  decision 6).
+- The urgent push sent by kf-notify reads kf-notify's own routing file,
+  `/etc/kf/notify/alert-routes.json` (0600 `kf-notify`), with secret files kf-notify owns. Without
+  it, kf-notify uses `/etc/kf/notify/alert-webhook-url` as before.
+
+What to create on the host, for the example above: `/etc/kf/alert/routes.json`, then
+`sudo /opt/kf/scripts/deploy/provision-host.sh` creates each named secret file as an empty 0600
+`kf-alert` placeholder and `--check` lists every one still empty. Write each value without
+putting it in a command argument, then validate everything without sending anything:
+
+```
+sudo -u kf-alert env KF_ALERT_ROUTES=/etc/kf/alert/routes.json \
+  node /opt/kf/apps/notify/dist/alert-route.js check
+```
+
+`kf-alert@.service` and `kf-alert-heartbeat.service` no longer refuse to start on an empty
+webhook file; the dispatcher fails the unit itself when neither the routing file nor the webhook
+is usable. Provisioning keeps an empty 0600 `/etc/kf/alert/webhook-url` on a routed host, because
+the unit still names it. The `ntfy-healthchecks` drop-ins load `ntfy-url` and
+`heartbeat-url` as credentials; a routing file used with them names `credential:ntfy-url` and
+`credential:heartbeat-url`.
 
 ## Acceptance
 

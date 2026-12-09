@@ -225,7 +225,9 @@ after a turn and allows only the transient disclosure tables to change.
     Knowledge Fabric needs you. Open Needs you." A tap opens Needs you, never a record's address.
   - **The host's alert path.** The person named by `KF_NOTIFY_PUSH_PERSON`, if they have set no
     destination of their own, gets one fixed-line push per run through `scripts/alert-dispatch.sh`
-    with the event `urgent`, as before.
+    with the event `urgent`, as before. When kf-notify has its own routing file,
+    `/etc/kf/notify/alert-routes.json` (ADR 0042), that push goes to every destination it routes
+    `urgent` to (ntfy or e-mail, the same fixed line), instead of `/etc/kf/notify/alert-webhook-url`.
   - **Everyone else** learns of urgent items from their digest. Nothing that is not urgent is ever
     pushed. A person can turn the push off (`push: off`).
   - **Once per item and person.** The boundary file in `/var/lib/kf-notify` keeps the last item

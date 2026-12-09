@@ -1,0 +1,1 @@
+atoms/KF-ADR-0042-alerts-are-routed-to-destinations-through-adapters.md

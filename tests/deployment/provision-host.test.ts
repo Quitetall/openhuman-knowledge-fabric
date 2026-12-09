@@ -1028,6 +1028,71 @@ describe('the VPS install rehearsal (KF-WAR-0001)', () => {
     );
   });
 
+  it('checks a routing file and the secret files it names, instead of the single webhook (ADR 0042)', () => {
+    const h = host();
+    expect(h.run().code).toBe(0);
+    const routes = {
+      schema: 'kf.alert.routes.v1',
+      destinations: {
+        phone: { adapter: 'ntfy', urlFile: '/etc/kf/alert/ntfy-url' },
+        mail: {
+          adapter: 'email',
+          host: 'smtp.example.org',
+          port: 587,
+          security: 'starttls',
+          username: 'alerts@example.org',
+          passwordFile: '/etc/kf/alert/smtp-password',
+          from: 'kf@example.org',
+          to: ['ops@example.org'],
+        },
+        deadman: { adapter: 'healthchecks', urlFile: 'credential:heartbeat-url' },
+      },
+      routes: { failure: ['phone', 'mail'], urgent: ['phone'], heartbeat: ['deadman'] },
+    };
+    writeFileSync(h.path('/etc/kf/alert/routes.json'), JSON.stringify(routes), { mode: 0o644 });
+
+    const check = h.run(['--check']).output;
+    const human = check.slice(check.indexOf('== inputs only a person can supply'));
+    // The routing file replaces the webhook; its own posture and its secrets are reported.
+    expect(human).not.toContain('  /etc/kf/alert/webhook-url');
+    expect(human).toMatch(/ {2}\/etc\/kf\/alert\/routes\.json\n {6}is mode 644/);
+    expect(human).toContain('  /etc/kf/alert/ntfy-url');
+    expect(human).toContain('  /etc/kf/alert/smtp-password');
+    // A systemd credential is a drop-in's to deliver, not a file to create.
+    expect(human).not.toContain('heartbeat-url');
+    expect(check).toContain('empty owner-only placeholder /etc/kf/alert/smtp-password');
+
+    // Apply creates the placeholders, owner-only; supplying them clears the lines.
+    chmodSync(h.path('/etc/kf/alert/routes.json'), 0o600);
+    expect(h.run().code).toBe(0);
+    expect(mode(h.path('/etc/kf/alert/ntfy-url'))).toBe('600');
+    expect(mode(h.path('/etc/kf/alert/smtp-password'))).toBe('600');
+    writeFileSync(h.path('/etc/kf/alert/ntfy-url'), 'https://ntfy.sh/topic\n');
+    writeFileSync(h.path('/etc/kf/alert/smtp-password'), 'public-fixture\n');
+    const done = h.run(['--check']).output;
+    expect(done).not.toContain('/etc/kf/alert/routes.json');
+    expect(done).not.toContain('/etc/kf/alert/ntfy-url');
+    expect(done).not.toContain('/etc/kf/alert/smtp-password');
+  }, 180_000);
+
+  it('reports a routing file that does not validate, with the reason', () => {
+    const h = host();
+    expect(h.run().code).toBe(0);
+    writeFileSync(
+      h.path('/etc/kf/alert/routes.json'),
+      JSON.stringify({
+        schema: 'kf.alert.routes.v1',
+        destinations: { x: { adapter: 'pager', urlFile: '/etc/kf/alert/x' } },
+        routes: { failure: ['x'] },
+      }),
+      { mode: 0o600 },
+    );
+    const check = h.run(['--check']);
+    expect(check.code).not.toBe(0);
+    expect(check.output).toContain('is not a valid routing file: alert routing refused');
+    expect(check.output).toContain('unknown adapter');
+  }, 120_000);
+
   it('gives each off-site identity an ssh key, tells ssh where it is, and asks a person to pin the host', () => {
     const h = host();
     expect(h.run().code).toBe(0);

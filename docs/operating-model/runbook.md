@@ -684,7 +684,8 @@ host.
 - **TLS certificates.** Issued and renewed at the proxy. This application refuses to run
   without the deployment asserting that a proxy is there, and can do nothing to verify it.
 - **Where alerts go.** `kf-alert@.service` ships: every unit's `OnFailure=` reaches it, and it
-  posts to the `https://` webhook in `/etc/kf/alert/webhook-url`. Which receiver that is — and
+  posts to the `https://` webhook in `/etc/kf/alert/webhook-url`, or to every destination
+  `/etc/kf/alert/routes.json` routes the event to (ADR 0042). Which receivers those are — and
   its rule to alert when the daily heartbeat stops arriving — is the deployment's to supply.
 - **Object store backups.** The database holds digests, not bytes. Back up the bucket on the
   same schedule, or a restore returns a catalogue of things you no longer have.
