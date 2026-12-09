@@ -23,6 +23,10 @@ Environment=NODE_ENV=production
 Environment=DATABASE_URL_FILE=/etc/kf/notify/database-url
 Environment=KF_NOTIFY_SMTP_FILE=/etc/kf/notify/smtp.json
 Environment=KF_ALERT_WEBHOOK_URL_FILE=/etc/kf/notify/alert-webhook-url
+# kf-notify's own routing file for the urgent push (ADR 0042), used when it exists: kf-notify
+# cannot read kf-alert's. Optional, so not a `_FILE` (commissioning inspects those as secrets
+# that must exist); alert-route.js holds it to the owner-only rule itself.
+Environment=KF_ALERT_ROUTES=/etc/kf/notify/alert-routes.json
 Environment=KF_NOTIFY_STATE_DIR=/var/lib/kf-notify
 Environment=KF_NOTIFY_ALERT_DISPATCH=/opt/kf/scripts/alert-dispatch.sh
 # Opens each person's sealed push destination (20261011500000): X25519, PKCS#8 PEM, 0600 kf-notify.

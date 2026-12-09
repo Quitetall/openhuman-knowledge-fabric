@@ -28,8 +28,8 @@ API's command line). Web needs reviewed public OIDC client plus owner-only
 session key. Fixed `KF_DEV_*` identity is forbidden.
 
 Every unit uses a distinct unprivileged account, with one exception: `kf-alert@.service` and
-`kf-alert-heartbeat.service` both run as `kf-alert`, because both hold the same single secret
-(the webhook URL) and nothing else. `tests/deployment/systemd-units.test.ts` holds this: every
+`kf-alert-heartbeat.service` both run as `kf-alert`, because both hold the same alert secrets
+(the webhook URL, or the routing file of ADR 0042 and the files it names) and nothing else. `tests/deployment/systemd-units.test.ts` holds this: every
 `.service` names exactly one non-root `User=`, and the set of shared accounts must EQUAL its
 declared list (currently that one pair), so a new share fails and a stale excuse fails too
 (KF-SAS-RQ-163). Command-local API/web listener settings prevent an
@@ -40,7 +40,8 @@ timers: `kf-notify-digest.timer` starts `kf-notify@digest` daily and `kf-notify-
 starts `kf-notify@urgent` every five minutes. Its database login inherits `kf_notifier`, which
 reads no table and may only execute the two functions that decide what a notification may say.
 It holds `/etc/kf/notify/{database-url,smtp.json,alert-webhook-url}` and `/etc/kf/notify.env`;
-the urgent push runs `scripts/alert-dispatch.sh` with the event `urgent`, the operational alerts' own path.
+the urgent push runs `scripts/alert-dispatch.sh` with the event `urgent`, the operational alerts' own path,
+routed by `/etc/kf/notify/alert-routes.json` when kf-notify has one (ADR 0042).
 See [`../../docs/agents/in-app-agent.md`](../../docs/agents/in-app-agent.md).
 
 `kf-backup.service` and `kf-restore-drill.service` shared `kf-backup` until 2026-09-23, on the
@@ -337,9 +338,11 @@ configuration that was measured slow.
 
 Each unit has `OnFailure=kf-alert@%n.service`. That unit ships: it runs
 `scripts/alert-dispatch.sh` as `kf-alert` and posts to the `https://` webhook in
-`/etc/kf/alert/webhook-url`, and it refuses to start while that file is empty — a default that
-goes nowhere is worse than an absent one that fails to start. Supplying the webhook is the
-deployment's part.
+`/etc/kf/alert/webhook-url`, or, when `/etc/kf/alert/routes.json` exists, to every destination
+that file routes the event to (ntfy, e-mail, webhook, Healthchecks; ADR 0042 and
+[`phone-alerts.md`](../../docs/deployment/phone-alerts.md#routing-alerts-to-several-destinations)).
+With neither usable it fails, loudly — a default that goes nowhere is worse than an absent one
+that fails. Supplying the webhook or the routing file is the deployment's part.
 
 The long-running services (`kf-attestor`, `kf-api`, `kf-web`, `kf-worker`) restart on failure, and restart
 alone never reaches `failed`: the unit loops in `activating (auto-restart)` and `OnFailure=`

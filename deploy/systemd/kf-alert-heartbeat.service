@@ -13,7 +13,10 @@ User=kf-alert
 Group=kf-alert
 WorkingDirectory=/opt/kf
 Environment=KF_ALERT_WEBHOOK_URL_FILE=/etc/kf/alert/webhook-url
-ExecStartPre=/usr/bin/test -s /etc/kf/alert/webhook-url
+# No `test -s` precheck on the webhook: /etc/kf/alert/routes.json (ADR 0042), when it exists,
+# replaces it, and alert-dispatch.sh fails the unit itself when neither is usable. The routing
+# file is not named here, because a unit's named paths are what commissioning inspects as
+# secrets that must exist, and this one is optional.
 # The readiness timer is what checks every other timer, so its own stop would be silent. The
 # heartbeat is withheld while it is not firing: the receiver's "expect one per day" rule then
 # notices, which is the one signal that does not depend on anything on this host still working.

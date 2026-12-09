@@ -212,6 +212,10 @@
 > -
 - KF-ADR-0041 · adr · - · ADR KF-0041: The specification moves from the SAS to an OpenWarrant Format 1.0 spec · docs/decisions/atoms/KF-ADR-0041-the-specification-is-an-openwarrant-format-1-0-spec.md:1
 
+## docs/decisions/atoms/KF-ADR-0042-alerts-are-routed-to-destinations-through-adapters.md
+> -
+- KF-ADR-0042 · adr · - · ADR KF-0042: Alerts are routed to destinations through adapters · docs/decisions/atoms/KF-ADR-0042-alerts-are-routed-to-destinations-through-adapters.md:1
+
 ## docs/deployment/application-consumer-binding.md
 > -
 - doc:docs/deployment/application-consumer-binding.md · document · - · Native application consumer bindings · docs/deployment/application-consumer-binding.md:1

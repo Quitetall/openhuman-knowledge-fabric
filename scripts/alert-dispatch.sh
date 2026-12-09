@@ -42,6 +42,14 @@
 # incident goes unreported. `kf-alert-heartbeat.timer` sends a daily success ping so the
 # RECEIVER can alert on absence. That is the only way to detect a dead alerter, because by
 # definition it cannot tell you itself.
+#
+# ROUTED DELIVERY (ADR 0042). When the routing file exists (KF_ALERT_ROUTES, default
+# /etc/kf/alert/routes.json), this script hands the event to apps/notify/dist/alert-route.js,
+# which sends it to every destination the file routes it to (ntfy, e-mail, webhook, Healthchecks)
+# under the same rules: no log text, fixed generic lines for a phone or an inbox, secrets only in
+# owner-only files or systemd credentials, HTTPS only, every destination attempted, and a non-zero
+# exit if any one of them did not accept it. Without the routing file nothing below changes:
+# KF_ALERT_PROVIDER selects `webhook` or `ntfy-healthchecks` exactly as before.
 
 set -euo pipefail
 
@@ -71,6 +79,15 @@ case "$event" in
     exit 2
     ;;
 esac
+
+routes_file="${KF_ALERT_ROUTES:-/etc/kf/alert/routes.json}"
+if [ -e "$routes_file" ] || [ -L "$routes_file" ]; then
+  # A child, not `exec`: the secret library sourced above registered an exit hook that must run.
+  status=0
+  KF_ALERT_ROUTES="$routes_file" node "$script_dir/../apps/notify/dist/alert-route.js" \
+    send "$event" "$unit" || status=$?
+  exit "$status"
+fi
 
 provider="${KF_ALERT_PROVIDER:-webhook}"
 case "$provider" in

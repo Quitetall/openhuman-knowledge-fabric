@@ -563,6 +563,8 @@ copy_alert_webhook_for_notify() {
   source="$(p /etc/kf/alert/webhook-url)"
   target="$(p /etc/kf/notify/alert-webhook-url)"
   [ -s "$source" ] && [ -d "$(dirname -- "$target")" ] || return 0
+  # kf-notify routes the urgent push itself, so it needs no copy of the webhook.
+  [ ! -e "$(p /etc/kf/notify/alert-routes.json)" ] || return 0
   [ ! -s "$target" ] || return 0
   if [ "$MODE" = check ]; then pending "/etc/kf/notify/alert-webhook-url, copied from /etc/kf/alert/webhook-url"; return 0; fi
   [ -e "$target" ] || : > "$target"
@@ -570,6 +572,57 @@ copy_alert_webhook_for_notify() {
   cat -- "$source" > "$target"
   chown kf-notify:kf-notify "$target"
   created "/etc/kf/notify/alert-webhook-url, copied from /etc/kf/alert/webhook-url (0600 kf-notify)"
+}
+
+# An owner-only file a unit names but that may stay empty: a unit's named secret paths must exist
+# for the posture check, but nobody is asked for a value.
+ensure_placeholder() {
+  local owner="$1" path="$2" actual
+  actual="$(p "$path")"
+  if [ -e "$actual" ]; then
+    check_secret_posture "$owner" "$path"
+    return 0
+  fi
+  if [ "$MODE" = check ]; then pending "empty owner-only placeholder $path"; return 0; fi
+  : > "$actual"
+  chmod 600 "$actual"
+  chown "$owner:$owner" "$actual"
+  created "placeholder $path (0600 $owner)"
+}
+
+# A routing file (ADR 0042) says where each alert event goes. It is owner-only, like a secret,
+# because whoever can edit it can silence the alerts; and every secret file it names is a human
+# input like any other. Returns 1 when there is no routing file, so the caller falls back to the
+# single webhook it has always asked for. `credential:<name>` entries are systemd credentials,
+# delivered by a unit drop-in, not files this script creates.
+ensure_alert_routes() {
+  local owner="$1" path="$2" actual listing line file what
+  actual="$(p "$path")"
+  [ -e "$actual" ] || [ -L "$actual" ] || return 1
+  if [ -L "$actual" ] || [ ! -f "$actual" ]; then
+    human "$path" "must be a regular file, not a link"
+    return 0
+  fi
+  check_secret_posture "$owner" "$path"
+  if ! listing="$("$NODE" "$RELEASE/apps/notify/dist/alert-route.js" secrets "$actual" 2>&1)"; then
+    human "$path" "is not a valid routing file: $(printf '%s' "$listing" | head -n 1)"
+    return 0
+  fi
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    file="${line%%$'\t'*}"
+    what="${line#*$'\t'}"
+    case "$file" in
+      /*)
+        if [ -d "$(p "$(dirname -- "$file")")" ]; then
+          ensure_human_secret "$owner" "$file" "$what (named by $path)"
+        else
+          human "$file" "$what (named by $path); its directory does not exist"
+        fi
+        ;;
+    esac
+  done <<< "$listing"
+  return 0
 }
 
 # An rsync off-site destination on another host (user@host:/path) is reached over ssh, as the
@@ -1516,10 +1569,18 @@ if [ -d "$(p /etc/kf/migrator)" ]; then
   ensure_human_secret kf-storage /etc/kf/storage/s3-secret "secret for S3_ACCESS_KEY_ID in /etc/kf/storage/storage.env (the working store)"
   ensure_human_secret kf-storage /etc/kf/storage/s3-durable-secret "secret for S3_DURABLE_ACCESS_KEY_ID in /etc/kf/storage/storage.env"
   database_url_secret kf-audit-verify /etc/kf/audit-verify/database-url "connection string for the audit verifier's login (member of kf_checkpoint for its cross-organization reads)"
-  ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person"
+  if ensure_alert_routes kf-alert /etc/kf/alert/routes.json; then
+    ensure_placeholder kf-alert /etc/kf/alert/webhook-url
+  else
+    ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person (or a routing file, /etc/kf/alert/routes.json: docs/deployment/phone-alerts.md)"
+  fi
   database_url_secret kf-notify /etc/kf/notify/database-url "connection string for the notifier's login (member of kf_notifier ONLY: it reads no table)"
   ensure_human_secret kf-notify /etc/kf/notify/smtp.json "the digest's SMTP relay: {\"host\", \"port\", \"security\": \"tls\"|\"starttls\", \"user\"?, \"from\"}"
-  ensure_human_secret kf-notify /etc/kf/notify/alert-webhook-url "the same https:// endpoint as /etc/kf/alert/webhook-url: the urgent push travels the alert path"
+  if ensure_alert_routes kf-notify /etc/kf/notify/alert-routes.json; then
+    ensure_placeholder kf-notify /etc/kf/notify/alert-webhook-url
+  else
+    ensure_human_secret kf-notify /etc/kf/notify/alert-webhook-url "the same https:// endpoint as /etc/kf/alert/webhook-url: the urgent push travels the alert path (or kf-notify's own routing file, /etc/kf/notify/alert-routes.json)"
+  fi
   database_url_secret kf-drill /etc/kf/drill/database-url "connection string the restore drill records into (the production ledger; kf_backup's grants)"
   ensure_human_secret kf-drill /etc/kf/drill/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/drill.env (a READ-ONLY key on the artifacts bucket)"
 fi
