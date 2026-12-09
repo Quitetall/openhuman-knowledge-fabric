@@ -282,6 +282,83 @@ describe('the cloud caller preserves exact version identity and refuses misleadi
   });
 });
 
+describe('every B2 setting refusal says which setting, never its value', () => {
+  // Until 2026-12-09 an unset setting, an empty value or one with a line break made
+  // kf_b2_value return 1 without a word, and the off-site unit failed with nothing to read.
+  function b2Value(name: string, env: Record<string, string>) {
+    const script =
+      '. "$1/scripts/lib/secret.sh"; . "$1/scripts/lib/offsite-b2.sh"; kf_b2_value "$2"';
+    return spawnSync('bash', ['-c', script, 'b2-value', ROOT, name], {
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', ...env },
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+  }
+  const others = Object.fromEntries(
+    Object.entries(b2Environment).filter(([name]) => name !== 'KF_B2_APPLICATION_KEY'),
+  );
+  it.each([
+    [
+      'unset',
+      {},
+      'B2 setting missing: neither KF_B2_APPLICATION_KEY_FILE nor KF_B2_APPLICATION_KEY is set',
+    ],
+    [
+      'empty',
+      { KF_B2_APPLICATION_KEY: '' },
+      'neither KF_B2_APPLICATION_KEY_FILE nor KF_B2_APPLICATION_KEY is set',
+    ],
+    [
+      'multi-line',
+      { KF_B2_APPLICATION_KEY: 'public-fixture\nsecond-line' },
+      'KF_B2_APPLICATION_KEY contains a line break',
+    ],
+    [
+      'missing in systemd custody',
+      { KF_SECRET_CUSTODY: 'systemd' },
+      'KF_B2_APPLICATION_KEY_FILE is unset',
+    ],
+  ])('%s', (_case, env, message) => {
+    const result = b2Value('KF_B2_APPLICATION_KEY', { ...others, ...env });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe('');
+    // One line from kf_b2_value (sourcing secret.sh in systemd custody adds its own TMPDIR line).
+    expect(result.stderr.split('\n').filter((line) => line.startsWith('B2 '))).toHaveLength(1);
+    expect(result.stderr).toContain(message);
+    expect(result.stderr).not.toContain('public-fixture');
+  });
+  it('a refused credential file names its variable', () => {
+    const f = fixture();
+    const file = join(f.tools.work, 'b2-key');
+    writeFileSync(file, 'x'.repeat(600), { mode: 0o600 });
+    const result = b2Value('KF_B2_APPLICATION_KEY', {
+      ...others,
+      KF_B2_APPLICATION_KEY_FILE: file,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('B2 credential input refused: KF_B2_APPLICATION_KEY_FILE');
+    writeFileSync(file, '\n', { mode: 0o600 });
+    const empty = b2Value('KF_B2_APPLICATION_KEY', { ...others, KF_B2_APPLICATION_KEY_FILE: file });
+    expect(empty.status).not.toBe(0);
+    expect(empty.stderr).toContain('the file named by KF_B2_APPLICATION_KEY_FILE is empty');
+  });
+  it('reaches the operator through backup-offsite.sh', () => {
+    const f = fixture();
+    const tmp = join(f.tools.work, 'tmp');
+    mkdirSync(tmp, { mode: 0o700 });
+    const result = runScript(OFFSITE, [f.backup, 'b2', 'cloud-vault'], {
+      ...f.tools.env,
+      ...others,
+      TMPDIR: tmp,
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain(
+      'neither KF_B2_APPLICATION_KEY_FILE nor KF_B2_APPLICATION_KEY is set',
+    );
+    expect(result.output).not.toContain(b2Environment.KF_B2_APPLICATION_KEY_ID);
+  });
+});
+
 describe('the shipped off-site unit', () => {
   const unit = readFileSync(join(ROOT, 'deploy', 'systemd', 'kf-backup-offsite.service'), 'utf8');
   const environment = readFileSync(join(ROOT, 'deploy', 'systemd', 'offsite.env.example'), 'utf8');
