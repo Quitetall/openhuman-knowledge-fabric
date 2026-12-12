@@ -324,6 +324,49 @@ Every placeholder requires named human authority; deployment tooling must not ch
 server archiving against that decision and fail when archiving is off or last attempt failed.
 See [`../postgres/pitr.conf`](../postgres/pitr.conf).
 
+### When the objective requires PITR: archive off-site (ADR 0043)
+
+`pitr.conf` archives to the database's own disk, which is no help once the host is lost. For a
+recovery point measured against losing the host, use
+[`../postgres/pitr-offsite.conf`](../postgres/pitr-offsite.conf): WAL-G pushes every segment to
+the backup bucket, encrypted to the recovery public key, and `kf-base-backup.timer` takes a
+nightly base backup as `kf-wal` and records it. Readiness then measures the recovery point from
+the archive (`backup_freshness` reports `recovery_point_basis: archive`), and says which link is
+missing when it cannot (`archive_not_counted`). Setup, as root:
+
+```sh
+# WAL-G 3.0.9 (3.0.10 cannot back up to B2: it needs a conditional write B2 does not implement)
+B=https://github.com/wal-g/wal-g/releases/download/v3.0.9
+curl -fsSLO $B/wal-g-pg-24.04-amd64.tar.gz && curl -fsSLO $B/wal-g-pg-24.04-amd64.tar.gz.sha256
+echo "$(cut -d' ' -f1 wal-g-pg-24.04-amd64.tar.gz.sha256)  wal-g-pg-24.04-amd64.tar.gz" | sha256sum -c -
+tar xzf wal-g-pg-24.04-amd64.tar.gz && install -m 0755 wal-g-pg-24.04-amd64 /usr/local/bin/wal-g
+
+# The backup bucket's key, twice: postgres runs archive_command, kf-wal runs base backups.
+install -d -m 0700 -o postgres -g postgres /etc/kf/wal      # b2-key-id, b2-key: 0600 postgres
+#                                         /etc/kf/wal-base  # provision-host.sh: 0600 kf-wal
+cat > /etc/kf/wal.env <<'ENV'
+KF_WAL_S3_PREFIX=s3://<backup bucket>/kf-wal/pg18
+KF_WAL_B2_S3_ENDPOINT=https://s3.<region>.backblazeb2.com
+KF_WAL_B2_APPLICATION_KEY_ID_FILE=/etc/kf/wal/b2-key-id
+KF_WAL_B2_APPLICATION_KEY_FILE=/etc/kf/wal/b2-key
+KF_WAL_PGP_KEY_FILE=/etc/kf/backup-recipient.asc
+ENV
+sed 's#/etc/kf/wal/#/etc/kf/wal-base/#' /etc/kf/wal.env > /etc/kf/wal-base.env
+
+# The base backup's database role: peer on the local socket, replication, ledger writes.
+sudo -u postgres psql -c 'create role "kf-wal" login replication in role kf_backup, pg_read_all_settings'
+
+cp /opt/kf/deploy/postgres/pitr-offsite.conf /etc/postgresql/18/main/conf.d/kf-pitr.conf
+systemctl restart postgresql@18-main
+sudo -u postgres psql -c 'select pg_switch_wal()'      # then: archived_count > 0, failed_count 0
+sudo -u postgres psql -c 'select archived_count, failed_count from pg_stat_archiver'
+systemctl enable --now kf-base-backup.timer && systemctl start kf-base-backup.service
+```
+
+The `b2-knowledge-fabric` failure domain named in `kf-base-backup.service` must be approved in
+`ops.physical_failure_domain_evidence` first; the script refuses an unapproved one before it
+uploads anything.
+
 ## Planner settings
 
 Include [`../postgres/planner.conf`](../postgres/planner.conf) from `postgresql.conf` and reload.

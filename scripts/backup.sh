@@ -128,7 +128,7 @@ select r.location
   from (select b.id, b.location,
                row_number() over (order by b.finished_at desc, b.id desc) as newest
           from ops.backup_run b
-         where starts_with(b.location, :'parent')) r
+         where b.kind = 'logical' and starts_with(b.location, :'parent')) r
  where r.newest > :'keep'::integer
    and exists (select 1 from ops.backup_copy c where c.backup_run_id = r.id and c.offsite)
  order by r.location;
@@ -157,7 +157,7 @@ echo "==> checking free space"
 # compressed dump — the safe direction to be wrong in.
 ESTIMATE="$("$KF_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -tA <<'SQL'
 select coalesce((select byte_size from ops.backup_run
-                  where database_name = current_database()
+                  where database_name = current_database() and kind = 'logical'
                   order by finished_at desc, id desc limit 1),
                 pg_database_size(current_database()));
 SQL

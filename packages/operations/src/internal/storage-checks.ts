@@ -1,4 +1,5 @@
 import type { CheckFn } from './contracts.js';
+import { BASE_BACKUP_MAX_AGE_SECONDS } from './recovery-point.js';
 
 export const secureObjectStorageEvidence: CheckFn = async (tx) => {
   const row = await tx.one<{
@@ -6,7 +7,7 @@ export const secureObjectStorageEvidence: CheckFn = async (tx) => {
     encrypted_separate_backup: boolean;
   }>(
     `with current_objective as (
-       select rpo_seconds
+       select rpo_seconds, requires_pitr
          from ops.recovery_objective
         order by declared_at desc, id desc
         limit 1
@@ -29,8 +30,15 @@ export const secureObjectStorageEvidence: CheckFn = async (tx) => {
                  and c.offsite
                  and (e.valid_until is null or e.valid_until > now())
                  and (d.valid_until is null or d.valid_until > now())
-                 and b.finished_at >= now() - make_interval(secs => o.rpo_seconds)
+                 -- A base backup is the start of a continuous-archive chain, not a recovery
+                 -- point: under a PITR objective it counts for as long as backup_freshness
+                 -- would count it (ADR 0043).
+                 and b.finished_at >= now() - make_interval(secs => case
+                       when o.requires_pitr and b.kind = 'base'
+                         then greatest(o.rpo_seconds, $1::integer)
+                       else o.rpo_seconds end)
             ) as encrypted_separate_backup`,
+    [BASE_BACKUP_MAX_AGE_SECONDS],
   );
   const domains = Number(row.approved_domains);
   const measured = {

@@ -1,0 +1,35 @@
+[Unit]
+Description=Take a base backup off-site for continuous archiving, and record it (ADR 0043)
+Documentation=file:///opt/kf/docs/operating-model/runbook.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+OnFailure=kf-alert@%n.service
+# Only where continuous archiving is configured: the wrapper's settings and its B2 key.
+ConditionPathExists=/etc/kf/wal-base.env
+
+[Service]
+Type=oneshot
+# Its own account, streaming the backup over PostgreSQL's replication protocol (BASE_BACKUP)
+# on the local socket: it never reads the data directory. The database role of the same name
+# ("kf-wal", peer authentication) has REPLICATION and is a member of kf_backup, which is what
+# lets it write the ledger rows. It holds its own copy of the WAL bucket key
+# (/etc/kf/wal-base/) and the recovery PUBLIC key: nothing that decrypts the archive.
+User=kf-wal
+Group=kf-wal
+WorkingDirectory=/opt/kf
+Environment=KF_WAL_ENV=/etc/kf/wal-base.env
+Environment=PGHOST=/var/run/postgresql
+Environment=PGUSER=kf-wal
+Environment=PGDATABASE=kf
+Environment=KF_DATABASE_NAME=kf
+Environment=KF_WAL_LABEL=b2-knowledge-fabric-wal
+Environment=KF_WAL_FAILURE_DOMAIN=b2-knowledge-fabric
+ExecStart=/opt/kf/scripts/base-backup.sh
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

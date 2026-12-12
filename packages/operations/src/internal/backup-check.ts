@@ -1,5 +1,6 @@
 import type { CheckFn } from './contracts.js';
 import { recoveryObjective } from './recovery-objective.js';
+import { archiveState, offsiteBaseBackupAge, recoveryPoint } from './recovery-point.js';
 
 export const backupFreshness: CheckFn = async (tx) => {
   const objective = await recoveryObjective(tx);
@@ -71,10 +72,21 @@ export const backupFreshness: CheckFn = async (tx) => {
     };
   }
 
-  const ageSeconds = Number(row.age_seconds);
+  // With continuous archiving the recovery point is the archive's, not the newest backup's
+  // (ADR 0043); recoveryPoint counts the archive only when its whole chain holds.
+  const point = recoveryPoint({
+    requiresPitr: objective.requires_pitr,
+    backupAgeSeconds: Number(row.age_seconds),
+    archive: objective.requires_pitr ? await archiveState(tx) : NO_ARCHIVE,
+    offsiteBaseBackupAgeSeconds: objective.requires_pitr ? await offsiteBaseBackupAge(tx) : null,
+    now: new Date(),
+  });
+  const ageSeconds = point.ageSeconds;
   const drillAgeDays = row.drill_age_days === null ? null : Number(row.drill_age_days);
   const measured = {
     age_seconds: ageSeconds,
+    recovery_point_basis: point.basis,
+    archive_not_counted: point.archiveRefused ?? null,
     rpo_seconds: objective.rpo_seconds,
     rto_seconds: objective.rto_seconds,
     restore_drill_days: objective.restore_drill_days,
@@ -99,10 +111,15 @@ export const backupFreshness: CheckFn = async (tx) => {
       id: 'backup_freshness',
       status: 'failed',
       detail:
-        `The most recent backup finished ${Math.floor(ageSeconds / 60)} minutes ago, against a ` +
+        (point.basis === 'archive'
+          ? `The oldest unarchived write is ${Math.floor(ageSeconds / 60)} minutes old, against a `
+          : `The most recent backup finished ${Math.floor(ageSeconds / 60)} minutes ago, against a `) +
         `declared objective of ${Math.floor(objective.rpo_seconds / 60)}. Work done since then ` +
         'would be lost. Either the schedule is not running or the objective is one nobody ' +
-        'intends to meet — both are worth knowing.',
+        'intends to meet — both are worth knowing.' +
+        (point.archiveRefused === undefined
+          ? ''
+          : ` Continuous archiving was not counted: ${point.archiveRefused}.`),
       measured,
     };
   }
@@ -220,3 +237,10 @@ function drillReadiness(
     measured,
   };
 }
+
+const NO_ARCHIVE = {
+  archiveMode: 'off',
+  lastArchivedAt: null,
+  lastFailedAt: null,
+  unarchivedBytes: null,
+} as const;
