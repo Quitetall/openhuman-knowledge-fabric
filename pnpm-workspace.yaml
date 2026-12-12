@@ -80,6 +80,10 @@ overrides:
   # cosmiconfig declares `^4.1.0` and the suite stayed green, which means only that nothing in
   # it parses YAML through that path — not that the jump was safe.
   'js-yaml@>=4.0.0 <4.3.2': '^4.3.2'
+  # GHSA-vr58-973w-rrxh (moderate) and a low advisory: protobufjs <=7.6.5. Reachable only
+  # through the test harness (@testcontainers/postgresql > dockerode > @grpc). `^7.6.6` stays
+  # inside the 7.x range dockerode's dependencies declare.
+  'protobufjs@<7.6.6': '^7.6.6'
   # GHSA-68fv-2mgg-jv7q: indexed source-map offsets can block the event loop.
   # A targeted refresh left Vite's separate PostCSS resolution on 1.2.1;
   # enforce the patched floor for every affected 1.x resolution, without
