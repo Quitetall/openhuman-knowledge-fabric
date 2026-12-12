@@ -20,7 +20,7 @@ No SAS revision is recorded; nothing is normative by record.
 
 ## Decisions
 
-35 accepted decision(s), expanded; 5 proposed, one line each.
+35 accepted decision(s), expanded; 6 proposed, one line each.
 
 ### KF-ADR-0001 — ADR KF-0001: R01 schema pack — five defects and their corrections
 
@@ -4611,6 +4611,7 @@ computed at query time, so a revoked grant is reflected immediately.
 - [KF-ADR-0040](../../docs/decisions/atoms/KF-ADR-0040-the-experience-scope-is-the-product.md) — ADR KF-0040: The experience: scope is the product; agents submit, authority verifies
 - [KF-ADR-0041](../../docs/decisions/atoms/KF-ADR-0041-the-specification-is-an-openwarrant-format-1-0-spec.md) — ADR KF-0041: The specification moves from the SAS to an OpenWarrant Format 1.0 spec
 - [KF-ADR-0042](../../docs/decisions/atoms/KF-ADR-0042-alerts-are-routed-to-destinations-through-adapters.md) — ADR KF-0042: Alerts are routed to destinations through adapters
+- [KF-ADR-0043](../../docs/decisions/atoms/KF-ADR-0043-continuous-archiving-goes-off-site.md) — ADR KF-0043: Continuous archiving goes off-site, and the recovery point counts it
 
 ## Roadmap
 

@@ -106,7 +106,7 @@ human() { HUMAN+=("$1$US$2"); }
 
 USERS=(kf-api kf-web kf-worker kf-migrator kf-checkpoint kf-backup kf-offsite kf-readiness
   kf-storage kf-audit-verify kf-alert kf-drill kf-attestor kf-retrieval-key kf-embedding kf-retrieval
-  kf-tls kf-objects kf-objects-init kf-notify)
+  kf-tls kf-objects kf-objects-init kf-notify kf-wal)
 
 # Numeric ids from the account database, root included, so ownership is compared as the kernel
 # records it.
@@ -188,6 +188,7 @@ DIRECTORIES=(
   "0750 root kf-alert /etc/kf/alert"
   "0750 root kf-notify /etc/kf/notify"
   "0750 root kf-drill /etc/kf/drill"
+  "0700 kf-wal kf-wal /etc/kf/wal-base"
   "0700 kf-attestor kf-attestor /etc/kf/attestor"
   "0700 kf-objects kf-objects /etc/kf/objects"
   "0700 kf-objects-init kf-objects-init /etc/kf/objects-init"

@@ -25,14 +25,14 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | check constraints | 893 | `check (` clauses in migration up-sections |
 | group roles | 12 | distinct `NOLOGIN` roles created in migration up-sections |
 | workspace packages | 35 | 27 libraries under `packages/`, 8 executables under `apps/` |
-| systemd services | 22 | `*.service` units under `deploy/systemd/`, the `kf-alert@` template counted once |
-| systemd timers | 11 | `*.timer` units under `deploy/systemd/` |
+| systemd services | 23 | `*.service` units under `deploy/systemd/`, the `kf-alert@` template counted once |
+| systemd timers | 12 | `*.timer` units under `deploy/systemd/` |
 | action types | 193 | declared in `ontology/action-types.yaml` |
 | object types | 43 | declared in `ontology/object-types.yaml` |
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
-| decision records | 42 | atoms under `docs/decisions/atoms/` — 35 accepted, 5 proposed, 2 superseded |
+| decision records | 43 | atoms under `docs/decisions/atoms/` — 35 accepted, 6 proposed, 2 superseded |
 | architecture requirements | 207 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 393 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| test files | 394 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 

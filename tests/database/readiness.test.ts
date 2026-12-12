@@ -542,6 +542,11 @@ describe('preservation', () => {
     expect(pitr?.status).toBe('failed');
     expect(pitr?.detail).toMatch(/archive_mode is off/);
     expect(pitr?.measured?.['required']).toBe('yes');
+    // And the recovery point stays the backup's, saying why the archive was not counted
+    // (ADR 0043): an archive that is off cannot make an old backup look fresh.
+    const backup = check(await assessReadiness(h.adminPool), 'backup_freshness');
+    expect(backup?.measured?.['recovery_point_basis']).toBe('backup');
+    expect(backup?.measured?.['archive_not_counted']).toBe('archive_mode is off');
 
     await declareObjective(86_400, 3_600, 90, false);
   });

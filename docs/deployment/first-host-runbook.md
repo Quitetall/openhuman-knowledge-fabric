@@ -193,7 +193,9 @@ Put the service actor's `person_id` and `role_assignment_id` in `/etc/kf/storage
 (`KF_STORAGE_ACTOR`, `KF_STORAGE_ROLE`, with `KF_STORAGE_ORGANIZATION`). Declare the recovery
 objective (deploy/systemd/README.md, "Declare the recovery objective first") as the migrator, and
 approve the three physical failure domains (`ops.physical_failure_domain_evidence`: the VPS disk,
-the B2 durable bucket, the B2 backup bucket). The records the owner's commands write reach the
+the B2 durable bucket, the B2 backup bucket). If the objective requires point-in-time recovery,
+set up off-site archiving now (deploy/systemd/README.md, "When the objective requires PITR",
+ADR 0043). The records the owner's commands write reach the
 search outbox (`20261011200000`) and are indexed when the worker drains it; rows written as the
 migrator in SQL record no act and do not, so index them once: `select search.rebuild();` as the
 migrator.
@@ -204,6 +206,7 @@ migrator.
 # systemctl enable --now kf-checkpoint.timer kf-backup.timer kf-storage.timer kf-audit-verify.timer \
     kf-restore-drill.timer kf-readiness.timer kf-alert-heartbeat.timer \
     kf-notify-digest.timer kf-notify-urgent.timer
+# systemctl enable --now kf-base-backup.timer   # only with off-site archiving (ADR 0043)
 # systemctl start kf-checkpoint.service kf-audit-verify.service
 # systemctl start kf-backup.service          # pulls in kf-backup-offsite.service; wait for it
 # journalctl -u kf-backup-offsite -o cat | tail -3     # "copied and verified"

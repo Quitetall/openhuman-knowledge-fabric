@@ -216,6 +216,10 @@
 > -
 - KF-ADR-0042 · adr · - · ADR KF-0042: Alerts are routed to destinations through adapters · docs/decisions/atoms/KF-ADR-0042-alerts-are-routed-to-destinations-through-adapters.md:1
 
+## docs/decisions/atoms/KF-ADR-0043-continuous-archiving-goes-off-site.md
+> -
+- KF-ADR-0043 · adr · - · ADR KF-0043: Continuous archiving goes off-site, and the recovery point counts it · docs/decisions/atoms/KF-ADR-0043-continuous-archiving-goes-off-site.md:1
+
 ## docs/deployment/application-consumer-binding.md
 > -
 - doc:docs/deployment/application-consumer-binding.md · document · - · Native application consumer bindings · docs/deployment/application-consumer-binding.md:1

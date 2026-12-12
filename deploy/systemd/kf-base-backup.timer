@@ -1,0 +1,15 @@
+[Unit]
+Description=Nightly base backup for continuous archiving
+
+[Timer]
+# How long this may go without firing before scripts/timer-liveness.sh reports it (systemd
+# ignores X- keys). Daily plus spread: 26 hours silent means a night was missed. Readiness stops
+# counting the archive when the newest off-site base backup is 48 hours old (ADR 0043).
+X-KF-MaxSilenceSec=93600
+# An hour after the logical backup, so the two do not compete for the disk.
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -72,14 +72,16 @@ if [[ ! "$PORT" =~ ^[0-9]{4,5}$ ]]; then
 fi
 
 echo "==> choosing a backup"
-# The newest backup with a copy recorded off-site at the configured destination label.
+# The newest LOGICAL backup with a copy recorded off-site at the configured destination label.
+# Base backups (kind 'base', scripts/base-backup.sh) are WAL-G's and restore with WAL-G, not here.
 ROW="$("$KF_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -tA -F $'\t' -v label="$LABEL" <<'SQL'
 -- drill-selection
 select b.id, b.location, b.manifest_digest, coalesce(c.ciphertext_sha256, '-'),
        coalesce(c.provider_object::text, 'null'), c.id
   from ops.backup_run b
   join ops.backup_copy c on c.backup_run_id = b.id and c.offsite
- where :'label' = '' or c.destination_label = :'label'
+ where b.kind = 'logical'
+   and (:'label' = '' or c.destination_label = :'label')
  order by b.finished_at desc, b.id desc, c.copied_at desc
  limit 1;
 SQL
