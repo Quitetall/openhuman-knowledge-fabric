@@ -84,6 +84,9 @@ overrides:
   # through the test harness (@testcontainers/postgresql > dockerode > @grpc). `^7.6.6` stays
   # inside the 7.x range dockerode's dependencies declare.
   'protobufjs@<7.6.6': '^7.6.6'
+  # GHSA-rfgr-cjwv-66j6: semver >=7.0.0 <7.8.6. Reachable through fastify and typescript-eslint;
+  # `^7.8.6` is a patch release inside the 7.x range both declare.
+  'semver@>=7.0.0 <7.8.6': '^7.8.6'
   # GHSA-68fv-2mgg-jv7q: indexed source-map offsets can block the event loop.
   # A targeted refresh left Vite's separate PostCSS resolution on 1.2.1;
   # enforce the patched floor for every affected 1.x resolution, without
