@@ -1,5 +1,3 @@
-import { DetailLoading } from '../../components/detail-loading';
+import { LoadingPage } from '../../components/loading-page';
 
-export default function Loading() {
-  return <DetailLoading label="ML run lookup" />;
-}
+export default LoadingPage;

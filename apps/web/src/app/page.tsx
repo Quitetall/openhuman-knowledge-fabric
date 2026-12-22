@@ -20,10 +20,11 @@ import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
 import { loadWebIdentityConfig } from '../lib/auth';
 import { getSearchResults, type SearchResponse } from '../lib/api';
-import { getDashboard, type DashboardPanel } from '../lib/api/experience';
+import type { DashboardPanel } from '../lib/api/experience';
 import { backendsFor, loadAgentConfig } from '../lib/agent/config';
 import { currentWebSession, webCaller } from '../lib/session';
 import { providerCeiling } from '@kf/agent';
+import { dashboardFor } from './components/dashboard/load';
 import {
   ListPanel,
   MasterDocumentPanel,
@@ -152,7 +153,7 @@ export default async function Home({
   const caller = await webCaller(returnTo);
   const canAsk = answeringModelConfigured();
   const [dashboard, results, asked] = await Promise.all([
-    getDashboard(caller),
+    dashboardFor(caller),
     question === '' ? Promise.resolve(undefined) : searchFor(caller, question),
     question === '' || mode !== 'ask' ? Promise.resolve(undefined) : ask(question, returnTo),
   ]);
@@ -183,7 +184,10 @@ export default async function Home({
           )}
         </div>
       )}
-      <div className="kf-dashboard" data-layout={dashboard.layout.join(' ')}>
+      <div
+        className="kf-dashboard"
+        data-layout={dashboard === 'failed' ? undefined : dashboard.layout.join(' ')}
+      >
         {done === undefined ? null : (
           <p role="status" className="kf-notice kf-outcome">
             {done}
@@ -194,9 +198,17 @@ export default async function Home({
             Refused: {refused}
           </p>
         )}
-        {dashboard.panels.map((panel) => (
-          <Panel key={panel.id} panel={panel} />
-        ))}
+        {dashboard === 'failed' ? (
+          <p
+            role="status"
+            className="kf-status kf-status-warning kf-outcome"
+            data-dashboard="failed"
+          >
+            Your overview couldn’t be loaded just now. You can still ask or search above.
+          </p>
+        ) : (
+          dashboard.panels.map((panel) => <Panel key={panel.id} panel={panel} />)
+        )}
       </div>
       <p className="kf-footnote">
         <Link href="/status">Service status</Link>

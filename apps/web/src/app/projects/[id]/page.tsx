@@ -11,20 +11,33 @@
  * event.
  */
 
-import {
-  get,
-  ApiError,
-  parseHistoryView,
-  parseProjectView,
-  type HistoryView,
-  type ProjectView,
-} from '../../../lib/api';
+import { get, parseHistoryView, parseProjectView } from '../../../lib/api';
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import { formatInstant, formatProgress, formatState } from '@kf/ui';
 import { ActionPanel } from './action-panel';
+import { readRecord, recordMetadata } from '../../../lib/record-read';
 import { webCaller } from '../../../lib/session';
 import { Badge } from '../../components/badge';
 import { DigestDisclosure } from '../../components/digest-disclosure';
+
+/**
+ * The project and its history, read once per request for the tab title and the page alike. A
+ * malformed, unknown or withheld id is a 404 — the API answers every "no" as one, whichever it
+ * was — and any other failure is thrown to error.tsx, which repeats nothing a database said
+ * (lib/record-read.ts).
+ */
+const readProject = cache(async (id: string) =>
+  readRecord(id, async () => {
+    const caller = await webCaller(`/projects/${id}`);
+    const encoded = encodeURIComponent(id);
+    const [project, history] = await Promise.all([
+      get(`/projects/${encoded}`, caller, parseProjectView),
+      get(`/objects/${encoded}/history`, caller, parseHistoryView),
+    ]);
+    return { project, history };
+  }),
+);
 
 export async function generateMetadata({
   params,
@@ -32,7 +45,7 @@ export async function generateMetadata({
   readonly params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `Project ${id}` };
+  return recordMetadata('Project', async () => (await readProject(id)).project.title);
 }
 
 export default async function ProjectPage({
@@ -44,32 +57,7 @@ export default async function ProjectPage({
 }) {
   const { id } = await params;
   const { refused } = await searchParams;
-  const caller = await webCaller(`/projects/${id}`);
-
-  let project: ProjectView;
-  let history: HistoryView;
-  try {
-    const encoded = encodeURIComponent(id);
-    [project, history] = await Promise.all([
-      get(`/projects/${encoded}`, caller, parseProjectView),
-      get(`/objects/${encoded}/history`, caller, parseHistoryView),
-    ]);
-  } catch (err: unknown) {
-    // A refusal is a fact about the record and is shown as one. A fault is our problem and
-    // says only that — an error page that echoed a database message would leak table names
-    // to whoever provoked it.
-    const refusal = err instanceof ApiError && err.isRefusal;
-    return (
-      <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-        <h1 style={{ fontSize: '1.25rem' }}>{refusal ? 'Not available' : 'Something failed'}</h1>
-        <p role="alert" aria-live="assertive" className="kf-status kf-status-error">
-          {refusal
-            ? (err as ApiError).message
-            : 'This page could not be loaded. The failure has been logged.'}
-        </p>
-      </main>
-    );
-  }
+  const { project, history } = await readProject(id);
 
   return (
     <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>

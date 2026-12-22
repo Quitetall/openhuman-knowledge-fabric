@@ -1108,6 +1108,13 @@ pre {
   padding: calc(var(--kf-gap) * 1.5) 0;
 }
 
+/* The way back from a not-found, error or loading page (components/status-page.tsx). */
+.kf-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--kf-space) * 0.75);
+}
+
 .kf-answer {
   padding: calc(var(--kf-space) * 1.25);
   border-left: 4px solid var(--kf-accent);

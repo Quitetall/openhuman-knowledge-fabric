@@ -23,7 +23,7 @@ export default async function AuthErrorPage({
       <p role="alert" aria-live="assertive" className="kf-status kf-status-error">
         {MESSAGES[code ?? ''] ?? 'Login failed closed.'}
       </p>
-      <a href="/auth/login?next=/documents">Start a new login</a>
+      <a href="/auth/login?next=/">Start a new login</a>
     </main>
   );
 }
