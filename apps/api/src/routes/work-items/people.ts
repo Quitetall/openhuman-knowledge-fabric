@@ -1,14 +1,17 @@
 /**
  * `@name` in a post, resolved against the people the caller can see in the organization
  * (work-items contract): `@me` is the caller; otherwise an exact username, then an exact display
- * name, then a unique prefix of either. Ambiguous or unknown is refused with the candidates;
- * nothing is guessed. Pure — the people are read once per post, under the caller's bind.
+ * name, then a unique prefix of either. Ambiguous or unknown is not a match, with the candidates;
+ * nothing is guessed. The post decides what that costs a line: a new item is filed unassigned
+ * with the short `reason` as a warning, and an update line that does nothing else is refused with
+ * the full `message`. Pure — the people are read once per post, under the caller's bind.
  *
  * A person has no username column. Their username is the local part of their email
  * (`pbesson@…` is `@pbesson`), the one handle the record keeps; a person without an email is
  * named by their display name. Matching ignores case, accents, and the difference between a
  * space, a dot, a hyphen and an underscore, because an `@name` cannot hold a space:
- * `@pauline.besson` is Pauline Besson, and so is `@Pauline_Besson`.
+ * `@pauline.besson` is Pauline Besson, and so is `@Pauline_Besson`, and so is `@Pauline Besson`,
+ * which the parser reads as one name of two words.
  */
 
 export interface KnownPerson {
@@ -19,7 +22,13 @@ export interface KnownPerson {
 
 export type Resolution =
   | { readonly ok: true; readonly id: string; readonly name: string }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      /** A sentence that refuses a line. */
+      readonly message: string;
+      /** The same, as a clause a warning carries: `nobody called @E1`. */
+      readonly reason: string;
+    };
 
 /** `Sébastien  Bonnefoy` → `sebastien.bonnefoy`. */
 export function normalizeName(text: string): string {
@@ -53,12 +62,8 @@ function ambiguous(raw: string, matches: readonly KnownPerson[]): Resolution {
     matches.length > SHOWN_CANDIDATES
       ? ` and ${String(matches.length - SHOWN_CANDIDATES)} more`
       : '';
-  return {
-    ok: false,
-    message:
-      `@${raw} matches ${String(matches.length)} people: ${shown.join(', ')}${more}. ` +
-      'Write more of the name.',
-  };
+  const reason = `@${raw} matches ${String(matches.length)} people: ${shown.join(', ')}${more}`;
+  return { ok: false, message: `${reason}. Write more of the name.`, reason };
 }
 
 function one(raw: string, matches: readonly KnownPerson[]): Resolution | undefined {
@@ -74,7 +79,13 @@ export function resolvePerson(
 ): Resolution {
   if (raw.toLowerCase() === 'me') return { ok: true, id: me.id, name: me.name };
   const wanted = normalizeName(raw);
-  if (wanted === '') return { ok: false, message: `@${raw} does not name anybody.` };
+  if (wanted === '') {
+    return {
+      ok: false,
+      message: `@${raw} does not name anybody.`,
+      reason: `@${raw} names nobody`,
+    };
+  }
   const byName = people.map((person) => ({
     person,
     username: usernameOf(person),
@@ -97,6 +108,7 @@ export function resolvePerson(
     ) ?? {
       ok: false,
       message: `Nobody called @${raw} is visible to you in this organization.`,
+      reason: `nobody called @${raw}`,
     }
   );
 }

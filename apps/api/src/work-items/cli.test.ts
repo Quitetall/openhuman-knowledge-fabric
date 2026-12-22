@@ -222,7 +222,13 @@ beforeEach(() => {
       status: 200,
       body: {
         results: [
-          { line: 1, ok: true, ref: 'SOMA-4', summary: 'Opened SOMA-4 · B · New one' },
+          {
+            line: 1,
+            ok: true,
+            ref: 'SOMA-4',
+            summary: 'Opened SOMA-4 · B · New one',
+            warnings: [],
+          },
           { line: 2, ok: false, error: 'SOMA-3 close: needs evidence after it.' },
         ],
         opened: 1,
@@ -326,7 +332,15 @@ describe('kf items post', () => {
     routes['POST /work-lists/SOMA/post'] = (_url, body) => ({
       status: 200,
       body: {
-        results: [{ line: 1, ok: true, ref: 'SOMA-3', summary: 'Noted SOMA-3' }],
+        results: [
+          {
+            line: 1,
+            ok: true,
+            ref: 'SOMA-3',
+            summary: 'Noted SOMA-3',
+            warnings: ['not assigned: nobody called @E1'],
+          },
+        ],
         opened: 0,
         updated: 1,
         closed: 0,
@@ -335,10 +349,11 @@ describe('kf items post', () => {
         echo: body,
       },
     });
-    const run = io(setupEnv(), 'SOMA-3 note: checked\n');
+    const run = io(setupEnv(), 'SOMA-3 @E1 note: checked\n');
     expect(await runWorkCommand('items', ['post', 'SOMA', '-'], run.io)).toBe(0);
-    expect(calls.at(-1)!.body).toEqual({ text: 'SOMA-3 note: checked\n' });
-    expect(run.out()).toBe('ok    Noted SOMA-3\n');
+    expect(calls.at(-1)!.body).toEqual({ text: 'SOMA-3 @E1 note: checked\n' });
+    // A warning is not a failure: the line applied, and says what it did not do.
+    expect(run.out()).toBe('ok    Noted SOMA-3  (not assigned: nobody called @E1)\n');
   });
 });
 

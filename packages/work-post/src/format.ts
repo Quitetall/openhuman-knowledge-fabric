@@ -134,7 +134,8 @@ export function formatItemDetail(d: WorkItemDetail): string {
 }
 
 /**
- * One line per posted line, in order: `ok    Opened SOMA-13 · A · …` or
+ * One line per posted line, in order: `ok    Opened SOMA-13 · A · …` (with what it did not do in
+ * parentheses: `  (not assigned: nobody called @E1)`) or
  * `FAIL  line 2 "SOMA-4 close:" — Closing SOMA-4 as fixed needs evidence …`. The posted text gives
  * each failure its line back, so the reader sees which one without counting.
  */
@@ -142,7 +143,10 @@ export function formatPostResults(text: string, response: PostResponse): string 
   const raw = text.split(/\r\n|\r|\n/);
   return response.results
     .map((result) => {
-      if (result.ok) return `ok    ${result.summary}`;
+      if (result.ok) {
+        const warned = result.warnings.length === 0 ? '' : `  (${result.warnings.join('; ')})`;
+        return `ok    ${result.summary}${warned}`;
+      }
       const source = truncate((raw[result.line - 1] ?? '').trim(), 48);
       return `FAIL  line ${String(result.line)}${source === '' ? '' : ` "${source}"`} — ${result.error}`;
     })

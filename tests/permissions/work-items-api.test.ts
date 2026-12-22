@@ -11,6 +11,7 @@
  *     does not exist, while its creator reads it;
  *   - `changedSince` returns only what changed after a cursor, and the cursor moves;
  *   - `@name`: exact username, exact display name, unique prefix, ambiguous, unknown, `@me`;
+ *   - a name nobody matches never loses a finding: a new item is filed unassigned, with a warning;
  *   - a mixed post: good lines apply and bad lines fail with the act's plain sentence;
  *   - an update line that notes and closes is two acts, and a refused close rolls its update back;
  *   - reads record no act;
@@ -21,12 +22,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { InMemoryObjectStore } from '@kf/artifacts';
 import { withTransaction } from '@kf/database';
-import type {
-  PostResponse,
-  WorkItemDetail,
-  WorkItemsResponse,
-  WorkListReport,
-  WorkListsResponse,
+import {
+  formatPostResults,
+  type PostResponse,
+  type WorkItemDetail,
+  type WorkItemsResponse,
+  type WorkListReport,
+  type WorkListsResponse,
 } from '@kf/work-post';
 import { buildApp } from '../../apps/api/src/app.js';
 import { seedFixtures, startHarness, type Fixtures, type Harness } from '../database/harness.js';
@@ -181,8 +183,9 @@ describe('a post files, assigns, notes and closes, a line each', () => {
       [
         'A U55 OPA376 supply reversed @pbesson at: U55.2, U55.5 ev: DATASHEET: OPA376 p3 pin 5 = V+',
         'B 4 GDTs in series with electrodes @pauline.besson',
-        'C VCAP3 has 1 uF only @pa',
-        'C Missing bleed resistor @zed',
+        // An assignment alone that names nobody, or several, is refused: nothing else to apply.
+        'SOMA-1 @pa',
+        'SOMA-1 @zed',
         'C Rail droops under load @me',
         'B Ground stitching sparse @paul.m',
         '# a comment, not an operation',
@@ -232,7 +235,13 @@ describe('a post files, assigns, notes and closes, a line each', () => {
   it('an update line that notes and closes is one update and one close', async () => {
     const { body } = await post(sophie, 'SOMA', 'SOMA-2 dup SOMA-1 note: same fault as SOMA-1');
     expect(body.results).toEqual([
-      { line: 1, ok: true, ref: 'SOMA-2', summary: 'Closed SOMA-2 as duplicate of SOMA-1 · noted' },
+      {
+        line: 1,
+        ok: true,
+        ref: 'SOMA-2',
+        summary: 'Closed SOMA-2 as duplicate of SOMA-1 · noted',
+        warnings: [],
+      },
     ]);
     expect(body).toMatchObject({ updated: 1, closed: 1, failed: 0 });
     expect((await actsOn('SOMA-2')).map((a) => a.action_type)).toEqual([
@@ -274,13 +283,13 @@ describe('a post files, assigns, notes and closes, a line each', () => {
       'SOMA-1 fixed: MEASURED: Rev B U55.5 on +5V_ISO\nSOMA-3 close:\nSOMA-5 withdraw: not a defect on Rev B',
     );
     expect(other.body.results).toEqual([
-      { line: 1, ok: true, ref: 'SOMA-1', summary: 'Closed SOMA-1 as fixed' },
+      { line: 1, ok: true, ref: 'SOMA-1', summary: 'Closed SOMA-1 as fixed', warnings: [] },
       {
         line: 2,
         ok: false,
         error: 'SOMA-3 close: needs evidence after it, for example close: tested on the bench.',
       },
-      { line: 3, ok: true, ref: 'SOMA-5', summary: 'Withdrew SOMA-5' },
+      { line: 3, ok: true, ref: 'SOMA-5', summary: 'Withdrew SOMA-5', warnings: [] },
     ]);
     expect(other.body).toMatchObject({ closed: 2, failed: 1 });
   });
@@ -423,7 +432,7 @@ describe('the reads', () => {
     const sections = lines.filter((l) => l.startsWith('## '));
     expect(sections).toEqual(['## Open', '## Closed', '## Duplicates and withdrawn']);
     expect(text).toContain('- **SOMA-4** · B · Ground stitching sparse — @Paul Martin');
-    expect(text).toMatch(/ {2}Latest: Paul Martin, .+ — stitching vias added on Rev C/);
+    expect(text).toMatch(/ {2}Latest: Paul Martin, .+ — noted: stitching vias added on Rev C/);
     expect(text).toContain(
       '- **SOMA-1** · A · U55 OPA376 supply reversed — fixed by Pauline Besson: MEASURED: Rev B U55.5 on +5V_ISO',
     );
@@ -486,5 +495,74 @@ describe('a restricted list', () => {
     expect(await actCount()).toBe(before);
     const lists = await get<WorkListsResponse>(marc, '/work-lists');
     expect(lists.body.lists.map((l) => l.key)).toEqual(['SOMA']);
+  });
+});
+
+describe('fewer steps: what the live test of 15 agents cost', () => {
+  it('never loses a finding over a name: it is filed unassigned, with a warning', async () => {
+    await createList(sophie, 'FAST');
+    const before = await actCount();
+    const text = [
+      'A Unknown owner @E1 at: U12 ev: MEASURED: 0 V on pin 3',
+      'B Ambiguous owner @pa',
+      'C Two-word owner @Pauline Besson at: U55',
+      'FAST-1 @E1',
+      'FAST-1 @E1 note: who is E1?',
+    ].join('\n');
+    const { status, body } = await post(sophie, 'FAST', text);
+    expect(status).toBe(200);
+    expect(body.results).toEqual([
+      {
+        line: 1,
+        ok: true,
+        ref: 'FAST-1',
+        summary: 'Opened FAST-1 · A · Unknown owner',
+        warnings: ['not assigned: nobody called @E1'],
+      },
+      {
+        line: 2,
+        ok: true,
+        ref: 'FAST-2',
+        summary: 'Opened FAST-2 · B · Ambiguous owner',
+        warnings: [
+          'not assigned: @pa matches 2 people: Paul Martin (@paul.martin), Pauline Besson (@pbesson)',
+        ],
+      },
+      {
+        line: 3,
+        ok: true,
+        ref: 'FAST-3',
+        summary: 'Opened FAST-3 · C · Two-word owner',
+        warnings: [],
+      },
+      // An assignment alone that cannot be made is still refused: the line would do nothing.
+      { line: 4, ok: false, error: 'Nobody called @E1 is visible to you in this organization.' },
+      // With something else on the line, that applies and the assignment is a warning.
+      {
+        line: 5,
+        ok: true,
+        ref: 'FAST-1',
+        summary: 'Noted FAST-1',
+        warnings: ['not assigned: nobody called @E1'],
+      },
+    ]);
+    expect(body).toMatchObject({ opened: 3, updated: 1, failed: 1 });
+    expect((await actCount()) - before).toBe(4);
+    expect(formatPostResults(text, body).split('\n')[0]).toBe(
+      'ok    Opened FAST-1 · A · Unknown owner  (not assigned: nobody called @E1)',
+    );
+
+    const items = (await get<WorkItemsResponse>(sophie, '/work-lists/FAST/items')).body.items;
+    const of = (ref: string) => items.find((i) => i.ref === ref)!;
+    // Everything else on the line was filed; only the assignment was left out.
+    expect(of('FAST-1')).toMatchObject({ assignee: null, location: 'U12' });
+    expect(of('FAST-2').assignee).toBeNull();
+    // A two-word name is the person, and what follows it is still read.
+    expect(of('FAST-3')).toMatchObject({
+      assignee: { id: pauline.personId, name: 'Pauline Besson' },
+      location: 'U55',
+    });
+    const detail = await get<WorkItemDetail>(sophie, '/work-items/FAST-1');
+    expect(detail.body.evidence).toBe('MEASURED: 0 V on pin 3');
   });
 });

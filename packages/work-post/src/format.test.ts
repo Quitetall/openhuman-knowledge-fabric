@@ -95,9 +95,15 @@ describe('posted lines', () => {
     const text = 'A New finding @me\nSOMA-4 close:\n\nSOMA-5 note: checked';
     const out = formatPostResults(text, {
       results: [
-        { line: 1, ok: true, ref: 'SOMA-13', summary: 'Opened SOMA-13 · A · New finding' },
+        {
+          line: 1,
+          ok: true,
+          ref: 'SOMA-13',
+          summary: 'Opened SOMA-13 · A · New finding',
+          warnings: [],
+        },
         { line: 2, ok: false, error: 'SOMA-4 close: needs evidence after it.' },
-        { line: 4, ok: true, ref: 'SOMA-5', summary: 'Noted SOMA-5' },
+        { line: 4, ok: true, ref: 'SOMA-5', summary: 'Noted SOMA-5', warnings: [] },
       ],
       opened: 1,
       updated: 1,
@@ -109,6 +115,36 @@ describe('posted lines', () => {
       'ok    Opened SOMA-13 · A · New finding',
       'FAIL  line 2 "SOMA-4 close:" — SOMA-4 close: needs evidence after it.',
       'ok    Noted SOMA-5',
+    ]);
+  });
+
+  it('says what a line did not do on its own ok line', () => {
+    const out = formatPostResults('A Bad owner @E1\nSOMA-4 @E1 @x note: y', {
+      results: [
+        {
+          line: 1,
+          ok: true,
+          ref: 'SOMA-7',
+          summary: 'Opened SOMA-7 · A · Bad owner',
+          warnings: ['not assigned: nobody called @E1'],
+        },
+        {
+          line: 2,
+          ok: true,
+          ref: 'SOMA-4',
+          summary: 'Noted SOMA-4',
+          warnings: ['not assigned: nobody called @E1', 'second warning'],
+        },
+      ],
+      opened: 1,
+      updated: 1,
+      closed: 0,
+      reopened: 0,
+      failed: 0,
+    });
+    expect(out.split('\n')).toEqual([
+      'ok    Opened SOMA-7 · A · Bad owner  (not assigned: nobody called @E1)',
+      'ok    Noted SOMA-4  (not assigned: nobody called @E1; second warning)',
     ]);
   });
 });

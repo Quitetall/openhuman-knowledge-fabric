@@ -43,6 +43,7 @@ export const HELP_TEXT = [
   'close, fixed, wontfix, withdraw, reopen, note and ev: take everything to the end of the line.',
   'at: runs to the next @person, verb or cat. A leading A, B or C needs a space.',
   '@person is @me, a handle or a name of up to 4 words (@Pauline Besson at: U55), ended by a verb.',
+  'A new item whose @person matches nobody is still filed, unassigned, with a warning.',
   'Verbs are not case sensitive and the colon may be left out; "- " bullets are fine.',
   'A line that cannot be read exactly is refused with a reason; nothing is guessed.',
 ].join('\n');

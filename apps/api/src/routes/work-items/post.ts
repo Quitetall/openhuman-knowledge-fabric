@@ -5,7 +5,11 @@
  *
  * A line is one transaction. An update line becomes at most one `update_work_item` (its fields
  * and note together) and then one `close_work_item` or `reopen_work_item`; when the close is
- * refused the update is rolled back with it, so a line either happened or did not. Every act is
+ * refused the update is rolled back with it, so a line either happened or did not.
+ *
+ * A finding is never lost over a name. An `@name` that matches nobody, or several people, leaves
+ * the item unassigned and the line ok, with a warning that says so; only an update line whose one
+ * operation is that assignment is refused, because it would do nothing. Every act is
  * the caller's own — a person's, or their agent's under a delegated token (ADR 0035), whose
  * participation the database records from the attestation the caller carries.
  */
@@ -27,7 +31,7 @@ import {
 } from '@kf/work-post';
 import type { Caller } from '../actions/contracts.js';
 import { actionRejectionBody } from '../actions/errors.js';
-import { resolvePerson, type KnownPerson } from './people.js';
+import { resolvePerson, type KnownPerson, type Resolution } from './people.js';
 import { itemIdByRef, visiblePeople } from './queries.js';
 
 export interface PostDependencies {
@@ -153,12 +157,11 @@ export async function applyPost(
     people = { all, me: all.find((p) => p.id === caller.actorId)?.name ?? 'you' };
     return people;
   };
-  const person = async (raw: string): Promise<{ id: string; name: string }> => {
+  const person = async (raw: string): Promise<Resolution> => {
     const known = await loadPeople();
-    const found = resolvePerson(raw, known.all, { id: caller.actorId, name: known.me });
-    if (!found.ok) throw new LineRefused(found.message);
-    return found;
+    return resolvePerson(raw, known.all, { id: caller.actorId, name: known.me });
   };
+  const notAssigned = (who: Resolution & { ok: false }): string => `not assigned: ${who.reason}`;
 
   const request = (act: PlannedAct): ActionRequest => ({
     actionType: act.actionType,
@@ -188,12 +191,17 @@ export async function applyPost(
   for (const line of parsed) {
     try {
       if (line.kind === 'error') throw new LineRefused(line.message);
+      const warnings: string[] = [];
       if (line.kind === 'open') {
         const payload: Payload = { title: line.title };
         if (line.category !== undefined) payload['category'] = line.category;
         if (line.location !== undefined) payload['location'] = line.location;
         if (line.evidence !== undefined) payload['evidence'] = line.evidence;
-        if (line.assignee !== undefined) payload['assignee'] = (await person(line.assignee)).id;
+        if (line.assignee !== undefined) {
+          const who = await person(line.assignee);
+          if (who.ok) payload['assignee'] = who.id;
+          else warnings.push(notAssigned(who));
+        }
         const [opened] = await inOneTransaction(async () => [
           { actionType: 'open_work_item', targetIds: [list.id], payload },
         ]);
@@ -204,6 +212,7 @@ export async function applyPost(
           ok: true,
           ref,
           summary: `Opened ${ref} · ${line.category ?? 'B'} · ${truncate(line.title, ROW_TITLE_CHARS)}`,
+          warnings,
         });
         continue;
       }
@@ -217,8 +226,14 @@ export async function applyPost(
         switch (op.op) {
           case 'assign': {
             const who = await person(op.person);
-            payload['assignee'] = who.id;
-            parts.push(`assigned ${who.name}`);
+            if (who.ok) {
+              payload['assignee'] = who.id;
+              parts.push(`assigned ${who.name}`);
+            } else if (line.ops.length === 1) {
+              throw new LineRefused(who.message);
+            } else {
+              warnings.push(notAssigned(who));
+            }
             break;
           }
           case 'category':
@@ -265,7 +280,7 @@ export async function applyPost(
           : parts.length === 1 && parts[0] === 'noted'
             ? `Noted ${ref}`
             : `Updated ${ref} · ${parts.join(', ')}`;
-      results.push({ line: line.line, ok: true, ref, summary });
+      results.push({ line: line.line, ok: true, ref, summary, warnings });
     } catch (error: unknown) {
       counts.failed += 1;
       results.push({ line: line.line, ok: false, error: lineError(error, line.line, deps) });

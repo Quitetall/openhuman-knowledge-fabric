@@ -88,7 +88,17 @@ export interface WorkItemDetail {
 
 /** POST /work-lists/:key/post */
 export type PostLineResult =
-  | { readonly line: number; readonly ok: true; readonly ref: string; readonly summary: string }
+  | {
+      readonly line: number;
+      readonly ok: true;
+      readonly ref: string;
+      readonly summary: string;
+      /**
+       * What the line asked for and did not get, while the rest applied: an `@name` that matched
+       * nobody or several people (`not assigned: nobody called @E1`). Empty when none.
+       */
+      readonly warnings: readonly string[];
+    }
   | { readonly line: number; readonly ok: false; readonly error: string };
 
 export interface PostResponse {

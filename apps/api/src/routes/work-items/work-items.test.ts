@@ -108,16 +108,32 @@ describe('@name', () => {
     expect(resolve('SÉBASTIEN.B')).toMatchObject({ ok: true, id: '3' });
   });
 
+  it('takes a full name of several words, as the parser now gives it', () => {
+    expect(resolve('Pauline Besson')).toEqual({ ok: true, id: '1', name: 'Pauline Besson' });
+    expect(resolve('pauline  besson')).toMatchObject({ ok: true, id: '1' });
+    expect(resolve('Sebastien Bonnefoy')).toMatchObject({ ok: true, id: '3' });
+    // A unique prefix of the full name, and a two-word name that is a prefix of two people.
+    expect(resolve('Pauline B')).toMatchObject({ ok: true, id: '1' });
+    expect(resolve('Pierre Besson')).toMatchObject({ ok: true, id: '4' });
+    expect(resolve('Paul Martin Jr')).toMatchObject({
+      ok: false,
+      reason: 'nobody called @Paul Martin Jr',
+    });
+  });
+
   it('refuses ambiguous and unknown names, naming the candidates', () => {
+    // `message` refuses a line; `reason` is the short clause a warning says it with.
     expect(resolve('pa')).toEqual({
       ok: false,
       message:
         '@pa matches 2 people: Pauline Besson (@pbesson), Paul Martin (@paul.martin). ' +
         'Write more of the name.',
+      reason: '@pa matches 2 people: Pauline Besson (@pbesson), Paul Martin (@paul.martin)',
     });
     expect(resolve('zed')).toEqual({
       ok: false,
       message: 'Nobody called @zed is visible to you in this organization.',
+      reason: 'nobody called @zed',
     });
   });
 
