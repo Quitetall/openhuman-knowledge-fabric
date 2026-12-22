@@ -6,7 +6,7 @@ import {
   type ActionReceiptReader,
   type ActionRequest,
 } from '@kf/actions';
-import { insertAccessGrant, readGranted } from '@kf/authorization';
+import { insertAccessGrant, readGranted, readGrantedSubset } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import { createControlledObject, objectTitleProblem } from '@kf/record-atoms';
 
@@ -23,7 +23,9 @@ import { createControlledObject, objectTitleProblem } from '@kf/record-atoms';
  *   - `update_work_item` — any of title, body, category, location, assignee, evidence, and/or a
  *     note. A note-only update is a comment: the note lives in the act.
  *   - `close_work_item` — resolution `fixed` (the default), `wont_fix`, `duplicate` or
- *     `withdrawn`, each with what it needs; and the independent close.
+ *     `withdrawn`, each with what it needs; and the independent close. A duplicate is recorded
+ *     against the root of its target's duplicate chain, and one that would leave the defect with
+ *     no open item (a cycle) is refused.
  *   - `reopen_work_item` — with a reason.
  *
  * Every refusal is `precondition_failed` (HTTP 422) with a sentence that names what is missing,
@@ -299,7 +301,104 @@ async function duplicateTarget(
     );
   }
   if (found.id === item.id) refuse(`${ref} cannot be a duplicate of itself.`);
-  return found.id;
+  return duplicateRoot(tx, request, item, found.id);
+}
+
+/** One step of a duplicate chain: an item, how it stands, and the item it repeats, if any. */
+export interface DuplicateLink extends Record<string, unknown> {
+  readonly id: string;
+  readonly key: string;
+  readonly number: number;
+  readonly state: string;
+  readonly resolution: WorkItemResolution | null;
+  readonly duplicate_of: string | null;
+}
+
+/**
+ * The duplicate chain from `startId`: the item, then the item each closed duplicate repeats, up to
+ * the first that is not a closed duplicate (the root) or back to one already in the chain (a
+ * loop). One statement; row security bounds it, so an item the actor cannot see ends it.
+ */
+export async function duplicateChain(tx: Tx, startId: string): Promise<DuplicateLink[]> {
+  return tx.query<DuplicateLink>(
+    `with recursive chain (id, key, number, state, resolution, duplicate_of, depth, path) as (
+       select i.id, l.key, i.number, o.lifecycle_state, i.resolution, i.duplicate_of, 0,
+              array[i.id]
+         from work.work_item i
+         join work.work_list l on l.id = i.list_id
+         join core.object o on o.id = i.id
+        where i.id = $1
+       union all
+       select n.id, c.key, n.number, no.lifecycle_state, n.resolution, n.duplicate_of,
+              c.depth + 1, c.path || n.id
+         from chain c
+         join work.work_item n on n.id = c.duplicate_of
+         join core.object no on no.id = n.id
+        where c.state = 'closed' and c.resolution = 'duplicate'
+          and not n.id = any(c.path) and c.depth < 1000
+     )
+     select id, key, number, state, resolution, duplicate_of from chain order by depth`,
+    [startId],
+  );
+}
+
+/** `SOMA-1`, `SOMA-1 and SOMA-2`, `SOMA-1, SOMA-2 and SOMA-3`. */
+function andList(refs: readonly string[]): string {
+  return refs.length <= 1
+    ? (refs[0] ?? '')
+    : `${refs.slice(0, -1).join(', ')} and ${refs[refs.length - 1]!}`;
+}
+
+/**
+ * The item a duplicate of `targetId` is recorded against: the root of the target's duplicate
+ * chain, so a duplicate of a duplicate points at the item that stands for the defect. Refused when
+ * the root is the item being closed (closing it would leave the defect with no open item), or when
+ * the chain loops among closed items. A root closed as fixed, won't fix or withdrawn is allowed.
+ * An item the actor cannot read ends the chain where they can still see it.
+ */
+async function duplicateRoot(
+  tx: Tx,
+  request: ActionRequest,
+  item: ItemRow,
+  targetId: string,
+): Promise<string> {
+  const chain = await duplicateChain(tx, targetId);
+  if (chain.length === 0) return targetId;
+  const readable = new Set(
+    (
+      await readGrantedSubset(
+        tx,
+        { actorId: request.actorId, organizationId: request.organizationId },
+        chain.slice(1),
+      )
+    ).map((link) => link.id),
+  );
+  const seen = [chain[0]!];
+  for (const link of chain.slice(1)) {
+    if (!readable.has(link.id)) break;
+    seen.push(link);
+  }
+  const refOf = (link: DuplicateLink) => workItemRef(link.key, link.number);
+  const root = seen[seen.length - 1]!;
+  if (root.id === item.id) {
+    const via = seen.slice(1, -1).map(refOf);
+    refuse(
+      `${refOf(seen[0]!)} is already closed as a duplicate of ${refOf(root)}` +
+        `${via.length === 0 ? '' : ` (through ${andList(via)})`}; one of them must stay open.`,
+      { field: 'duplicate_of', rule: 'duplicate_cycle' },
+    );
+  }
+  if (root.state === 'closed' && root.resolution === 'duplicate') {
+    const start = seen.findIndex((link) => link.id === root.duplicate_of);
+    if (start >= 0) {
+      refuse(
+        `${andList(seen.slice(start).map(refOf))} are closed as duplicates of one another, so ` +
+          'none of them is open; reopen one of them first.',
+        { field: 'duplicate_of', rule: 'duplicate_cycle' },
+      );
+    }
+  }
+  return root.id;
 }
 
 // ── create_work_list ─────────────────────────────────────────────────────────────────────────
@@ -631,6 +730,11 @@ async function closeOf(
       { field: 'reason' },
     );
   }
+  if (resolution === 'duplicate' && !checkState) {
+    // Under the lock, duplicate closes on one list take turns, so two people closing each item as
+    // a duplicate of the other at once cannot both pass: the second sees the first's close.
+    await tx.query('select id from work.work_list where id = $1 for update', [item.list_id]);
+  }
   const duplicateOf =
     resolution === 'duplicate'
       ? await duplicateTarget(tx, request, item, payload?.['duplicate_of'])
@@ -753,6 +857,38 @@ const itemReceipt: ActionReceiptReader = async (tx, actionId) => {
   };
 };
 
+/**
+ * A close's receipt adds, for a duplicate, the item it was recorded against and how that stands,
+ * so a surface can say when the duplicate was followed to its root or its root is closed:
+ * `duplicateOf: 'SOMA-12'`, `duplicateOfState: 'closed'`, `duplicateOfResolution: 'fixed'`.
+ */
+const closeReceipt: ActionReceiptReader = async (tx, actionId) => {
+  const receipt = await itemReceipt(tx, actionId);
+  const itemId = receipt['itemId'];
+  if (typeof itemId !== 'string') return receipt;
+  const root = await tx.maybeOne<{
+    key: string;
+    number: number;
+    state: string;
+    resolution: string | null;
+  }>(
+    `select l.key, d.number, o.lifecycle_state as state, d.resolution
+       from work.work_item i
+       join work.work_item d on d.id = i.duplicate_of
+       join work.work_list l on l.id = d.list_id
+       join core.object o on o.id = d.id
+      where i.id = $1`,
+    [itemId],
+  );
+  if (root === undefined) return receipt;
+  return {
+    ...receipt,
+    duplicateOf: workItemRef(root.key, root.number),
+    duplicateOfState: root.state,
+    duplicateOfResolution: root.resolution,
+  };
+};
+
 export const WORK_ITEM_MATERIALIZERS: Readonly<Record<string, ActionMaterializer>> = {
   create_work_list: createWorkList,
   open_work_item: openWorkItem,
@@ -772,6 +908,6 @@ export const WORK_ITEM_RECEIPTS: Readonly<Record<string, ActionReceiptReader>> =
   create_work_list: itemReceipt,
   open_work_item: itemReceipt,
   update_work_item: itemReceipt,
-  close_work_item: itemReceipt,
+  close_work_item: closeReceipt,
   reopen_work_item: itemReceipt,
 };

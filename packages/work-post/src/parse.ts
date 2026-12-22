@@ -41,9 +41,12 @@ export const HELP_TEXT = [
   '  @person (assign)  cat A|B|C         at: place           ev: evidence',
   'Several verbs may share a line: SOMA-3 cat A @me note: needs a new part',
   'close, fixed, wontfix, withdraw, reopen, note and ev: take everything to the end of the line.',
-  'at: runs to the next @person, verb or cat. @me is you. A leading A, B or C needs a space.',
+  'at: runs to the next @person, verb or cat. A leading A, B or C needs a space.',
+  '@person is @me, a handle or a name of up to 4 words (@Pauline Besson at: U55), ended by a verb.',
+  'A new item whose @person matches nobody is still filed, unassigned, with a warning.',
   'Verbs are not case sensitive and the colon may be left out; "- " bullets are fine.',
   'A line that cannot be read exactly is refused with a reason; nothing is guessed.',
+  'Post findings straight away: the answer flags likely duplicates, with the line that merges them.',
 ].join('\n');
 
 const KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
@@ -92,13 +95,20 @@ function verbKey(word: string): string {
 
 const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', ')']);
 
-function cleanAssignee(word: string): string | undefined {
+function withoutTrailingPunctuation(text: string): string {
   // A linear walk, not /[...]+$/: that regex is quadratic on a long run of punctuation.
-  let end = word.length;
-  while (end > 0 && TRAILING_PUNCTUATION.has(word[end - 1]!)) end--;
-  const w = word.slice(0, end);
+  let end = text.length;
+  while (end > 0 && TRAILING_PUNCTUATION.has(text[end - 1]!)) end--;
+  return text.slice(0, end);
+}
+
+function cleanAssignee(word: string): string | undefined {
+  const w = withoutTrailingPunctuation(word);
   return /^@[^\s@]+$/.test(w) ? w.slice(1) : undefined;
 }
+
+/** A name is at most this many words: `@Anne Marie de Vries`. */
+export const MAX_NAME_WORDS = 4;
 
 function isCategory(word: string | undefined): word is string {
   return word !== undefined && /^[ABCabc]$/.test(word);
@@ -206,8 +216,10 @@ function parseOps(s: string, defaultListKey: string | undefined, refText: string
     if (who !== undefined) {
       const dup = mark('assign', 'An assignee');
       if (dup) return fail(dup);
-      ops.push({ op: 'assign', person: who });
-      i++;
+      const name = nameAt(s, ws, i);
+      if (!name.ok) return name;
+      ops.push({ op: 'assign', person: name.value.name });
+      i = name.value.next;
       continue;
     }
     if (w.text.startsWith('@')) {
@@ -314,6 +326,51 @@ function isStopper(ws: Word[], i: number): boolean {
   return false;
 }
 
+/**
+ * Does the word at ws[i] end an @name? Another @word, any verb (with or without its colon, as an
+ * update line reads verbs), `cat X` and `dup KEY-N` do; a bare `cat` or `dup` without what it
+ * takes is part of the name.
+ */
+function endsName(ws: Word[], i: number): boolean {
+  const w = ws[i]!.text;
+  if (w.startsWith('@')) return true;
+  const lv = leadingVerb(w);
+  if (lv === undefined) return false;
+  if (lv.colon) return true;
+  const next = ws[i + 1]?.text;
+  if (lv.verb === 'category') return isCategory(next);
+  if (lv.verb === 'dup') return next !== undefined && (KEY_SHAPED.test(next) || /^\d+$/.test(next));
+  return true;
+}
+
+/**
+ * The @name whose first word is ws[i] (already a usable @word): that word and every word after it
+ * up to the next word that ends a name, or the end of the line. `@me` is always one word. The
+ * name keeps the words' own spelling, single-spaced, without trailing punctuation.
+ */
+function nameAt(s: string, ws: Word[], i: number): Result<{ name: string; next: number }> {
+  const first = cleanAssignee(ws[i]!.text)!;
+  let next = i + 1;
+  if (first.toLowerCase() !== 'me') {
+    while (next < ws.length && !endsName(ws, next)) next++;
+  }
+  const count = next - i;
+  if (count > MAX_NAME_WORDS) {
+    const shown = ws
+      .slice(i, i + MAX_NAME_WORDS + 1)
+      .map((w) => w.text)
+      .join(' ');
+    const more = count > MAX_NAME_WORDS + 1 ? ' …' : '';
+    return fail(
+      `"${shown}${more}" is more than ${String(MAX_NAME_WORDS)} words for a name. ` +
+        'Put at:, ev: or a verb after the name.',
+    );
+  }
+  if (count === 1) return { ok: true, value: { name: first, next } };
+  const raw = s.slice(ws[i]!.start + 1, ws[next - 1]!.end).replace(/\s+/g, ' ');
+  return { ok: true, value: { name: withoutTrailingPunctuation(raw), next } };
+}
+
 function parseOpen(text: string): LineBody {
   let rest = text;
   let category: Category | undefined;
@@ -351,8 +408,10 @@ function parseOpen(text: string): LineBody {
       if (out.assignee !== undefined) {
         return { kind: 'error', message: 'Two people are named with @; an item has one assignee.' };
       }
-      out.assignee = cleanAssignee(w.text)!;
-      i++;
+      const name = nameAt(rest, ws, i);
+      if (!name.ok) return { kind: 'error', message: name.message };
+      out.assignee = name.value.name;
+      i = name.value.next;
     } else if (kind === 'ev') {
       const lv = leadingVerb(w.text)!;
       const ev = rest.slice(w.end - lv.rest.length).trim();

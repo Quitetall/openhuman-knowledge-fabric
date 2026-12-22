@@ -20,7 +20,12 @@
  *   - MCP reaches no general write: the closed list is the only one, and an act outside it fails
  *     schema validation before anything is sent;
  *   - another organization's records are not found through MCP, exactly as an id that exists
- *     nowhere, and its words are not found or counted.
+ *     nowhere, and its words are not found or counted;
+ *   - work items (KF-ADR-0044): an agent files, notes and closes many items in one call, each
+ *     line the person's act with the agent's participation, and reads a list, an item and the
+ *     report in one call each, in short lines; the post grammar is in the tool's description;
+ *     and `kf items` does the same over the same API with the person's own token, finding the
+ *     organization itself.
  */
 
 import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
@@ -37,11 +42,13 @@ import { InMemoryObjectStore } from '@kf/artifacts';
 import { LocalAttestor, TokenVerifier, linkIdentity } from '@kf/authorization';
 import { createPool, withTransaction, type Pool } from '@kf/database';
 import { AGENT_ACT_NAMES } from '@kf/domain';
+import { HELP_TEXT } from '@kf/work-post';
 import { createAttestorServer } from '../../apps/attestor/src/server.js';
 import { buildApp } from '../../apps/api/src/app.js';
 import { runDeclareAgent } from '../../apps/api/src/admin/declare-agent.js';
 import { FabricApi } from '../../apps/mcp/src/api.js';
 import { KF_MCP_TOOLS, createKfMcpServer } from '../../apps/mcp/src/server.js';
+import { runWorkCommand } from '../../apps/api/src/work-items/cli.js';
 import {
   bindContext,
   createObject,
@@ -248,7 +255,7 @@ afterAll(async () => {
 });
 
 describe('the tool surface is closed', () => {
-  it('lists exactly the nine tools, and none that verifies, confirms or writes generally', async () => {
+  it('lists exactly the thirteen tools, and none that verifies, confirms or writes generally', async () => {
     const client = await mcpWith(() => delegated());
     const { tools } = await client.listTools();
     expect(tools.map((tool: { name: string }) => tool.name).sort()).toEqual(
@@ -688,5 +695,167 @@ describe('another organization, through MCP', () => {
     const answer = await call(client, 'search', { query: WORD });
     expect(answer.isError).toBe(true);
     expect([401, 404]).toContain((answer.structuredContent as { status: number }).status);
+  });
+});
+
+describe('work items through MCP', () => {
+  const textOf = (answer: ToolAnswer): string => answer.content[0]?.text ?? '';
+
+  it('teaches the post grammar in the tool list alone', async () => {
+    const client = await mcpWith(() => delegated());
+    const { tools } = await client.listTools();
+    const post = tools.find((tool: { name: string }) => tool.name === 'items_post') as
+      { description?: string } | undefined;
+    expect(post?.description).toContain(HELP_TEXT);
+  });
+
+  it('files, notes and closes many items in one call each, as the person with the agent', async () => {
+    const created = await asPerson('POST', '/actions/create_work_list', reviewer(), {
+      targetIds: [],
+      payload: { key: 'MCPW', title: 'Bench findings' },
+      idempotencyKey: `work-list-${randomUUID()}`,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const client = await mcpWith(() => delegated());
+
+    // A newcomer's first read: the empty list, and the cursor to ask from.
+    const empty = textOf(await call(client, 'items', { key: 'MCPW' }));
+    expect(empty).toMatch(/^MCPW: no items\.\ncursor \d{4}-\d{2}-\d{2}T/);
+
+    // Filing six findings: one call.
+    const filed = await call(client, 'items_post', {
+      key: 'MCPW',
+      text: [
+        'A Rail droops under load @me at: bench 4 ev: MEASURED: 3.21 V at 2 A',
+        'B Loose J3 connector',
+        'B Ch 7 noise above floor',
+        'C Silkscreen typo on R12',
+        'C Missing test point on +5V',
+        'B Fan header unpopulated',
+      ].join('\n'),
+    });
+    expect(filed.isError).not.toBe(true);
+    expect(textOf(filed).split('\n')).toEqual([
+      'ok    Opened MCPW-1 · A · Rail droops under load',
+      'ok    Opened MCPW-2 · B · Loose J3 connector',
+      'ok    Opened MCPW-3 · B · Ch 7 noise above floor',
+      'ok    Opened MCPW-4 · C · Silkscreen typo on R12',
+      'ok    Opened MCPW-5 · C · Missing test point on +5V',
+      'ok    Opened MCPW-6 · B · Fan header unpopulated',
+      'MCPW: 6 open (A 1 · B 3 · C 2) · 0 closed',
+    ]);
+
+    // Closing, noting and refusing, six lines: one call. The category A fixed close by its own
+    // filer is refused (an agent acting for the filer is the filer); the others apply.
+    const moved = await call(client, 'items_post', {
+      key: 'MCPW',
+      text: [
+        'MCPW-1 fixed: MEASURED: 3.30 V at 2 A after the regulator swap',
+        'MCPW-2 fixed: MEASURED: J3 reseated, 40 insertions without a drop',
+        'MCPW-3 note: reproduced on a second board',
+        'MCPW-4 wontfix: cosmetic; the fab note covers it',
+        '5 dup MCPW-2',
+        'MCPW-6 withdraw: populated on the production BOM',
+      ].join('\n'),
+    });
+    expect(textOf(moved).split('\n')).toEqual([
+      'FAIL  line 1 "MCPW-1 fixed: MEASURED: 3.30 V at 2 A after the…" — ' +
+        'Category A needs someone other than Performer to close it as fixed.',
+      'ok    Closed MCPW-2 as fixed',
+      'ok    Noted MCPW-3',
+      "ok    Closed MCPW-4 as won't fix",
+      // MCPW-2 was fixed two lines up: the answer says the duplicate's target is closed.
+      'ok    Closed MCPW-5 as duplicate of MCPW-2 (MCPW-2 is closed: fixed)',
+      'ok    Withdrew MCPW-6',
+      'MCPW: 2 open (A 1 · B 1) · 4 closed',
+    ]);
+
+    // Every act is the person's, with the agent's participation.
+    const id = await withTransaction(
+      h.adminPool,
+      async (tx) =>
+        (
+          await tx.one<{ id: string }>(
+            `select i.id from work.work_item i join work.work_list l on l.id = i.list_id
+            where l.key = 'MCPW' and i.number = 3`,
+          )
+        ).id,
+    );
+    expect(await ledger(id)).toEqual([
+      { action_type: 'open_work_item', actor_id: f.performerId, agent_participation: AGENT },
+      { action_type: 'update_work_item', actor_id: f.performerId, agent_participation: AGENT },
+    ]);
+
+    // Reading: the list, one item and the status, one call each, in short lines.
+    const open = textOf(await call(client, 'items', { key: 'MCPW', state: 'open' }));
+    expect(open.split('\n').slice(0, -1)).toEqual([
+      'MCPW-1  A  open  Rail droops under load  @Performer  · Performer opened it (via mcp-colleague-agent)',
+      'MCPW-3  B  open  Ch 7 noise above floor  · Performer noted: reproduced on a second board (via mcp-colleague-agent)',
+    ]);
+    // Everything, one call: what a verifier would otherwise read item by item.
+    const full = textOf(await call(client, 'items', { key: 'MCPW', full: true })).split('\n');
+    expect(full.slice(0, 5)).toEqual([
+      'MCPW-1  A  open  Rail droops under load  @Performer',
+      '  at: bench 4',
+      '  ev: MEASURED: 3.21 V at 2 A',
+      'MCPW-3  B  open  Ch 7 noise above floor',
+      '  latest: Performer: noted: reproduced on a second board (via mcp-colleague-agent)',
+    ]);
+    expect(full).toContain(
+      '  closed: fixed by Performer: MEASURED: J3 reseated, 40 insertions without a drop',
+    );
+    expect(full.at(-1)).toMatch(/^cursor \d{4}-/);
+    const item = textOf(await call(client, 'item', { ref: 'MCPW-5' }));
+    expect(item).toContain('closed    duplicate of MCPW-2, by Performer');
+    expect(item).toContain(
+      'Performer closed it as a duplicate of MCPW-2 (via mcp-colleague-agent)',
+    );
+    const report = textOf(await call(client, 'items_report', { key: 'MCPW' }));
+    expect(report).toContain('# MCPW — Bench findings');
+    expect(report).toContain('2 open (A 1 · B 1) · 4 closed');
+    expect(report).toContain(
+      '- MCPW-5 → duplicate of MCPW-2 (closed: fixed) · MCPW-6 withdrawn: populated on the production BOM',
+    );
+  });
+
+  it('a list the person cannot read is not found, in one short line', async () => {
+    const client = await mcpWith(() => delegated());
+    const answer = await call(client, 'items_report', { key: 'NOSUCH' });
+    expect(answer.isError).toBe(true);
+    expect(textOf(answer)).toBe('404 not_found: No list NOSUCH is visible to your person.');
+  });
+
+  it('kf items posts and reads over the same API, with nothing but a token source and the API', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'kf-items-cli-'));
+    try {
+      const out: string[] = [];
+      const err: string[] = [];
+      const run = (...argv: string[]) =>
+        runWorkCommand(argv[0] === 'item' ? 'item' : 'items', argv.slice(1), {
+          env: { XDG_CONFIG_HOME: home, KF_API: apiUrl.origin, KF_TOKEN_COMMAND: 'own-token' },
+          stdout: { write: (text: string) => out.push(text) },
+          stderr: { write: (text: string) => err.push(text) },
+          readStdin: () => Promise.resolve(''),
+          fetch,
+          runTokenCommand: () => own(),
+        });
+      const posted = await run('items', 'post', 'MCPW', 'C Label the test points', 'MCPW-3 @me');
+      expect(posted, err.join('')).toBe(0);
+      expect(out.join('')).toBe(
+        'ok    Opened MCPW-7 · C · Label the test points\nok    Updated MCPW-3 · assigned you\n' +
+          'MCPW: 3 open (A 1 · B 1 · C 1) · 4 closed\n',
+      );
+      out.length = 0;
+      expect(await run('items', 'MCPW', '--open', '--mine'), err.join('')).toBe(0);
+      expect(out.join('')).toBe(
+        'MCPW-1  A  open  Rail droops under load  @Performer  · Performer opened it (via mcp-colleague-agent)\n' +
+          'MCPW-3  B  open  Ch 7 noise above floor  @Performer  · Performer assigned Performer\n',
+      );
+      out.length = 0;
+      expect(await run('item', 'MCPW-7')).toBe(0);
+      expect(out.join('')).toMatch(/^MCPW-7 {2}C {2}open {2}Label the test points\n/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

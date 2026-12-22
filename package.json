@@ -85,6 +85,7 @@
     "@kf/retrieval": "workspace:*",
     "@kf/search": "workspace:*",
     "@kf/work-control": "workspace:*",
+    "@kf/work-post": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@testcontainers/postgresql": "^12.1.0",

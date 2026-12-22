@@ -15,6 +15,10 @@
  *   5. An agent acting for a person opens and closes in one call each, and cannot create a list —
  *      refused by the act, and by the database when the act forgets (KF-WORK-001). An item
  *      classified below its list is refused by the database (KF-WORK-002).
+ *   6. A duplicate never leaves a defect with no open item: a duplicate of a duplicate is recorded
+ *      against the chain's root; closing an item as a duplicate of its own duplicate is refused,
+ *      also when two people do it to each other at the same moment; a loop already on record is
+ *      refused by name; a duplicate of an item closed as fixed is allowed, and its receipt says so.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -30,6 +34,8 @@ import { attestationFor, issueAttestation, withTransaction, type Tx } from '@kf/
 import { createFabricDispatcher, fabricDispatcherOptions } from '@kf/orchestrator';
 import { createControlledObject } from '@kf/record-atoms';
 import { actionRejectionBody } from '../../apps/api/src/routes/actions/errors.js';
+import { reportRows } from '../../apps/api/src/routes/work-items/queries.js';
+import { buildReport } from '../../apps/api/src/routes/work-items/report.js';
 import { runDeclareAgent } from '../../apps/api/src/admin/declare-agent.js';
 import { bindReader, seedFixtures, startHarness, type Fixtures, type Harness } from './harness.js';
 import { enrolPerson } from './people.js';
@@ -247,6 +253,29 @@ describe('a work item moves open ⇄ closed, one act per move', () => {
   });
 });
 
+describe('the report’s Latest is the newest act that carries text', () => {
+  it('shows a reopened item its reason, and a later note replaces it', async () => {
+    const { id } = await openItem(member, soma, { title: 'Latest line probe' });
+    const latest = async () => {
+      const rows = await withTransaction(h.adminPool, (tx) => reportRows(tx, soma));
+      const report = buildReport({ key: 'SOMA', title: 'T' }, rows, new Date());
+      return report.openItems.find(
+        (i) => i.ref === `SOMA-${String(rows.find((r) => r.id === id)!.number)}`,
+      )!.latest;
+    };
+    expect(await latest()).toBeNull();
+    await act(member, 'update_work_item', [id], { note: 'first look' });
+    expect((await latest())!.text).toBe('noted: first look');
+    await act(member, 'close_work_item', [id], { evidence: 'MEASURED: fixed' });
+    await act(reviewer(), 'reopen_work_item', [id], {}, 'wrong pin');
+    expect((await latest())!.text).toBe('reopened it: wrong pin');
+    await act(member, 'update_work_item', [id], { category: 'a' });
+    expect((await latest())!.text).toBe('reopened it: wrong pin');
+    await act(member, 'update_work_item', [id], { note: 'pin 3 rechecked' });
+    expect((await latest())!.text).toBe('noted: pin 3 rechecked');
+  });
+});
+
 describe('every refusal is a 422 that says what is missing', () => {
   let item: string;
   let ref: string;
@@ -338,6 +367,110 @@ describe('every refusal is a 422 that says what is missing', () => {
   });
 });
 
+describe('a duplicate never leaves its defect with no open item', () => {
+  const refOf = (opened: { receipt?: Readonly<Record<string, unknown>> | undefined }) =>
+    opened.receipt!['ref'] as string;
+  const dup = (who: Person, id: string, of: string) =>
+    act(who, 'close_work_item', [id], { resolution: 'duplicate', duplicate_of: of });
+
+  it('records a duplicate of a duplicate against the root, and the receipt names it', async () => {
+    const root = await openItem(member, soma, { title: 'Chain root' });
+    const middle = await openItem(member, soma, { title: 'Chain middle' });
+    const last = await openItem(member, soma, { title: 'Chain last' });
+    await dup(member, middle.id, refOf(root));
+    const closed = await dup(member, last.id, refOf(middle));
+    expect((await itemRow(last.id)).duplicate_of).toBe(root.id);
+    expect(closed.receipt).toMatchObject({
+      ref: refOf(last),
+      state: 'closed',
+      duplicateOf: refOf(root),
+      duplicateOfState: 'open',
+      duplicateOfResolution: null,
+    });
+  });
+
+  it('refuses closing an item as a duplicate of its own duplicate: one must stay open', async () => {
+    const a = await openItem(member, soma, { title: 'Cycle A' });
+    const b = await openItem(member, soma, { title: 'Cycle B' });
+    await dup(member, a.id, refOf(b));
+    const refused = await refusal(dup(member, b.id, refOf(a)));
+    expect(refused).toMatchObject({ status: 422, failure: 'precondition_failed' });
+    expect(refused.message).toBe(
+      `${refOf(a)} is already closed as a duplicate of ${refOf(b)}; one of them must stay open.`,
+    );
+    expect((await itemRow(b.id)).state).toBe('open');
+  });
+
+  it('refuses the cycle through a longer chain too, naming the items between', async () => {
+    // x repeats y while y is open; then y is closed as a duplicate of z: x → y → z.
+    const x = await openItem(member, soma, { title: 'Long cycle X' });
+    const y = await openItem(member, soma, { title: 'Long cycle Y' });
+    const z = await openItem(member, soma, { title: 'Long cycle Z' });
+    await dup(member, x.id, refOf(y));
+    await dup(member, y.id, refOf(z));
+    const refused = await refusal(dup(member, z.id, refOf(x)));
+    expect(refused.message).toBe(
+      `${refOf(x)} is already closed as a duplicate of ${refOf(z)} (through ${refOf(y)}); ` +
+        'one of them must stay open.',
+    );
+    expect((await itemRow(z.id)).state).toBe('open');
+  });
+
+  it('refuses one of two people closing each item as a duplicate of the other at once', async () => {
+    for (let round = 0; round < 4; round += 1) {
+      const a = await openItem(member, soma, { title: `Race pair ${String(round)} A` });
+      const b = await openItem(member, soma, { title: `Race pair ${String(round)} B` });
+      const settled = await Promise.allSettled([
+        dup(member, a.id, refOf(b)),
+        dup(reviewer(), b.id, refOf(a)),
+      ]);
+      expect(settled.map((s) => s.status).sort()).toEqual(['fulfilled', 'rejected']);
+      const failed = settled.find((s) => s.status === 'rejected')!;
+      expect((failed.reason as Error).message).toMatch(/one of them must stay open\.$/);
+      const states = [(await itemRow(a.id)).state, (await itemRow(b.id)).state].sort();
+      expect(states).toEqual(['closed', 'open']);
+    }
+  });
+
+  it('refuses a duplicate of items already closed as duplicates of one another', async () => {
+    // A loop from before the rule, planted as it was recorded: two items closed as each other's
+    // duplicate.
+    const p = await openItem(member, soma, { title: 'Old loop P' });
+    const q = await openItem(member, soma, { title: 'Old loop Q' });
+    await act(member, 'close_work_item', [p.id], { evidence: 'MEASURED: planted for the loop' });
+    await act(member, 'close_work_item', [q.id], { evidence: 'MEASURED: planted for the loop' });
+    await withTransaction(h.adminPool, async (tx) => {
+      await tx.query("set local session_replication_role = 'replica'");
+      await tx.query(
+        `update work.work_item set resolution = 'duplicate',
+                duplicate_of = case id when $1::uuid then $2::uuid else $1::uuid end
+          where id in ($1, $2)`,
+        [p.id, q.id],
+      );
+    });
+    const newer = await openItem(member, soma, { title: 'Joins the old loop' });
+    const refused = await refusal(dup(member, newer.id, refOf(p)));
+    expect(refused).toMatchObject({ status: 422 });
+    expect(refused.message).toBe(
+      `${refOf(p)} and ${refOf(q)} are closed as duplicates of one another, so none of them is ` +
+        'open; reopen one of them first.',
+    );
+  });
+
+  it('allows a duplicate of an item closed as fixed, and the receipt says it is closed', async () => {
+    const fixed = await openItem(member, soma, { title: 'Fixed before its copy came' });
+    await act(member, 'close_work_item', [fixed.id], { evidence: 'MEASURED: fixed on bench 2' });
+    const copy = await openItem(member, soma, { title: 'The copy' });
+    const closed = await dup(member, copy.id, refOf(fixed));
+    expect((await itemRow(copy.id)).duplicate_of).toBe(fixed.id);
+    expect(closed.receipt).toMatchObject({
+      duplicateOf: refOf(fixed),
+      duplicateOfState: 'closed',
+      duplicateOfResolution: 'fixed',
+    });
+  });
+});
+
 describe('numbers are per list and unique under concurrent opens', () => {
   it('draws a distinct number for each of many simultaneous opens', async () => {
     const list = await createList(reviewer(), 'RACE');
@@ -366,6 +499,35 @@ describe('visibility: items take their list’s classification, and a grant on a
     expect((await itemRow(secItem)).classification).toBe('restricted');
     expect(await reads(member, sec)).toBe(false);
     expect(await reads(member, secItem)).toBe(false);
+  });
+
+  it('does not make an internal list invite-only: a role covering internal reads it with no grant', async () => {
+    // Pins KF-ADR-0044's real behaviour. Organization-wide reading comes from role assignments,
+    // capped by their ceiling; a list's classification is not a membership list.
+    const internalList = await createList(creator, 'INT', { classification: 'internal' });
+    const internalItem = (await openItem(creator, internalList, { title: 'Sensitive-looking' })).id;
+    expect((await itemRow(internalItem)).classification).toBe('internal');
+
+    const capped = await enrolPerson(h.adminPool, f, {
+      name: 'Ida Internal',
+      assignments: [{ role: 'performer', classificationCeiling: 'internal' }],
+    });
+    const uncapped = await enrolPerson(h.adminPool, f, {
+      name: 'Nils Nolimit',
+      assignments: [{ role: 'performer' }], // a null ceiling caps nothing
+    });
+    for (const p of [capped, uncapped]) {
+      const who = { personId: p.personId, roleId: p.assignmentIds[0]! };
+      expect(await reads(who, internalList), p.personId).toBe(true);
+      expect(await reads(who, internalItem), p.personId).toBe(true);
+    }
+    // The public-ceiling member, with no grant on the list, still cannot.
+    expect(await reads(member, internalList)).toBe(false);
+    expect(await reads(member, internalItem)).toBe(false);
+    // A ceiling of internal does not reach a restricted list.
+    const cappedWho = { personId: capped.personId, roleId: capped.assignmentIds[0]! };
+    expect(await reads(cappedWho, sec)).toBe(false);
+    expect(await reads(cappedWho, secItem)).toBe(false);
   });
 
   it('lets the list’s creator read it and its items, from the act that made it', async () => {

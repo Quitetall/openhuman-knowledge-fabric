@@ -65,7 +65,10 @@ friction the measurement found.
    `withdrawn` needs a reason, which is the act's reason. `reopen_work_item` needs a reason. Each
    is at least eight characters that are not one character repeated — the dispatcher's existing
    rule for a reason (`MINIMUM_REASON_LENGTH`), applied to evidence too. This is the friction that
-   pays: it is what lets a reader trust a closed item without re-doing the work.
+   pays: it is what lets a reader trust a closed item without re-doing the work. A duplicate close
+   records the root of its target's duplicate chain (the target, or, if the target is itself
+   closed as a duplicate, what it duplicates, and so on to the first item that is not), and a close
+   that would make a loop is refused.
 
 5. **The independent close.** When an item's category is in its list's `independent_close` and
    the resolution is `fixed`, the person who filed it may not close it: "Category A needs someone
@@ -74,12 +77,17 @@ friction the measurement found.
 
 6. **Visibility.** An item takes its list's classification, always (the database refuses
    otherwise, `KF-WORK-002`). A list defaults to `public`, the lowest classification inside the
-   tenancy (ADR 0027): every member reads it with no sharing step — the public channel. A read
-   grant on a list covers its items, so a restricted list is shared once, with the existing
-   `grant_access` (to a person) or `grant_role_scope` (to a role), the way a channel invite works.
-   The person who creates a list receives `read` and `act` on it in the creating act: without it
-   they could not see a restricted list they had just made, and `act` is what lets them share it.
-   It grants nothing beyond a record they authored, at a classification within their clearance.
+   tenancy (ADR 0027): every member reads it with no sharing step. Who can read a list, and so
+   its items, at any classification is exactly: (a) organization members whose role assignment
+   covers that classification (an assignment's ceiling caps it; a null ceiling caps nothing, so
+   such a member reads every classification they are cleared for), (b) anyone holding a read grant
+   on the list, made with the existing `grant_access` (to a person) or `grant_role_scope` (to a
+   role), which covers its items, and (c) the list's creator, who receives `read` and `act` on it
+   in the creating act. A `restricted` list is therefore not invite-only: a member whose role
+   covers `restricted` reads it with no grant, and a grant is how someone below that ceiling gets
+   in. The creator's grant is there because without it they could not see a restricted list they
+   had just made, and `act` is what lets them share it. It grants nothing beyond a record they
+   authored, at a classification within their clearance.
    Writing to a list or an item needs the same read the gate grants: a member cleared for a
    restricted list but not granted it is told there is no such list.
 
@@ -146,7 +154,11 @@ in.
   the columns anyway. They are columns; the two types join every relation's `&any_type`, so an
   observation can still `concern` an item and evidence can still `evidence` one.
 - **Lists classified `internal` by default**, the envelope default. A list nobody can read without
-  a grant is a private channel by default, and the sharing step is the cost being removed.
+  a grant is not what `internal` means: any member whose role covers `internal` reads it anyway,
+  so the default would hide nothing, and the sharing step is the cost being removed.
+- **Invite-only (grant-only) lists.** Not built. They need a rule that ignores organization-wide
+  role coverage for the list's items, which is a new authorization rule. Open question; the
+  owner's decision.
 - **The independent close as the dispatcher's separation of duty.** That rule refuses the creator
   for every target of an act, as a 403, whatever the category or resolution; this one depends on
   both, and is a finding's rule, not an authority rule.
@@ -164,7 +176,8 @@ in.
   reopening's reason, the independent close); opens twelve items at once on one list and requires
   1–12 with no gap or repeat; proves a member reads a public list's items with no grant, not a
   restricted list's until one grant on the list, its creator from the act, and another organization
-  none; that the grant names the list's items to the currency; that an agent opens and closes and
+  none; that an `internal` list is read with no grant by a member whose role covers `internal` or
+  has no ceiling, and not by a public-ceiling member; that the grant names the list's items to the currency; that an agent opens and closes and
   cannot create a list; and both database guards. Each was watched failing against a planted defect.
 - **Contention.** Opens on one list serialize on its row. If an open's p95 under a team's real
   concurrency exceeds ADR 0024's 500 ms act bar, the counter moves to its own row.
