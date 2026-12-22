@@ -3,6 +3,7 @@ import {
   formatItemDetail,
   formatItemLine,
   formatListLine,
+  formatListStatus,
   formatPostResults,
   stateWord,
   truncate,
@@ -110,11 +111,14 @@ describe('posted lines', () => {
       closed: 0,
       reopened: 0,
       failed: 1,
+      listStatus: 'SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed',
     });
     expect(out.split('\n')).toEqual([
       'ok    Opened SOMA-13 · A · New finding',
       'FAIL  line 2 "SOMA-4 close:" — SOMA-4 close: needs evidence after it.',
       'ok    Noted SOMA-5',
+      // The list after the post, so nobody reads the list again to see where it stands.
+      'SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed',
     ]);
   });
 
@@ -141,11 +145,27 @@ describe('posted lines', () => {
       closed: 0,
       reopened: 0,
       failed: 0,
+      listStatus: 'SOMA: 2 open (A 1 · B 1) · 0 closed',
     });
     expect(out.split('\n')).toEqual([
       'ok    Opened SOMA-7 · A · Bad owner  (not assigned: nobody called @E1)',
       'ok    Noted SOMA-4  (not assigned: nobody called @E1; second warning)',
+      'SOMA: 2 open (A 1 · B 1) · 0 closed',
     ]);
+  });
+});
+
+describe('the list in one line', () => {
+  it('counts open items by category, leaving out a category with none, and closed items', () => {
+    expect(formatListStatus({ key: 'SOMA', open: { A: 4, B: 6, C: 2 }, closed: 3 })).toBe(
+      'SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed',
+    );
+    expect(formatListStatus({ key: 'SOMA', open: { A: 0, B: 1, C: 0 }, closed: 0 })).toBe(
+      'SOMA: 1 open (B 1) · 0 closed',
+    );
+    expect(formatListStatus({ key: 'SOMA', open: { A: 0, B: 0, C: 0 }, closed: 9 })).toBe(
+      'SOMA: 0 open · 9 closed',
+    );
   });
 });
 

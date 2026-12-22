@@ -338,6 +338,24 @@ export async function reportRows(tx: Tx, listId: string): Promise<ReportRow[]> {
   );
 }
 
+export interface ItemCountRow extends Record<string, unknown> {
+  readonly id: string;
+  readonly classification: string;
+  readonly category: Category;
+  readonly state: WorkItemState;
+}
+
+/** A list's items, just enough to count them under the read gate: one statement. */
+export async function itemCountRows(tx: Tx, listId: string): Promise<ItemCountRow[]> {
+  return tx.query<ItemCountRow>(
+    `select /* work-items.counts */ i.id, o.classification, i.category,
+            o.lifecycle_state as state
+       from work.work_item i join core.object o on o.id = i.id
+      where i.list_id = $1`,
+    [listId],
+  );
+}
+
 export interface PersonRow extends Record<string, unknown> {
   readonly id: string;
   readonly name: string;

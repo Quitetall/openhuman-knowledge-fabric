@@ -6,6 +6,7 @@
 
 import type {
   PostResponse,
+  WorkListCounts,
   WorkItemDetail,
   WorkItemRow,
   WorkItemResolution,
@@ -134,21 +135,37 @@ export function formatItemDetail(d: WorkItemDetail): string {
 }
 
 /**
+ * A list in one line: `SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed`. A category with no open item
+ * is left out; with none open at all, `SOMA: 0 open · 3 closed`.
+ */
+export function formatListStatus(counts: WorkListCounts): string {
+  const byCategory = (['A', 'B', 'C'] as const)
+    .filter((category) => counts.open[category] > 0)
+    .map((category) => `${category} ${String(counts.open[category])}`);
+  const open = counts.open.A + counts.open.B + counts.open.C;
+  return (
+    `${counts.key}: ${String(open)} open` +
+    (byCategory.length === 0 ? '' : ` (${byCategory.join(' · ')})`) +
+    ` · ${String(counts.closed)} closed`
+  );
+}
+
+/**
  * One line per posted line, in order: `ok    Opened SOMA-13 · A · …` (with what it did not do in
  * parentheses: `  (not assigned: nobody called @E1)`) or
  * `FAIL  line 2 "SOMA-4 close:" — Closing SOMA-4 as fixed needs evidence …`. The posted text gives
- * each failure its line back, so the reader sees which one without counting.
+ * each failure its line back, so the reader sees which one without counting. The last line is
+ * the list after the post (`listStatus`).
  */
 export function formatPostResults(text: string, response: PostResponse): string {
   const raw = text.split(/\r\n|\r|\n/);
-  return response.results
-    .map((result) => {
-      if (result.ok) {
-        const warned = result.warnings.length === 0 ? '' : `  (${result.warnings.join('; ')})`;
-        return `ok    ${result.summary}${warned}`;
-      }
-      const source = truncate((raw[result.line - 1] ?? '').trim(), 48);
-      return `FAIL  line ${String(result.line)}${source === '' ? '' : ` "${source}"`} — ${result.error}`;
-    })
-    .join('\n');
+  const lines = response.results.map((result) => {
+    if (result.ok) {
+      const warned = result.warnings.length === 0 ? '' : `  (${result.warnings.join('; ')})`;
+      return `ok    ${result.summary}${warned}`;
+    }
+    const source = truncate((raw[result.line - 1] ?? '').trim(), 48);
+    return `FAIL  line ${String(result.line)}${source === '' ? '' : ` "${source}"`} — ${result.error}`;
+  });
+  return [...lines, response.listStatus].join('\n');
 }

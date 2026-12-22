@@ -108,6 +108,18 @@ export interface PostResponse {
   readonly closed: number;
   readonly reopened: number;
   readonly failed: number;
+  /**
+   * The list after the post, in one line, so nobody reads the list again to see where it
+   * stands: `SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed` (`formatListStatus`).
+   */
+  readonly listStatus: string;
+}
+
+/** What `listStatus` says: a list's open items by category, and how many are closed. */
+export interface WorkListCounts {
+  readonly key: string;
+  readonly open: Readonly<Record<Category, number>>;
+  readonly closed: number;
 }
 
 /** GET /work-lists/:key/report?format=json — the data the markdown report is written from. */

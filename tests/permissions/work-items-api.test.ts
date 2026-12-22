@@ -14,6 +14,7 @@
  *   - a name nobody matches never loses a finding: a new item is filed unassigned, with a warning;
  *   - closing what is already closed the same way, or reopening what is open, is ok and records
  *     nothing; closing it another way is refused with how to reopen it;
+ *   - every post answers with the list's counts after it, in one line;
  *   - a mixed post: good lines apply and bad lines fail with the act's plain sentence;
  *   - an update line that notes and closes is two acts, and a refused close rolls its update back;
  *   - reads record no act;
@@ -549,6 +550,8 @@ describe('fewer steps: what the live test of 15 agents cost', () => {
       },
     ]);
     expect(body).toMatchObject({ opened: 3, updated: 1, failed: 1 });
+    // The answer ends with the list as it stands after the post.
+    expect(body.listStatus).toBe('FAST: 3 open (A 1 · B 1 · C 1) · 0 closed');
     expect((await actCount()) - before).toBe(4);
     expect(formatPostResults(text, body).split('\n')[0]).toBe(
       'ok    Opened FAST-1 · A · Unknown owner  (not assigned: nobody called @E1)',
@@ -579,6 +582,7 @@ describe('fewer steps: what the live test of 15 agents cost', () => {
       'Closed FAST-1 as fixed',
       'Closed FAST-3 as duplicate of FAST-2',
     ]);
+    expect(first.body.listStatus).toBe('FAST: 1 open (B 1) · 2 closed');
     const before = await actCount();
     const { body } = await post(
       paul,
@@ -605,6 +609,7 @@ describe('fewer steps: what the live test of 15 agents cost', () => {
       "FAIL FAST-1 is already closed (fixed); to close it as won't fix, reopen it first with FAST-1 reopen: <reason>.",
     ]);
     expect(body).toMatchObject({ updated: 1, closed: 0, reopened: 0, failed: 3 });
+    expect(body.listStatus).toBe('FAST: 1 open (C 1) · 2 closed');
     // One act: FAST-2's category. A refused line takes its category change with it.
     expect((await actCount()) - before).toBe(1);
     expect((await get<WorkItemDetail>(paul, '/work-items/FAST-1')).body).toMatchObject({

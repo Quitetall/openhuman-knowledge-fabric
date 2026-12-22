@@ -236,6 +236,7 @@ beforeEach(() => {
         closed: 0,
         reopened: 0,
         failed: 1,
+        listStatus: 'SOMA: 2 open (A 1 · B 1) · 0 closed',
       },
     }),
   };
@@ -324,8 +325,11 @@ describe('kf items post', () => {
     });
     expect(run.out()).toBe(
       'ok    Opened SOMA-4 · B · New one\n' +
-        'FAIL  line 2 "SOMA-3 close:" — SOMA-3 close: needs evidence after it.\n',
+        'FAIL  line 2 "SOMA-3 close:" — SOMA-3 close: needs evidence after it.\n' +
+        'SOMA: 2 open (A 1 · B 1) · 0 closed\n',
     );
+    // One request: the answer carries the list's state, so no second read is needed.
+    expect(calls.filter((c) => c.path.startsWith('/work-lists/SOMA'))).toHaveLength(1);
   });
 
   it('reads stdin with -, and exits 0 when every line applied', async () => {
@@ -346,6 +350,7 @@ describe('kf items post', () => {
         closed: 0,
         reopened: 0,
         failed: 0,
+        listStatus: 'SOMA: 1 open (A 1) · 0 closed',
         echo: body,
       },
     });
@@ -353,7 +358,9 @@ describe('kf items post', () => {
     expect(await runWorkCommand('items', ['post', 'SOMA', '-'], run.io)).toBe(0);
     expect(calls.at(-1)!.body).toEqual({ text: 'SOMA-3 @E1 note: checked\n' });
     // A warning is not a failure: the line applied, and says what it did not do.
-    expect(run.out()).toBe('ok    Noted SOMA-3  (not assigned: nobody called @E1)\n');
+    expect(run.out()).toBe(
+      'ok    Noted SOMA-3  (not assigned: nobody called @E1)\nSOMA: 1 open (A 1) · 0 closed\n',
+    );
   });
 });
 

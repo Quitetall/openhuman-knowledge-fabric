@@ -742,6 +742,7 @@ describe('work items through MCP', () => {
       'ok    Opened MCPW-4 · C · Silkscreen typo on R12',
       'ok    Opened MCPW-5 · C · Missing test point on +5V',
       'ok    Opened MCPW-6 · B · Fan header unpopulated',
+      'MCPW: 6 open (A 1 · B 3 · C 2) · 0 closed',
     ]);
 
     // Closing, noting and refusing, six lines: one call. The category A fixed close by its own
@@ -765,6 +766,7 @@ describe('work items through MCP', () => {
       "ok    Closed MCPW-4 as won't fix",
       'ok    Closed MCPW-5 as duplicate of MCPW-2',
       'ok    Withdrew MCPW-6',
+      'MCPW: 2 open (A 1 · B 1) · 4 closed',
     ]);
 
     // Every act is the person's, with the agent's participation.
@@ -826,7 +828,8 @@ describe('work items through MCP', () => {
       const posted = await run('items', 'post', 'MCPW', 'C Label the test points', 'MCPW-3 @me');
       expect(posted, err.join('')).toBe(0);
       expect(out.join('')).toBe(
-        'ok    Opened MCPW-7 · C · Label the test points\nok    Updated MCPW-3 · assigned you\n',
+        'ok    Opened MCPW-7 · C · Label the test points\nok    Updated MCPW-3 · assigned you\n' +
+          'MCPW: 3 open (A 1 · B 1 · C 1) · 4 closed\n',
       );
       out.length = 0;
       expect(await run('items', 'MCPW', '--open', '--mine'), err.join('')).toBe(0);

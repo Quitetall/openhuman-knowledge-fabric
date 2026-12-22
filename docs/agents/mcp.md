@@ -32,7 +32,9 @@ outcomes and refusal codes only.
 The four work-item tools answer in the same short lines `kf items` prints, not JSON: an agent pays
 for every token it reads. `items_post` sends its lines to `POST /work-lists/:key/post`, which applies
 each as its own act (`open_work_item`, `update_work_item`, `close_work_item`, `reopen_work_item`,
-all on `AGENT_ACTS`): the person's act with the agent's participation. Its description
+all on `AGENT_ACTS`): the person's act with the agent's participation. Its answer ends with the
+list after the post in one line (`SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed`), so no `items` call
+is needed just to see where the list stands. Its description
 carries the grammar (`HELP_TEXT` in `@kf/work-post`), so the tool list alone teaches it. None needs
 `KF_ACTING_ROLE`: the work-item routes use the person's only assignment, as capture does.
 

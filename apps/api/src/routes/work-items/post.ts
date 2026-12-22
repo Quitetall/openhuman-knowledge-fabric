@@ -14,17 +14,21 @@
  * Saying again what is already so costs nothing. Closing an item already closed the same way
  * (`fixed` on a fixed item, `dup SOMA-2` on a duplicate of SOMA-2) or reopening an open one is ok
  * and records no outcome act: `SOMA-4 already closed (fixed)`. Closing a closed item another way
- * is refused with how to reopen it first, as the act would refuse it. Every act is
+ * is refused with how to reopen it first, as the act would refuse it.
+ *
+ * The answer ends with the list after the post in one line (`listStatus`), so nobody reads the
+ * list again just to see where it stands. Every act is
  * the caller's own — a person's, or their agent's under a delegated token (ADR 0035), whose
  * participation the database records from the attestation the caller carries.
  */
 
 import { randomUUID } from 'node:crypto';
 import type { ActionRequest, ActionResult, TransactionalActionDispatcher } from '@kf/actions';
-import { readGranted } from '@kf/authorization';
+import { reaches, readCoverage, readGranted } from '@kf/authorization';
 import type { JsonValue } from '@kf/canonicalization';
 import { bindPrincipal, PrincipalRefused, withTransaction, type Pool, type Tx } from '@kf/database';
 import {
+  formatListStatus,
   parsePost,
   truncate,
   ROW_TITLE_CHARS,
@@ -37,7 +41,7 @@ import {
 import type { Caller } from '../actions/contracts.js';
 import { actionRejectionBody } from '../actions/errors.js';
 import { resolvePerson, type KnownPerson, type Resolution } from './people.js';
-import { itemStateByRef, visiblePeople, type ItemStateRow } from './queries.js';
+import { itemCountRows, itemStateByRef, visiblePeople, type ItemStateRow } from './queries.js';
 
 export interface PostDependencies {
   readonly pool: Pool;
@@ -344,7 +348,30 @@ export async function applyPost(
       results.push({ line: line.line, ok: false, error: lineError(error, line.line, deps) });
     }
   }
-  return { results, ...counts };
+  return { results, ...counts, listStatus: await listStatus(deps.pool, caller, list) };
+}
+
+/** The list after the post, in one line: what the caller can read of it, counted. */
+async function listStatus(
+  pool: Pool,
+  caller: Caller,
+  list: { readonly id: string; readonly key: string },
+): Promise<string> {
+  return withTransaction(pool, async (tx) => {
+    await bindPrincipal(tx, caller);
+    const [rows, coverage] = await Promise.all([
+      itemCountRows(tx, list.id),
+      readCoverage(tx, caller),
+    ]);
+    const open = { A: 0, B: 0, C: 0 };
+    let closed = 0;
+    for (const row of rows) {
+      if (!reaches(coverage, row)) continue;
+      if (row.state === 'open') open[row.category] += 1;
+      else closed += 1;
+    }
+    return formatListStatus({ key: list.key, open, closed });
+  });
 }
 
 function lineError(error: unknown, line: number, deps: PostDependencies): string {

@@ -578,7 +578,9 @@ export function createKfMcpServer(api: FabricApi, log: Log = stderrLog): McpServ
       description:
         'File, assign, note, close or reopen work items: one operation per line, many lines in ' +
         'one call, each its own act of your person (with your participation). Answers one line ' +
-        'per input line, ok or the reason it was refused; a bad line never blocks the others.\n' +
+        'per input line, ok or the reason it was refused; a bad line never blocks the others. ' +
+        'The last line is the list after the post (open by category, closed): no need to read ' +
+        'the list again.\n' +
         HELP_TEXT,
       inputSchema: z.object({
         key: listKey,
