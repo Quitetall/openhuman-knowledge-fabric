@@ -141,6 +141,8 @@ export const PRESERVATION_IMPORT_TARGETS = {
   'deliverable-submissions': 'work.deliverable_submission',
   'acceptance-records': 'work.acceptance_record',
   'acceptance-items': 'work.acceptance_item',
+  'work-lists': 'work.work_list',
+  'work-items': 'work.work_item',
   invoices: 'finance.invoice',
   'invoice-lines': 'finance.invoice_line',
   payments: 'finance.payment',

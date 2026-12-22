@@ -73,6 +73,18 @@ export const BUSINESS_SECTIONS = [
             from work.acceptance_item order by acceptance_id, deliverable_id, id`,
   },
   {
+    // KF-ADR-0044. next_number travels, so a restored list goes on numbering where it stopped.
+    name: 'work-lists',
+    sql: `select id, organization_id, key, independent_close, next_number
+            from work.work_list order by organization_id, key, id`,
+  },
+  {
+    name: 'work-items',
+    sql: `select id, list_id, number, body, category, location, assignee_id, evidence,
+                 resolution, closing_evidence, closing_reason, duplicate_of, closed_by, closed_at
+            from work.work_item order by list_id, number, id`,
+  },
+  {
     name: 'invoices',
     sql: `select id, engagement_id, invoice_number, issuer_id, currency, issued_on, due_on
             from finance.invoice order by id`,

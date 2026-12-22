@@ -95,6 +95,10 @@ export const IMPORT_ORDER = [
   'deliverable-submissions',
   'acceptance-records',
   'acceptance-items',
+  // KF-ADR-0044: a list before its items; a duplicate's reference to an item of the same list is
+  // deferred (work_item_duplicate_in_list), so items restore in any order.
+  'work-lists',
+  'work-items',
   'invoices',
   'invoice-lines',
   'payments',

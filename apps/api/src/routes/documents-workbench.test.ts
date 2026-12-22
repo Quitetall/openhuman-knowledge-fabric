@@ -70,6 +70,7 @@ function pool(rowsFor: (sql: string) => readonly Record<string, unknown>[]): Poo
               source: 'role_assignment',
               source_id: 'fake-assignment',
               scope_object_id: '99999999-9999-7999-8999-999999999999',
+              covers: '99999999-9999-7999-8999-999999999999',
               classification_ceiling: null,
               reason: 'role performer',
             },

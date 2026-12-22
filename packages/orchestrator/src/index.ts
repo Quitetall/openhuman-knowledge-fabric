@@ -65,6 +65,10 @@ import {
   OBSERVATION_ACTION_IDS,
   OBSERVATION_EFFECTS,
   OBSERVATION_MATERIALIZERS,
+  WORK_ITEM_ACTION_IDS,
+  WORK_ITEM_EFFECTS,
+  WORK_ITEM_MATERIALIZERS,
+  WORK_ITEM_RECEIPTS,
   WORK_CONTROL_ACTION_IDS,
   WORK_CONTROL_EFFECTS,
   WORK_CONTROL_MATERIALIZERS,
@@ -230,6 +234,15 @@ const BUILT_IN_ATOMS: readonly ActionAtoms[] = [
     ownedActions: OBSERVATION_ACTION_IDS,
     materializers: OBSERVATION_MATERIALIZERS,
     effects: OBSERVATION_EFFECTS,
+  },
+  {
+    // KF-ADR-0044: work lists and work items. Their own group, like observations, so the five
+    // acts a team's findings move by — and the one that grants — are visible here as one set.
+    name: 'work-items',
+    ownedActions: WORK_ITEM_ACTION_IDS,
+    materializers: WORK_ITEM_MATERIALIZERS,
+    effects: WORK_ITEM_EFFECTS,
+    receipts: WORK_ITEM_RECEIPTS,
   },
   {
     name: 'product-quality',

@@ -2,7 +2,7 @@
   "schema_version": "1.2.0-draft.1",
   "x-generated-from": {
     "ontology_version": "1.2.0-draft.1",
-    "source_digest": "cdc61d864209415f0a56e84672f8060a37406800228aaf42fa22106acf2c33a0"
+    "source_digest": "cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db"
   },
   "node_types": {
     "organization": {
@@ -177,6 +177,14 @@
     "qualification_record": {
       "authority_domain": "organization",
       "enterprise_namespace": null
+    },
+    "work_list": {
+      "authority_domain": "project",
+      "enterprise_namespace": null
+    },
+    "work_item": {
+      "authority_domain": "project",
+      "enterprise_namespace": null
     }
   },
   "edge_types": {
@@ -236,7 +244,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "composition_down",
@@ -311,7 +321,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -353,7 +365,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "lateral_none",
@@ -414,7 +428,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "authority_one_hop_up",
@@ -498,7 +514,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "composition_down",
@@ -555,7 +573,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "composition_down",
@@ -637,7 +657,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "authority_one_hop_up",
@@ -833,7 +855,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -875,7 +899,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "provenance_backward",
@@ -924,7 +950,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -966,7 +994,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "version_both",
@@ -1014,7 +1044,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1056,7 +1088,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "provenance_backward",
@@ -1114,7 +1148,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "provenance_backward",
@@ -1162,7 +1198,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "person",
@@ -1217,7 +1255,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1275,7 +1315,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1317,7 +1359,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "lateral_none",
@@ -1365,7 +1409,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1407,7 +1453,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "lateral_none",
@@ -1455,7 +1503,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "release",
@@ -1515,7 +1565,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "composition_down",
@@ -1583,7 +1635,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "person",
@@ -1639,7 +1693,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1681,7 +1737,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "lateral_none",
@@ -1730,7 +1788,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1772,7 +1832,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "version_both",
@@ -1843,7 +1905,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1885,7 +1949,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "provenance_backward",
@@ -1933,7 +1999,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "organization",
@@ -1975,7 +2043,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "provenance_backward",
@@ -2023,7 +2093,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "target_types": [
         "person",
@@ -2147,7 +2219,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": true,
       "propagation_class": "authority_one_hop_up",
@@ -2215,7 +2289,9 @@
         "milestone",
         "work_order_amendment",
         "warrant",
-        "observation"
+        "observation",
+        "work_list",
+        "work_item"
       ],
       "person_anchor": false,
       "propagation_class": "lateral_none",
@@ -2744,6 +2820,26 @@
       "transactional": true
     },
     "withdraw_observation": {
+      "audited": true,
+      "transactional": true
+    },
+    "create_work_list": {
+      "audited": true,
+      "transactional": true
+    },
+    "open_work_item": {
+      "audited": true,
+      "transactional": true
+    },
+    "update_work_item": {
+      "audited": true,
+      "transactional": true
+    },
+    "close_work_item": {
+      "audited": true,
+      "transactional": true
+    },
+    "reopen_work_item": {
       "audited": true,
       "transactional": true
     },

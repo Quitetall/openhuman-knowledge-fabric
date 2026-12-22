@@ -11,6 +11,7 @@
     { "path": "../domain" },
     { "path": "../database" },
     { "path": "../actions" },
-    { "path": "../record-atoms" }
+    { "path": "../record-atoms" },
+    { "path": "../authorization" }
   ]
 }

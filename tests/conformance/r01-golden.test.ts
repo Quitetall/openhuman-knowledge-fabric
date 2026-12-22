@@ -223,6 +223,9 @@ const DECLARED_ADDITIONS = {
     'test_execution',
     // OpenWarrant Warrant as institutional record (ADR 0019, SAS §12/§24/§84).
     'warrant',
+    // KF-ADR-0044: a team's findings, filed on a list and moved open ⇄ closed.
+    'work_item',
+    'work_list',
     'work_order_amendment',
   ],
   edge_types: [
@@ -280,10 +283,13 @@ const DECLARED_ADDITIONS = {
     'close_complaint',
     'close_engagement',
     'close_nonconformity',
+    // KF-ADR-0044: an item's two transitions, its update, and the list it is filed on.
+    'close_work_item',
     'compile_master_record',
     'consume_secure_object_capability',
     'contain_nonconformity',
     'create_warrant_draft',
+    'create_work_list',
     'credit_qualification_evidence',
     // Organization lifecycle (2026-09-10). R01 declared this type's states and left
     // `state_machine: null`, so an organization could be created and never retired.
@@ -336,6 +342,7 @@ const DECLARED_ADDITIONS = {
     'make_document_effective',
     'open_capa',
     'open_warrant_blocker',
+    'open_work_item',
     'pause_warrant',
     'place_equipment_in_service',
     'plan_milestone',
@@ -395,6 +402,7 @@ const DECLARED_ADDITIONS = {
     'release_person_entitlement_exclusion',
     'remove_equipment_from_service',
     'remove_physical_binding',
+    'reopen_work_item',
     // Storage locations (ADR 0017): a verified copy of a version into a second store.
     'replicate_artifact_version',
     'request_document_compilation',
@@ -448,6 +456,7 @@ const DECLARED_ADDITIONS = {
     'suspend_engagement',
     'terminate_engagement',
     'triage_complaint',
+    'update_work_item',
     // Storage locations (ADR 0017): re-hash one location; the outcome is recorded either way.
     'verify_artifact_location',
     'verify_record',

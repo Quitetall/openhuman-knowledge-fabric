@@ -928,6 +928,8 @@ const CONFINED = [
   'work.milestone',
   'work.warrant',
   'work.work_execution',
+  'work.work_item',
+  'work.work_list',
   'work.work_order',
   'work.work_order_amendment',
   'work.work_package',

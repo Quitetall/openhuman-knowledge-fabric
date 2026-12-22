@@ -25,6 +25,17 @@ export {
   observationTitle,
   type ObservationGesture,
 } from './internal/observations.js';
+export {
+  WORK_ITEM_ACTION_IDS,
+  WORK_ITEM_EFFECTS,
+  WORK_ITEM_MATERIALIZERS,
+  WORK_ITEM_RECEIPTS,
+  WORK_LIST_KEY,
+  parseWorkItemRef,
+  workItemRef,
+  type WorkItemCategory,
+  type WorkItemResolution,
+} from './internal/work-items.js';
 
 export const PACKAGE = {
   name: '@kf/work-control',

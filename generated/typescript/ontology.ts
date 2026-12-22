@@ -1,11 +1,11 @@
 // GENERATED from ontology/ — do not edit.
 // ontology_version: 1.2.0-draft.1
-// source_digest: cdc61d864209415f0a56e84672f8060a37406800228aaf42fa22106acf2c33a0
+// source_digest: cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db
 
 /* eslint-disable */
 
 export const SCHEMA_VERSION = '1.2.0-draft.1' as const;
-export const ONTOLOGY_SOURCE_DIGEST = 'cdc61d864209415f0a56e84672f8060a37406800228aaf42fa22106acf2c33a0' as const;
+export const ONTOLOGY_SOURCE_DIGEST = 'cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db' as const;
 
 export const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'restricted'] as const;
 export type Classifications = (typeof CLASSIFICATIONS)[number];
@@ -16,13 +16,13 @@ export type SourceAuthorities = (typeof SOURCE_AUTHORITIES)[number];
 export const AUTHORITY_DOMAINS = ['artifact', 'commercial', 'configuration', 'engineering', 'finance', 'organization', 'project', 'qms'] as const;
 export type AuthorityDomains = (typeof AUTHORITY_DOMAINS)[number];
 
-export const OBJECT_TYPES = ['organization', 'person', 'role_assignment', 'engagement', 'product_system', 'initiative_project', 'work_package', 'work_order', 'work_execution', 'decision_record', 'change_record', 'deliverable', 'artifact', 'acceptance_record', 'invoice', 'payment', 'requirement', 'risk', 'test', 'release', 'baseline', 'configuration_item', 'interface_contract', 'physical_binding', 'controlled_document', 'authored_fragment', 'document_composition', 'ml_promotion_decision', 'nonconformity', 'capa', 'supplier', 'equipment', 'complaint', 'risk_control', 'test_definition', 'test_execution', 'milestone', 'work_order_amendment', 'warrant', 'observation', 'organization_overview', 'qualification_pack', 'qualification_record'] as const;
+export const OBJECT_TYPES = ['organization', 'person', 'role_assignment', 'engagement', 'product_system', 'initiative_project', 'work_package', 'work_order', 'work_execution', 'decision_record', 'change_record', 'deliverable', 'artifact', 'acceptance_record', 'invoice', 'payment', 'requirement', 'risk', 'test', 'release', 'baseline', 'configuration_item', 'interface_contract', 'physical_binding', 'controlled_document', 'authored_fragment', 'document_composition', 'ml_promotion_decision', 'nonconformity', 'capa', 'supplier', 'equipment', 'complaint', 'risk_control', 'test_definition', 'test_execution', 'milestone', 'work_order_amendment', 'warrant', 'observation', 'organization_overview', 'qualification_pack', 'qualification_record', 'work_list', 'work_item'] as const;
 export type ObjectTypes = (typeof OBJECT_TYPES)[number];
 
 export const RELATION_TYPES = ['contains', 'decomposes_into', 'affects', 'authorizes', 'executes', 'produces', 'consumes', 'proposes', 'governs', 'implements', 'satisfies', 'verifies', 'mitigates', 'accepts', 'bills', 'settles', 'allocates_to', 'originated_from', 'supersedes', 'derived_from', 'evidences', 'assigned_to', 'scoped_to', 'depends_on', 'blocks', 'released_by', 'baseline_contains', 'performed_by', 'owned_by', 'linked_to', 'amends', 'extends', 'generated_by', 'used', 'was_associated_with', 'conforms_to', 'bound_to', 'supplied_by', 'calibrated_with', 'raised_against', 'remediated_by', 'concerns'] as const;
 export type RelationTypes = (typeof RELATION_TYPES)[number];
 
-export const ACTION_TYPES = ['create_initiative', 'triage_initiative', 'authorize_project', 'activate_project', 'create_work_package', 'start_work_package', 'accept_work_package', 'issue_work_order', 'accept_work_order', 'amend_work_order', 'submit_work_execution', 'review_work_execution', 'issue_acceptance', 'propose_decision', 'accept_decision', 'reject_decision', 'supersede_decision', 'open_change', 'approve_change', 'verify_change', 'make_change_effective', 'submit_invoice', 'approve_invoice', 'authorize_payment', 'record_payment_settlement', 'reconcile_payment', 'complete_project_technical', 'close_project_administrative', 'attach_evidence', 'register_external_artifact', 'correct_record', 'promote_configuration_item', 'supersede_configuration_item', 'retire_configuration_item', 'publish_interface_contract', 'deprecate_interface_contract', 'withdraw_interface_contract', 'record_physical_binding', 'remove_physical_binding', 'add_controlled_document', 'submit_document_for_review', 'approve_controlled_document', 'make_document_effective', 'supersede_controlled_document', 'withdraw_controlled_document', 'add_authored_fragment', 'revise_authored_fragment', 'retire_authored_fragment', 'add_document_composition', 'revise_document_composition', 'change_document_source_holder', 'request_document_compilation', 'compile_master_record', 'accept_document_compilation', 'publish_document_view', 'record_document_proposal', 'apply_document_proposal', 'release_person_entitlement_exclusion', 'verify_record', 'set_verification_policy', 'propose_act', 'resolve_act_proposal', 'set_model_routing_policy', 'set_notification_preference', 'set_push_destination', 'deactivate_organization', 'reactivate_organization', 'retire_organization', 'deactivate_person', 'reactivate_person', 'bootstrap_organization', 'grant_person_clearance', 'invite_person', 'revoke_external_identity', 'grant_access', 'revoke_access', 'replicate_artifact_version', 'verify_artifact_location', 'allocate_enterprise_identifier', 'request_secure_object_access', 'issue_secure_object_capability', 'revoke_secure_object_capability', 'consume_secure_object_capability', 'request_secure_object_erasure', 'record_secure_object_erasure', 'register_secure_object_authority_key', 'revoke_secure_object_authority_key', 'register_ml_aggregate_reference', 'register_ml_run_lineage', 'register_ml_metric_definition', 'register_ml_metric_segment', 'authorize_ml_metric_stream', 'append_ml_metric_event', 'authorize_ml_promotion', 'raise_nonconformity', 'contain_nonconformity', 'investigate_nonconformity', 'disposition_nonconformity', 'close_nonconformity', 'open_capa', 'approve_capa_plan', 'implement_capa', 'check_capa_effectiveness', 'close_capa', 'register_supplier', 'qualify_supplier', 'restrict_supplier', 'disqualify_supplier', 'register_equipment', 'place_equipment_in_service', 'remove_equipment_from_service', 'quarantine_equipment', 'retire_equipment', 'receive_complaint', 'triage_complaint', 'investigate_complaint', 'close_complaint', 'propose_risk_control', 'implement_risk_control', 'verify_risk_control', 'retire_risk_control', 'define_test', 'approve_test_definition', 'supersede_test_definition', 'plan_test_execution', 'execute_test', 'record_test_result', 'invalidate_test_execution', 'record_observation', 'promote_observation', 'withdraw_observation', 'register_product_system', 'define_requirement', 'identify_risk', 'register_test', 'define_baseline', 'define_release', 'record_engagement', 'plan_milestone', 'define_deliverable', 'activate_engagement', 'suspend_engagement', 'resume_engagement', 'close_engagement', 'terminate_engagement', 'create_warrant_draft', 'revise_warrant_draft', 'submit_warrant', 'authorize_warrant_contract', 'withdraw_warrant_proposal', 'propose_warrant_amendment', 'authorize_warrant_amendment', 'reject_warrant_amendment', 'record_warrant_preflight', 'authorize_warrant_dispatch', 'attach_warrant_runtime_receipt', 'register_warrant_submission', 'open_warrant_blocker', 'resolve_warrant_blocker', 'pause_warrant', 'resume_warrant', 'propose_warrant_deviation', 'approve_warrant_deviation', 'reject_warrant_deviation', 'record_warrant_discovered_gap', 'register_warrant_artifact', 'register_warrant_evidence', 'attach_warrant_gate_run', 'record_warrant_inference', 'record_warrant_judgment', 'request_warrant_resolution', 'resolve_warrant', 'dispute_warrant_resolution', 'resolve_warrant_dispute', 'annul_warrant_resolution', 'supersede_warrant', 'deprecate_warrant', 'grant_role_scope', 'revoke_role_scope', 'include_role', 'exclude_role', 'declare_organization_overview', 'retire_organization_overview', 'draft_qualification_pack', 'approve_qualification_pack', 'supersede_qualification_pack', 'retire_qualification_pack', 'assign_qualification', 'submit_qualification_evidence', 'credit_qualification_evidence', 'accept_qualification', 'withdraw_qualification', 'supersede_qualification'] as const;
+export const ACTION_TYPES = ['create_initiative', 'triage_initiative', 'authorize_project', 'activate_project', 'create_work_package', 'start_work_package', 'accept_work_package', 'issue_work_order', 'accept_work_order', 'amend_work_order', 'submit_work_execution', 'review_work_execution', 'issue_acceptance', 'propose_decision', 'accept_decision', 'reject_decision', 'supersede_decision', 'open_change', 'approve_change', 'verify_change', 'make_change_effective', 'submit_invoice', 'approve_invoice', 'authorize_payment', 'record_payment_settlement', 'reconcile_payment', 'complete_project_technical', 'close_project_administrative', 'attach_evidence', 'register_external_artifact', 'correct_record', 'promote_configuration_item', 'supersede_configuration_item', 'retire_configuration_item', 'publish_interface_contract', 'deprecate_interface_contract', 'withdraw_interface_contract', 'record_physical_binding', 'remove_physical_binding', 'add_controlled_document', 'submit_document_for_review', 'approve_controlled_document', 'make_document_effective', 'supersede_controlled_document', 'withdraw_controlled_document', 'add_authored_fragment', 'revise_authored_fragment', 'retire_authored_fragment', 'add_document_composition', 'revise_document_composition', 'change_document_source_holder', 'request_document_compilation', 'compile_master_record', 'accept_document_compilation', 'publish_document_view', 'record_document_proposal', 'apply_document_proposal', 'release_person_entitlement_exclusion', 'verify_record', 'set_verification_policy', 'propose_act', 'resolve_act_proposal', 'set_model_routing_policy', 'set_notification_preference', 'set_push_destination', 'deactivate_organization', 'reactivate_organization', 'retire_organization', 'deactivate_person', 'reactivate_person', 'bootstrap_organization', 'grant_person_clearance', 'invite_person', 'revoke_external_identity', 'grant_access', 'revoke_access', 'replicate_artifact_version', 'verify_artifact_location', 'allocate_enterprise_identifier', 'request_secure_object_access', 'issue_secure_object_capability', 'revoke_secure_object_capability', 'consume_secure_object_capability', 'request_secure_object_erasure', 'record_secure_object_erasure', 'register_secure_object_authority_key', 'revoke_secure_object_authority_key', 'register_ml_aggregate_reference', 'register_ml_run_lineage', 'register_ml_metric_definition', 'register_ml_metric_segment', 'authorize_ml_metric_stream', 'append_ml_metric_event', 'authorize_ml_promotion', 'raise_nonconformity', 'contain_nonconformity', 'investigate_nonconformity', 'disposition_nonconformity', 'close_nonconformity', 'open_capa', 'approve_capa_plan', 'implement_capa', 'check_capa_effectiveness', 'close_capa', 'register_supplier', 'qualify_supplier', 'restrict_supplier', 'disqualify_supplier', 'register_equipment', 'place_equipment_in_service', 'remove_equipment_from_service', 'quarantine_equipment', 'retire_equipment', 'receive_complaint', 'triage_complaint', 'investigate_complaint', 'close_complaint', 'propose_risk_control', 'implement_risk_control', 'verify_risk_control', 'retire_risk_control', 'define_test', 'approve_test_definition', 'supersede_test_definition', 'plan_test_execution', 'execute_test', 'record_test_result', 'invalidate_test_execution', 'record_observation', 'promote_observation', 'withdraw_observation', 'create_work_list', 'open_work_item', 'update_work_item', 'close_work_item', 'reopen_work_item', 'register_product_system', 'define_requirement', 'identify_risk', 'register_test', 'define_baseline', 'define_release', 'record_engagement', 'plan_milestone', 'define_deliverable', 'activate_engagement', 'suspend_engagement', 'resume_engagement', 'close_engagement', 'terminate_engagement', 'create_warrant_draft', 'revise_warrant_draft', 'submit_warrant', 'authorize_warrant_contract', 'withdraw_warrant_proposal', 'propose_warrant_amendment', 'authorize_warrant_amendment', 'reject_warrant_amendment', 'record_warrant_preflight', 'authorize_warrant_dispatch', 'attach_warrant_runtime_receipt', 'register_warrant_submission', 'open_warrant_blocker', 'resolve_warrant_blocker', 'pause_warrant', 'resume_warrant', 'propose_warrant_deviation', 'approve_warrant_deviation', 'reject_warrant_deviation', 'record_warrant_discovered_gap', 'register_warrant_artifact', 'register_warrant_evidence', 'attach_warrant_gate_run', 'record_warrant_inference', 'record_warrant_judgment', 'request_warrant_resolution', 'resolve_warrant', 'dispute_warrant_resolution', 'resolve_warrant_dispute', 'annul_warrant_resolution', 'supersede_warrant', 'deprecate_warrant', 'grant_role_scope', 'revoke_role_scope', 'include_role', 'exclude_role', 'declare_organization_overview', 'retire_organization_overview', 'draft_qualification_pack', 'approve_qualification_pack', 'supersede_qualification_pack', 'retire_qualification_pack', 'assign_qualification', 'submit_qualification_evidence', 'credit_qualification_evidence', 'accept_qualification', 'withdraw_qualification', 'supersede_qualification'] as const;
 export type ActionTypes = (typeof ACTION_TYPES)[number];
 
 export interface Money {
@@ -488,6 +488,32 @@ export interface QualificationRecordAttributes {
   readonly contact_person_id: string;
 }
 
+/** Work list — authority: project */
+export type WorkListState = 'active';
+export interface WorkListAttributes {
+  readonly key: string;
+  readonly independent_close: readonly 'A' | 'B' | 'C'[];
+  readonly next_number: number;
+}
+
+/** Work item — authority: project */
+export type WorkItemState = 'open' | 'closed';
+export interface WorkItemAttributes {
+  readonly list_id: string;
+  readonly number: number;
+  readonly body?: string;
+  readonly category: 'A' | 'B' | 'C';
+  readonly location?: string;
+  readonly assignee_id?: string;
+  readonly evidence?: string;
+  readonly resolution?: 'fixed' | 'duplicate' | 'withdrawn' | 'wont_fix';
+  readonly closing_evidence?: string;
+  readonly closing_reason?: string;
+  readonly duplicate_of?: string;
+  readonly closed_by?: string;
+  readonly closed_at?: string;
+}
+
 /** State machines, keyed by object type. */
 export const STATE_MACHINES = {
   initiative_project: {
@@ -824,6 +850,14 @@ export const STATE_MACHINES = {
       { from: 'qualified', to: 'withdrawn', action: 'withdraw_qualification' },
       { from: 'assigned', to: 'superseded', action: 'supersede_qualification' },
       { from: 'qualified', to: 'superseded', action: 'supersede_qualification' },
+    ],
+  },
+  work_item: {
+    initial: 'open',
+    terminal: [],
+    transitions: [
+      { from: 'open', to: 'closed', action: 'close_work_item' },
+      { from: 'closed', to: 'open', action: 'reopen_work_item' },
     ],
   },
 } as const;

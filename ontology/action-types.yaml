@@ -739,6 +739,34 @@ action_types:
     transactional: true
     drives: [observation]
 
+  # ── Work items (KF-ADR-0044) ──────────────────────────────────────────────────────────────
+  # A team's findings, each one act per move and none institutional: filing, noting, closing and
+  # reopening a finding approves nothing. create_work_list is a person's act — the database refuses
+  # it under an agent's attestation (KF-WORK-001) — and grants its creator read and act on the
+  # list in the same act. close_work_item and reopen_work_item are the item's two transitions; the
+  # evidence a close needs and the independent close are checked by @kf/work-control before the
+  # database is asked, and refused as 422 with a plain sentence.
+  - id: create_work_list
+    audited: true
+    transactional: true
+    drives: []
+  - id: open_work_item
+    audited: true
+    transactional: true
+    drives: []
+  - id: update_work_item
+    audited: true
+    transactional: true
+    drives: []
+  - id: close_work_item
+    audited: true
+    transactional: true
+    drives: [work_item]
+  - id: reopen_work_item
+    audited: true
+    transactional: true
+    drives: [work_item]
+
   # ── Creating the R01 product and quality records (KF-SAS-RQ-143) ──────────────────────
   # product_system, requirement, risk, test, baseline and release had no create act, so the
   # only way one came to exist was an owner-credential insert — the privileged path RQ-143

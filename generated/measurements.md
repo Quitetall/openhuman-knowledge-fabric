@@ -12,27 +12,27 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 
 | Measure | Count | Derived from |
 | --- | ---: | --- |
-| migrations | 167 | files under `database/migrations/` |
+| migrations | 168 | files under `database/migrations/` |
 | forward-only migrations | 30 | migrations declaring `-- kf:forward-only <reason>` in their down-section |
 | schemas | 14 | distinct `create schema` names in migration up-sections |
-| tables created | 212 | in migration up-sections |
-| row-security policies | 552 | in migration up-sections |
-| triggers created | 240 | literal `create trigger` statements in migration up-sections |
-| security definer declarations | 243 | in migration up-sections; a function redefined is declared again |
+| tables created | 214 | in migration up-sections |
+| row-security policies | 560 | in migration up-sections |
+| triggers created | 243 | literal `create trigger` statements in migration up-sections |
+| security definer declarations | 247 | in migration up-sections; a function redefined is declared again |
 | views | 13 | distinct view names in migration up-sections |
-| indexes created | 122 | explicit `create index` statements in migration up-sections |
-| foreign-key references | 586 | `references` clauses in migration up-sections |
-| check constraints | 893 | `check (` clauses in migration up-sections |
+| indexes created | 124 | explicit `create index` statements in migration up-sections |
+| foreign-key references | 595 | `references` clauses in migration up-sections |
+| check constraints | 910 | `check (` clauses in migration up-sections |
 | group roles | 12 | distinct `NOLOGIN` roles created in migration up-sections |
 | workspace packages | 35 | 27 libraries under `packages/`, 8 executables under `apps/` |
 | systemd services | 23 | `*.service` units under `deploy/systemd/`, the `kf-alert@` template counted once |
 | systemd timers | 12 | `*.timer` units under `deploy/systemd/` |
-| action types | 193 | declared in `ontology/action-types.yaml` |
-| object types | 43 | declared in `ontology/object-types.yaml` |
+| action types | 198 | declared in `ontology/action-types.yaml` |
+| object types | 45 | declared in `ontology/object-types.yaml` |
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
-| decision records | 43 | atoms under `docs/decisions/atoms/` — 35 accepted, 6 proposed, 2 superseded |
+| decision records | 44 | atoms under `docs/decisions/atoms/` — 35 accepted, 7 proposed, 2 superseded |
 | architecture requirements | 207 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 403 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| test files | 404 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 

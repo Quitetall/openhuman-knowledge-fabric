@@ -37,6 +37,7 @@ function pool(row: Record<string, unknown> | undefined, asArtifact = false): Poo
               source: 'role_assignment',
               source_id: 'fake-assignment',
               scope_object_id: '44444444-4444-7444-8444-444444444444',
+              covers: '44444444-4444-7444-8444-444444444444',
               classification_ceiling: null,
               reason: 'role performer',
             },

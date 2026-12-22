@@ -1,9 +1,9 @@
 <!-- GENERATED from ontology/ — do not edit. -->
-<!-- ontology_version: 1.2.0-draft.1 · source_digest: cdc61d864209415f0a56e84672f8060a37406800228aaf42fa22106acf2c33a0 -->
+<!-- ontology_version: 1.2.0-draft.1 · source_digest: cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db -->
 
 # Ontology reference
 
-Compiled from `ontology/`. 43 object types, 42 relation types, 193 action types, 29 state machines, 16 invariants, 5 corpus projections.
+Compiled from `ontology/`. 45 object types, 42 relation types, 198 action types, 30 state machines, 16 invariants, 5 corpus projections.
 
 ## Object types
 
@@ -52,6 +52,8 @@ Compiled from `ontology/`. 43 object types, 42 relation types, 193 action types,
 | `organization_overview` | organization | — | organization_overview | 2 |
 | `qualification_pack` | organization | — | qualification_pack | 3 |
 | `qualification_record` | organization | — | qualification_record | 4 |
+| `work_list` | project | — | — | 1 |
+| `work_item` | project | — | work_item | 2 |
 
 ## Relation types
 
@@ -235,6 +237,11 @@ Compiled from `ontology/`. 43 object types, 42 relation types, 193 action types,
 | `record_observation` | — | role only |
 | `promote_observation` | observation | act |
 | `withdraw_observation` | observation | role only |
+| `create_work_list` | — | role only |
+| `open_work_item` | — | role only |
+| `update_work_item` | — | role only |
+| `close_work_item` | work_item | role only |
+| `reopen_work_item` | work_item | role only |
 | `register_product_system` | — | role only |
 | `define_requirement` | — | role only |
 | `identify_risk` | — | role only |
@@ -767,6 +774,17 @@ stateDiagram-v2
     qualified --> superseded: supersede_qualification
     withdrawn --> [*]
     superseded --> [*]
+```
+
+### `work_item`
+
+Initial: `open` · Terminal: 
+
+```mermaid
+stateDiagram-v2
+    [*] --> open
+    open --> closed: close_work_item
+    closed --> open: reopen_work_item
 ```
 
 ## Invariants
