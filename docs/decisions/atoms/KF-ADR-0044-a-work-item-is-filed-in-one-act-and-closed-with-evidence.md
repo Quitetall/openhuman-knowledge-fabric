@@ -65,7 +65,10 @@ friction the measurement found.
    `withdrawn` needs a reason, which is the act's reason. `reopen_work_item` needs a reason. Each
    is at least eight characters that are not one character repeated — the dispatcher's existing
    rule for a reason (`MINIMUM_REASON_LENGTH`), applied to evidence too. This is the friction that
-   pays: it is what lets a reader trust a closed item without re-doing the work.
+   pays: it is what lets a reader trust a closed item without re-doing the work. A duplicate close
+   records the root of its target's duplicate chain (the target, or, if the target is itself
+   closed as a duplicate, what it duplicates, and so on to the first item that is not), and a close
+   that would make a loop is refused.
 
 5. **The independent close.** When an item's category is in its list's `independent_close` and
    the resolution is `fixed`, the person who filed it may not close it: "Category A needs someone
