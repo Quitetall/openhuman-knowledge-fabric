@@ -24,7 +24,7 @@ outcomes and refusal codes only.
 | `draft_act`        | The form a person would fill for one act, filled; writes nothing (RQ-266)                        |
 | `submit_act`       | Writes one act from the closed list (below)                                                      |
 | `list_needs_you`   | What waits on the person: records to verify, their agents' submissions, proposals                |
-| `items`            | A work list, one short line per item, and a cursor for `changedSince` (ADR 0044)                 |
+| `items`            | A work list, a line per item; `full: true` adds location, evidence, close, latest (ADR 0044)     |
 | `item`             | One work item (`KEY-N`): its fields and its history as sentences                                 |
 | `items_post`       | Many work-item operations in one call, in the post grammar: file, assign, note, close, reopen    |
 | `items_report`     | A work list's status, written for a newcomer (markdown)                                          |

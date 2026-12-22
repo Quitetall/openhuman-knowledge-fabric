@@ -8,6 +8,7 @@ import type {
   PostResponse,
   WorkListCounts,
   WorkItemDetail,
+  WorkItemFullRow,
   WorkItemRow,
   WorkItemResolution,
   WorkItemState,
@@ -81,6 +82,56 @@ export function formatItemLine(row: WorkItemRow): string {
   if (row.assignee !== null) parts.push(`@${row.assignee.name}`);
   if (row.lastChange !== '') parts.push(`· ${row.lastChange}`);
   return parts.join('  ');
+}
+
+/** Whitespace runs, newlines included, become one space: a field is one line. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** `fixed by Sébastien Bonnefoy: Rev B U35 open`, `duplicate of SOMA-2 by …`, `withdrawn by …: why`. */
+function closedClause(row: WorkItemFullRow): string {
+  const by = `by ${personName(row.closedBy)}`;
+  const on = (text: string | null): string =>
+    text === null || oneLine(text) === '' ? '' : `: ${oneLine(text)}`;
+  switch (row.resolution) {
+    case 'fixed':
+      return `fixed ${by}${on(row.closingEvidence)}`;
+    case 'wont_fix':
+      return `won't fix ${by}${on(row.closingEvidence)}`;
+    case 'duplicate':
+      return `duplicate of ${row.duplicateOf ?? 'another item'} ${by}${on(row.closingEvidence)}`;
+    case 'withdrawn':
+      return `withdrawn ${by}${on(row.closingReason)}`;
+    default:
+      return by;
+  }
+}
+
+/**
+ * Every item, compactly, for `kf items --full`: the row line without its last change, then
+ * indented, each only when present, `at:`, `ev:`, `closed: <how> by <who>: <evidence>` and
+ * `latest: <who>: <text>`. The title is whole. No history beyond the latest.
+ *
+ *   SOMA-3  A  open  U55 OPA376 supply reversed  @Pauline Besson
+ *     at: U55.2, U55.5
+ *     ev: DATASHEET: OPA376 p3 pin 5 = V+
+ *     latest: Sophie Pélissier: noted: Rev B unchanged
+ */
+export function formatItemFull(row: WorkItemFullRow): string {
+  const head = [row.ref, row.category, stateWord(row.state, row.resolution), oneLine(row.title)];
+  if (row.assignee !== null) head.push(`@${row.assignee.name}`);
+  const lines = [head.join('  ')];
+  const field = (label: string, value: string | null): void => {
+    if (value !== null && oneLine(value) !== '') lines.push(`  ${label}: ${oneLine(value)}`);
+  };
+  field('at', row.location);
+  field('ev', row.evidence);
+  if (row.state === 'closed') lines.push(`  closed: ${closedClause(row)}`);
+  if (row.latest !== null) {
+    lines.push(`  latest: ${personName(row.latest.actor)}: ${oneLine(row.latest.text)}`);
+  }
+  return lines.join('\n');
 }
 
 /** `SOMA  Soma Rev B punch list  · 12 open, 9 closed` (and the classification when not public). */

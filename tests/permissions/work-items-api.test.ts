@@ -15,6 +15,7 @@
  *   - closing what is already closed the same way, or reopening what is open, is ok and records
  *     nothing; closing it another way is refused with how to reopen it;
  *   - every post answers with the list's counts after it, in one line;
+ *   - `full=1` reads every item with its evidence, closing evidence and latest text in one request;
  *   - a mixed post: good lines apply and bad lines fail with the act's plain sentence;
  *   - an update line that notes and closes is two acts, and a refused close rolls its update back;
  *   - reads record no act;
@@ -26,7 +27,9 @@ import type { FastifyInstance } from 'fastify';
 import { InMemoryObjectStore } from '@kf/artifacts';
 import { withTransaction } from '@kf/database';
 import {
+  formatItemFull,
   formatPostResults,
+  type WorkItemsFullResponse,
   type PostResponse,
   type WorkItemDetail,
   type WorkItemsResponse,
@@ -465,6 +468,7 @@ describe('the reads', () => {
       '/work-lists',
       '/work-lists/SOMA/items',
       '/work-lists/SOMA/items?state=open&assignee=me',
+      '/work-lists/SOMA/items?full=1',
       '/work-items/SOMA-1',
       '/work-lists/SOMA/report',
       '/work-lists/SOMA/report?format=json',
@@ -616,6 +620,58 @@ describe('fewer steps: what the live test of 15 agents cost', () => {
       category: 'A',
       resolution: 'fixed',
       closingEvidence: 'MEASURED: 3.3 V on pin 3 after rework',
+    });
+  });
+
+  it('reads every item with what a verifier needs in ONE request: full=1', async () => {
+    await post(
+      marc,
+      'FAST',
+      'FAST-2 note: seen on board 3\nFAST-1 note: verified again on board 2',
+    );
+    const before = await actCount();
+    const { status, body } = await get<WorkItemsFullResponse>(
+      sophie,
+      '/work-lists/FAST/items?full=1',
+    );
+    expect(status).toBe(200);
+    expect(await actCount()).toBe(before);
+    const of = (ref: string) => body.items.find((i) => i.ref === ref)!;
+    expect(body.items.map((i) => i.ref)).toEqual(['FAST-2', 'FAST-1', 'FAST-3']);
+    expect(of('FAST-2')).toMatchObject({
+      evidence: null,
+      closingEvidence: null,
+      closedBy: null,
+      latest: { actor: { name: 'Marc Member' }, text: 'noted: seen on board 3' },
+    });
+    expect(of('FAST-1')).toMatchObject({
+      evidence: 'MEASURED: 0 V on pin 3',
+      closingEvidence: 'MEASURED: 3.3 V on pin 3 after rework',
+      closedBy: { id: paul.personId, name: 'Paul Martin' },
+      // On a closed item, latest is a note after the close; Sophie's earlier note is not it.
+      latest: { actor: { name: 'Marc Member' }, text: 'noted: verified again on board 2' },
+    });
+    expect(of('FAST-3')).toMatchObject({ duplicateOf: 'FAST-2', latest: null });
+    expect(body.items.map(formatItemFull).join('\n').split('\n')).toEqual([
+      'FAST-2  C  open  Ambiguous owner',
+      '  latest: Marc Member: noted: seen on board 3',
+      'FAST-1  A  fixed  Unknown owner',
+      '  at: U12',
+      '  ev: MEASURED: 0 V on pin 3',
+      '  closed: fixed by Paul Martin: MEASURED: 3.3 V on pin 3 after rework',
+      '  latest: Marc Member: noted: verified again on board 2',
+      'FAST-3  C  dup  Two-word owner  @Pauline Besson',
+      '  at: U55',
+      '  closed: duplicate of FAST-2 by Paul Martin',
+    ]);
+
+    // Without full=1 the rows stay short; a full value that is not 1 or 0 is refused.
+    const short = await get<WorkItemsResponse>(sophie, '/work-lists/FAST/items');
+    expect(Object.keys(short.body.items[0]!)).not.toContain('evidence');
+    expect(Object.keys(short.body.items[0]!)).not.toContain('latest');
+    expect(await get(sophie, '/work-lists/FAST/items?full=yes')).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_query' },
     });
   });
 });

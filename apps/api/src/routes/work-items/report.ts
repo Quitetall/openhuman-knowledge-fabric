@@ -10,11 +10,12 @@ import {
   utcFull,
   utcStamp,
   type Category,
+  type WorkItemLatest,
   type WorkItemResolution,
   type WorkListReport,
   type WorkPerson,
 } from '@kf/work-post';
-import type { ReportRow } from './queries.js';
+import type { NoteColumns, ReportRow } from './queries.js';
 import { actClause, oneLine } from './sentences.js';
 
 /** A note in the report is one line, cut here. */
@@ -22,6 +23,28 @@ const NOTE_CHARS = 280;
 
 const person = (id: string | null, name: string | null): WorkPerson | null =>
   id === null || name === null ? null : { id, name };
+
+/** An item's `latest` from its note columns, cut to one line of `NOTE_CHARS`; null with none. */
+export function latestOf(row: Partial<NoteColumns>): WorkItemLatest | null {
+  const at = row.note_at ?? null;
+  if (row.note_act === null || row.note_act === undefined || at === null) return null;
+  return {
+    at: new Date(at).toISOString(),
+    actor: person(row.note_actor_id ?? null, row.note_actor_name ?? null),
+    text: truncate(
+      actClause({
+        actionType: row.note_act,
+        actorName: row.note_actor_name ?? null,
+        parameters: row.note_parameters ?? {},
+        reason: row.note_reason ?? null,
+        agent: row.note_agent ?? null,
+        assigneeName: row.note_assignee_name ?? null,
+        duplicateRef: null,
+      }),
+      NOTE_CHARS,
+    ),
+  };
+}
 
 export function buildReport(
   list: { readonly key: string; readonly title: string },
@@ -54,25 +77,7 @@ export function buildReport(
         location: r.location,
         assignee: person(r.assignee_id, r.assignee_name),
         evidence: r.evidence,
-        latest:
-          r.note_act === null || r.note_at === null
-            ? null
-            : {
-                at: new Date(r.note_at).toISOString(),
-                actor: person(r.note_actor_id, r.note_actor_name),
-                text: truncate(
-                  actClause({
-                    actionType: r.note_act,
-                    actorName: r.note_actor_name,
-                    parameters: r.note_parameters ?? {},
-                    reason: r.note_reason,
-                    agent: r.note_agent,
-                    assigneeName: r.note_assignee_name,
-                    duplicateRef: null,
-                  }),
-                  NOTE_CHARS,
-                ),
-              },
+        latest: latestOf(r),
       })),
     closedItems: closed
       .filter((r) => r.resolution === 'fixed' || r.resolution === 'wont_fix')

@@ -14,15 +14,28 @@ describe('parsing', () => {
     parseWorkArgs(top, argv).command;
 
   it('reads kf items and its filters', () => {
-    expect(parse('items')).toEqual({ kind: 'items', mine: false, fresh: false, json: false });
+    expect(parse('items')).toEqual({
+      kind: 'items',
+      mine: false,
+      fresh: false,
+      full: false,
+      json: false,
+    });
     expect(parse('items', 'soma', '--open', '--mine')).toEqual({
       kind: 'items',
       key: 'SOMA',
       state: 'open',
       mine: true,
       fresh: false,
+      full: false,
       json: false,
     });
+    expect(parse('items', '--full', 'soma', '--open')).toMatchObject({
+      key: 'SOMA',
+      state: 'open',
+      full: true,
+    });
+    expect(() => parse('item', 'SOMA-3', '--full')).toThrow('--full is not an option of kf item');
     expect(parse('items', '--closed', '--new', '--json')).toMatchObject({
       state: 'closed',
       fresh: true,
@@ -286,6 +299,66 @@ describe('kf items', () => {
     expect(JSON.parse(readFileSync(cursors, 'utf8'))['http://127.0.0.1:4000 SOMA']).toBe(
       '2026-12-22T14:00:00.000002Z',
     );
+  });
+
+  it('--full reads every item, with where, evidence and the latest, in ONE request', async () => {
+    routes['GET /work-lists/SOMA/items'] = (url) => ({
+      status: 200,
+      body: {
+        list: { key: 'SOMA', title: 'Soma punch list' },
+        cursor: '2026-12-22T13:58:00.000001Z',
+        items: [
+          {
+            ...row('SOMA-3', { category: 'A', location: 'U55.2' }),
+            evidence: url.searchParams.get('full') === '1' ? 'DATASHEET: p3' : undefined,
+            closingEvidence: null,
+            closingReason: null,
+            duplicateOf: null,
+            closedBy: null,
+            latest: {
+              at: '2026-12-22T13:58:00.000Z',
+              actor: { id: 'p', name: 'Sophie Pélissier' },
+              text: 'noted: Rev B unchanged',
+            },
+          },
+          {
+            ...row('SOMA-1', { state: 'closed', resolution: 'fixed' }),
+            evidence: null,
+            closingEvidence: 'MEASURED: 3.3 V',
+            closingReason: null,
+            duplicateOf: null,
+            closedBy: { id: 'q', name: 'Pauline Besson' },
+            latest: null,
+          },
+        ],
+      },
+    });
+    const run = io({ ...setupEnv(), KF_ORGANIZATION: ORG });
+    expect(await runWorkCommand('items', ['SOMA', '--full'], run.io)).toBe(0);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'GET /work-lists/SOMA/items?full=1',
+    ]);
+    expect(run.out()).toBe(
+      [
+        'SOMA-3  A  open  Finding SOMA-3',
+        '  at: U55.2',
+        '  ev: DATASHEET: p3',
+        '  latest: Sophie Pélissier: noted: Rev B unchanged',
+        'SOMA-1  B  fixed  Finding SOMA-1',
+        '  closed: fixed by Pauline Besson: MEASURED: 3.3 V',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('--help shows --full first: reading everything is one call', async () => {
+    const run = io(setupEnv());
+    expect(await runWorkCommand('items', ['--help'], run.io)).toBe(0);
+    const commands = run
+      .out()
+      .split('\n')
+      .filter((line) => /^ {2}kf /.test(line));
+    expect(commands[0]).toMatch(/^ {2}kf items --full \[KEY\]/);
   });
 
   it('--open --mine ask the API to filter', async () => {

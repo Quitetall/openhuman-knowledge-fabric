@@ -25,7 +25,8 @@
  * WORK ITEMS (KF-ADR-0044), thin wrappers over the work-item routes, answering in the same short
  * lines `kf items` prints rather than JSON, because tokens are an agent's main cost:
  *
- *   items             a list's items, one line each (and a cursor for changedSince)
+ *   items             a list's items, one line each (and a cursor for changedSince); with full,
+ *                     every item with its location, evidence, close and latest note, in one call
  *   item              one item and its history
  *   items_post        many operations in one call, in the post grammar (@kf/work-post): file,
  *                     assign, note, close and reopen, each line its own act of the person's, with
@@ -48,11 +49,13 @@ import { submitDraft } from '@kf/agent/submit';
 import {
   HELP_TEXT,
   formatItemDetail,
+  formatItemFull,
   formatItemLine,
   formatListLine,
   formatPostResults,
   type PostResponse,
   type WorkItemDetail,
+  type WorkItemsFullResponse,
   type WorkItemsResponse,
   type WorkListsResponse,
 } from '@kf/work-post';
@@ -508,16 +511,19 @@ export function createKfMcpServer(api: FabricApi, log: Log = stderrLog): McpServ
       title: 'Work items on a list',
       description:
         'A work list, one line per item: KEY-N, category, state, title, @assignee, last change. ' +
-        'Without key: your only list, or the lists to choose from. The last line is a cursor; ' +
-        'pass it as changedSince to see only what changed since.',
+        'full: true reads EVERYTHING in this one call: each item with at:, ev:, how it was closed ' +
+        '(by whom, on what evidence) and its latest note; use it instead of reading items one ' +
+        'by one. Without key: your only list, or the lists to choose from. The last line is a ' +
+        'cursor; pass it as changedSince to see only what changed since.',
       inputSchema: z.object({
         key: listKey.optional(),
         state: z.enum(['open', 'closed', 'all']).optional(),
         changedSince: z.string().min(10).max(40).optional(),
+        full: z.boolean().optional().describe('Every item with location, evidence, close, latest'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ key, state, changedSince }) => {
+    async ({ key, state, changedSince, full }) => {
       let chosen = key?.toUpperCase();
       if (chosen === undefined) {
         const response = await api.call('GET', '/work-lists');
@@ -538,11 +544,15 @@ export function createKfMcpServer(api: FabricApi, log: Log = stderrLog): McpServ
         query: {
           ...(state === undefined ? {} : { state }),
           ...(changedSince === undefined ? {} : { changedSince }),
+          ...(full === true ? { full: '1' } : {}),
         },
       });
       if (response.status !== 200) return refusedLine(log, 'items', response, `list ${chosen}`);
       const body = response.body as WorkItemsResponse;
-      const rows = body.items.map(formatItemLine);
+      const rows =
+        full === true
+          ? (body as WorkItemsFullResponse).items.map(formatItemFull)
+          : body.items.map(formatItemLine);
       return lines(
         log,
         'items',

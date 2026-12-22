@@ -22,12 +22,14 @@ import { readSecretFile } from '@kf/operations';
 import {
   HELP_TEXT,
   formatItemDetail,
+  formatItemFull,
   formatItemLine,
   formatListLine,
   formatPostResults,
   utcStamp,
   type PostResponse,
   type WorkItemDetail,
+  type WorkItemsFullResponse,
   type WorkItemsResponse,
   type WorkListsResponse,
 } from '@kf/work-post';
@@ -66,6 +68,7 @@ export function workItemsUsage(): string {
   return [
     'kf items — a team’s findings, one line each (work items, KF-ADR-0044)',
     '',
+    '  kf items --full [KEY] [--open|--mine|…]         every item: at, ev, close, latest; one call',
     '  kf items [KEY] [--open|--closed|--mine|--new]   the list, one line per item',
     '  kf items post [KEY] "line"... | -m "line"... | -  file, assign, note, close: a line each',
     '  kf item KEY-N                                    one item and its history',
@@ -75,6 +78,7 @@ export function workItemsUsage(): string {
     '  kf lists new KEY "title" [--restricted]          a new list (restricted: shared by grant)',
     '  kf items setup --api URL --token-file F          once; see Setup below',
     '',
+    '  --full reads everything in one call; there is no need to read items one by one.',
     '  --new shows what changed since your last `kf items` on that list. --json prints the API’s',
     '  answer. `kf items post` ends with the list’s counts after the post, and exits 1 when any',
     '  line failed. KEY defaults to KF_LIST, then your current list, then your only list.',
@@ -112,6 +116,7 @@ export type WorkCommand =
       readonly state?: 'open' | 'closed';
       readonly mine: boolean;
       readonly fresh: boolean;
+      readonly full: boolean;
       readonly json: boolean;
     }
   | {
@@ -147,7 +152,7 @@ const VALUE_FLAGS = new Set([
   'acting-role',
   'message',
 ]);
-const SWITCHES = new Set(['open', 'closed', 'mine', 'new', 'json', 'restricted', 'help']);
+const SWITCHES = new Set(['open', 'closed', 'mine', 'new', 'full', 'json', 'restricted', 'help']);
 
 interface Tokens {
   readonly positionals: string[];
@@ -347,7 +352,7 @@ export function parseWorkArgs(
       if (rest.length > 0) throw usageError('kf items setup takes options only');
       return { command: { kind: 'setup' }, connection };
     default: {
-      only(tokens, 'kf items', ['open', 'closed', 'mine', 'new', 'json']);
+      only(tokens, 'kf items', ['open', 'closed', 'mine', 'new', 'full', 'json']);
       if (rest.length > 0) throw usageError(`unexpected "${rest[0]!}"; kf items [KEY] [--open|…]`);
       if (tokens.switches.has('open') && tokens.switches.has('closed')) {
         throw usageError('--open or --closed, not both');
@@ -364,6 +369,7 @@ export function parseWorkArgs(
           ...(state === undefined ? {} : { state }),
           mine: tokens.switches.has('mine'),
           fresh: tokens.switches.has('new'),
+          full: tokens.switches.has('full'),
           json,
         },
         connection,
@@ -678,6 +684,7 @@ export async function runWorkCommand(
             ...(command.state === undefined ? {} : { state: command.state }),
             ...(command.mine ? { assignee: 'me' } : {}),
             ...(since === undefined ? {} : { changedSince: since }),
+            ...(command.full ? { full: '1' } : {}),
           },
         });
         if (answer.status !== 200) throw refusal(answer, `list ${key}`);
@@ -695,7 +702,11 @@ export async function runWorkCommand(
           );
           return 0;
         }
-        say(body.items.map(formatItemLine).join('\n'));
+        say(
+          command.full
+            ? (body as WorkItemsFullResponse).items.map(formatItemFull).join('\n')
+            : body.items.map(formatItemLine).join('\n'),
+        );
         return 0;
       }
       case 'post': {

@@ -72,7 +72,28 @@ interface LastActColumns {
   readonly last_assignee_name: string | null;
 }
 
-export interface ItemRow extends LastActColumns, Record<string, unknown> {
+/** The act behind an item's `latest`: what `actSentence` needs to say it. Null with no such act. */
+export interface NoteColumns {
+  readonly note_at: Date | null;
+  readonly note_actor_id: string | null;
+  readonly note_actor_name: string | null;
+  readonly note_act: string | null;
+  readonly note_parameters: Record<string, unknown> | null;
+  readonly note_reason: string | null;
+  readonly note_agent: string | null;
+  readonly note_assignee_name: string | null;
+}
+
+/** What `full` adds to a list row: the item's evidence, its close, and its latest text. */
+export interface FullItemColumns extends NoteColumns {
+  readonly evidence: string | null;
+  readonly closing_evidence: string | null;
+  readonly closing_reason: string | null;
+  readonly closed_by_id: string | null;
+  readonly closed_by_name: string | null;
+}
+
+export interface ItemRow extends LastActColumns, Partial<FullItemColumns>, Record<string, unknown> {
   readonly id: string;
   readonly number: number;
   readonly title: string;
@@ -99,11 +120,49 @@ export interface ItemFilters {
 }
 
 /**
- * A list's items with their names and last act, filtered and ordered: ONE statement. The last act
- * is the newest applied act naming the item (an open names its list and the item it creates), by
- * the `core.action.target_ids` index.
+ * `full`: an item's evidence and close, and its latest act with text. On an open item that is the
+ * newest note, reopen reason, withdraw reason or close evidence (as the report's `Latest`); on a
+ * closed item, a note made at or after the close, because the close itself is in its columns.
  */
-export async function listItems(tx: Tx, listId: string, filters: ItemFilters): Promise<ItemRow[]> {
+const FULL_COLUMNS = `,
+            i.evidence, i.closing_evidence, i.closing_reason,
+            i.closed_by as closed_by_id, cp.display_name as closed_by_name,
+            n.recorded_at as note_at, n.actor_id as note_actor_id,
+            np.display_name as note_actor_name, n.action_type as note_act,
+            n.parameters as note_parameters, n.reason as note_reason,
+            n.agent_participation as note_agent, nap.display_name as note_assignee_name`;
+const FULL_JOINS = `
+       left join org.person cp on cp.id = i.closed_by
+       left join lateral (
+         select a.recorded_at, a.actor_id, a.action_type, a.parameters, a.reason,
+                a.agent_participation
+           from core.action a
+          where a.target_ids @> array[i.id] and a.result_status = 'applied'
+            and ((a.action_type = 'update_work_item'
+                  and nullif(btrim(a.parameters->>'note'), '') is not null)
+              or (o.lifecycle_state = 'open' and a.action_type = 'reopen_work_item'
+                  and nullif(btrim(a.reason), '') is not null)
+              or (o.lifecycle_state = 'open' and a.action_type = 'close_work_item'
+                  and nullif(btrim(a.parameters->>'evidence'), '') is not null))
+            and (o.lifecycle_state = 'open' or a.recorded_at >= i.closed_at)
+          order by a.recorded_at desc, a.id desc
+          limit 1
+       ) n on true
+       left join org.person np on np.id = n.actor_id
+       left join org.person nap on nap.id = case when n.action_type = 'update_work_item'
+                                       then nullif(n.parameters->>'assignee', '')::uuid end`;
+
+/**
+ * A list's items with their names and last act, filtered and ordered: ONE statement, with `full`
+ * too. The last act is the newest applied act naming the item (an open names its list and the
+ * item it creates), by the `core.action.target_ids` index.
+ */
+export async function listItems(
+  tx: Tx,
+  listId: string,
+  filters: ItemFilters,
+  full = false,
+): Promise<ItemRow[]> {
   return tx.query<ItemRow>(
     `select /* work-items.items */ i.id, i.number, o.title, i.category,
             o.lifecycle_state as state, i.resolution, i.location, o.classification,
@@ -114,6 +173,7 @@ export async function listItems(tx: Tx, listId: string, filters: ItemFilters): P
             la.action_type as last_act, lp.display_name as last_actor_name,
             la.parameters as last_parameters, la.reason as last_reason,
             la.agent_participation as last_agent, lap.display_name as last_assignee_name
+            ${full ? FULL_COLUMNS : ''}
        from work.work_item i
        join core.object o on o.id = i.id
        left join org.person ap on ap.id = i.assignee_id
@@ -129,6 +189,7 @@ export async function listItems(tx: Tx, listId: string, filters: ItemFilters): P
        left join org.person lp on lp.id = la.actor_id
        left join org.person lap on lap.id = case when la.action_type = 'update_work_item'
                                        then nullif(la.parameters->>'assignee', '')::uuid end
+       ${full ? FULL_JOINS : ''}
       where i.list_id = $1
         and ($2::text is null or o.lifecycle_state = $2)
         and ($3::text is null or i.category = $3)
@@ -266,7 +327,7 @@ export async function itemHistory(tx: Tx, itemId: string): Promise<HistoryRow[]>
   );
 }
 
-export interface ReportRow extends Record<string, unknown> {
+export interface ReportRow extends NoteColumns, Record<string, unknown> {
   readonly id: string;
   readonly number: number;
   readonly title: string;
@@ -283,15 +344,6 @@ export interface ReportRow extends Record<string, unknown> {
   readonly assignee_name: string | null;
   readonly closed_by_id: string | null;
   readonly closed_by_name: string | null;
-  readonly note_at: Date | null;
-  readonly note_actor_id: string | null;
-  readonly note_actor_name: string | null;
-  /** The act behind `latest`: what `actSentence` needs to say it. Null with no such act. */
-  readonly note_act: string | null;
-  readonly note_parameters: Record<string, unknown> | null;
-  readonly note_reason: string | null;
-  readonly note_agent: string | null;
-  readonly note_assignee_name: string | null;
 }
 
 /**

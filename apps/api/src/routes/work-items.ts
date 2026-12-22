@@ -3,7 +3,9 @@
  *
  *   GET  /work-lists                      the lists the caller may read, with counts
  *   GET  /work-lists/:key/items           ?state=open|closed|all &category=A|B|C
- *                                         &assignee=me|<uuid> &changedSince=<iso>
+ *                                         &assignee=me|<uuid> &changedSince=<iso> &full=1
+ *                                         (full: each row's evidence, close and latest text,
+ *                                         so every item is read in one request)
  *   GET  /work-items/:ref                 one item (KEY-N or uuid), its history as sentences
  *   GET  /work-lists/:key/report          markdown, or ?format=json
  *   POST /work-lists/:key/post            { text } in the post grammar (@kf/work-post)
@@ -38,6 +40,7 @@ import {
   MAX_POST_CHARS,
   type Category,
   type WorkItemDetail,
+  type WorkItemFullRow,
   type WorkItemRow,
   type WorkItemsResponse,
   type WorkItemState,
@@ -58,7 +61,7 @@ import {
   type ItemFilters,
   type ListRow,
 } from './work-items/queries.js';
-import { buildReport, reportMarkdown } from './work-items/report.js';
+import { buildReport, latestOf, reportMarkdown } from './work-items/report.js';
 import { actSentence, lastChangeSentence, type ActFacts } from './work-items/sentences.js';
 
 export interface WorkItemRoutesOptions {
@@ -136,6 +139,17 @@ async function readableList(
   return reaches(coverage, list) ? { list, coverage } : undefined;
 }
 
+/** `full=1` (or true) asks for every row's evidence, close and latest text; `0` or absent not. */
+function fullOf(query: Record<string, unknown>): boolean {
+  const value = query['full'];
+  if (value === undefined) return false;
+  if (typeof value !== 'string') throw new QueryRefused('full is given more than once.');
+  const word = value.trim().toLowerCase();
+  if (word === '1' || word === 'true') return true;
+  if (word === '0' || word === 'false') return false;
+  throw new QueryRefused('full is 1 or 0.');
+}
+
 function filtersOf(query: Record<string, unknown>, caller: Caller): ItemFilters {
   const one = (name: string): string | undefined => {
     const value = query[name];
@@ -143,11 +157,12 @@ function filtersOf(query: Record<string, unknown>, caller: Caller): ItemFilters 
     if (typeof value !== 'string') throw new QueryRefused(`${name} is given more than once.`);
     return value.trim();
   };
-  const known = new Set(['state', 'category', 'assignee', 'changedSince']);
+  const known = new Set(['state', 'category', 'assignee', 'changedSince', 'full']);
   for (const name of Object.keys(query)) {
     if (!known.has(name)) {
       throw new QueryRefused(
-        `${name} is not a filter here; filters are state, category, assignee and changedSince.`,
+        `${name} is not a filter here; filters are state, category, assignee and changedSince ` +
+          '(and full=1).',
       );
     }
   }
@@ -232,8 +247,10 @@ export function registerWorkItemRoutes(app: FastifyInstance, options: WorkItemRo
       const caller = await identifyFor(options, request, reply);
       if (caller === undefined) return reply;
       let filters: ItemFilters;
+      let full: boolean;
       try {
         filters = filtersOf(request.query, caller);
+        full = fullOf(request.query);
       } catch (err: unknown) {
         if (err instanceof QueryRefused) {
           return reply.code(400).send({ error: 'invalid_query', message: err.message });
@@ -244,7 +261,7 @@ export function registerWorkItemRoutes(app: FastifyInstance, options: WorkItemRo
         const readable = await readableList(tx, caller, request.params.key);
         if (readable === undefined) return reply.code(404).send(NOT_FOUND);
         const { list, coverage } = readable;
-        const rows = (await listItems(tx, list.id, filters)).filter((row) =>
+        const rows = (await listItems(tx, list.id, filters, full)).filter((row) =>
           reaches(coverage, row),
         );
         // The newest change answered; with nothing newer, what was asked (or the list's own).
@@ -254,33 +271,47 @@ export function registerWorkItemRoutes(app: FastifyInstance, options: WorkItemRo
           '',
         );
         const cursor = newest !== '' ? newest : (filters.changedSince ?? list.changed_at_exact);
-        const items: WorkItemRow[] = rows.map((row) => ({
-          ref: workItemRef(list.key, row.number),
-          number: row.number,
-          title: row.title,
-          category: row.category,
-          state: row.state,
-          resolution: row.resolution,
-          location: row.location,
-          assignee: person(row.assignee_id, row.assignee_name),
-          filedBy: person(row.filed_by_id, row.filed_by_name),
-          changedAt: new Date(row.changed_at).toISOString(),
-          lastChange:
-            row.last_act === null
-              ? ''
-              : lastChangeSentence({
-                  actionType: row.last_act,
-                  actorName: row.last_actor_name,
-                  parameters: row.last_parameters ?? {},
-                  reason: row.last_reason,
-                  agent: row.last_agent,
-                  assigneeName: row.last_assignee_name,
-                  duplicateRef:
-                    row.duplicate_number === null
-                      ? null
-                      : workItemRef(list.key, row.duplicate_number),
-                }),
-        }));
+        const items: WorkItemRow[] = rows.map((row) => {
+          const short: WorkItemRow = {
+            ref: workItemRef(list.key, row.number),
+            number: row.number,
+            title: row.title,
+            category: row.category,
+            state: row.state,
+            resolution: row.resolution,
+            location: row.location,
+            assignee: person(row.assignee_id, row.assignee_name),
+            filedBy: person(row.filed_by_id, row.filed_by_name),
+            changedAt: new Date(row.changed_at).toISOString(),
+            lastChange:
+              row.last_act === null
+                ? ''
+                : lastChangeSentence({
+                    actionType: row.last_act,
+                    actorName: row.last_actor_name,
+                    parameters: row.last_parameters ?? {},
+                    reason: row.last_reason,
+                    agent: row.last_agent,
+                    assigneeName: row.last_assignee_name,
+                    duplicateRef:
+                      row.duplicate_number === null
+                        ? null
+                        : workItemRef(list.key, row.duplicate_number),
+                  }),
+          };
+          if (!full) return short;
+          const whole: WorkItemFullRow = {
+            ...short,
+            evidence: row.evidence ?? null,
+            closingEvidence: row.closing_evidence ?? null,
+            closingReason: row.closing_reason ?? null,
+            duplicateOf:
+              row.duplicate_number === null ? null : workItemRef(list.key, row.duplicate_number),
+            closedBy: person(row.closed_by_id ?? null, row.closed_by_name ?? null),
+            latest: latestOf(row),
+          };
+          return whole;
+        });
         const body: WorkItemsResponse = {
           list: { key: list.key, title: list.title },
           cursor,

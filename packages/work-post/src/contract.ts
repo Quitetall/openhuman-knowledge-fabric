@@ -52,6 +52,36 @@ export interface WorkItemsResponse {
   readonly items: readonly WorkItemRow[];
 }
 
+/**
+ * The latest act on an item that carries text a reader needs (a note, a reopen reason, a withdraw
+ * reason or close evidence), as the history says it without its actor: "noted: Rev B unchanged",
+ * "reopened it: wrong pin".
+ */
+export interface WorkItemLatest {
+  readonly at: string;
+  readonly actor: WorkPerson | null;
+  readonly text: string;
+}
+
+/**
+ * One row of GET /work-lists/:key/items?full=1: the row, and what reading the item would add, so
+ * a verifier reads every item in one request. `latest` on an open item is its latest act with
+ * text; on a closed item, a note made since the close (the close itself is `closingEvidence`).
+ */
+export interface WorkItemFullRow extends WorkItemRow {
+  readonly evidence: string | null;
+  readonly closingEvidence: string | null;
+  /** A withdrawal's reason. */
+  readonly closingReason: string | null;
+  readonly duplicateOf: string | null;
+  readonly closedBy: WorkPerson | null;
+  readonly latest: WorkItemLatest | null;
+}
+
+export interface WorkItemsFullResponse extends Omit<WorkItemsResponse, 'items'> {
+  readonly items: readonly WorkItemFullRow[];
+}
+
 export interface WorkItemHistoryEntry {
   readonly at: string;
   readonly actor: WorkPerson | null;
@@ -142,16 +172,8 @@ export interface WorkListReport {
     readonly location: string | null;
     readonly assignee: WorkPerson | null;
     readonly evidence: string | null;
-    /**
-     * The latest act that carries text the reader needs (a note, a reopen reason, a withdraw
-     * reason or close evidence), as the history says it without its actor ("reopened it: wrong
-     * pin"); null when none did.
-     */
-    readonly latest: {
-      readonly at: string;
-      readonly actor: WorkPerson | null;
-      readonly text: string;
-    } | null;
+    /** Null when no act carried text. */
+    readonly latest: WorkItemLatest | null;
   }[];
   /** Fixed and won't fix, by number. */
   readonly closedItems: readonly {

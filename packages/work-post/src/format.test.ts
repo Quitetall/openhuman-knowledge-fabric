@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatItemDetail,
+  formatItemFull,
   formatItemLine,
   formatListLine,
   formatListStatus,
@@ -10,6 +11,7 @@ import {
   utcFull,
   utcStamp,
   type WorkItemDetail,
+  type WorkItemFullRow,
   type WorkItemRow,
 } from './index.js';
 
@@ -51,6 +53,105 @@ describe('one line per item', () => {
   it('cuts a long title, so a row stays one short line', () => {
     const line = formatItemLine(row({ title: 'x'.repeat(200), lastChange: '' }));
     expect(line).toBe(`SOMA-3  A  open  ${'x'.repeat(71)}…  @Pauline Besson`);
+  });
+});
+
+describe('every item, everything a reader needs, compactly', () => {
+  const full = (over: Partial<WorkItemFullRow> = {}): WorkItemFullRow => ({
+    ...row(),
+    evidence: 'DATASHEET: OPA376 p3 pin 5 = V+',
+    closingEvidence: null,
+    closingReason: null,
+    duplicateOf: null,
+    closedBy: null,
+    latest: {
+      at: '2026-12-22T13:58:00.000Z',
+      actor: { id: '0193f1a2-0000-7000-8000-000000000002', name: 'Sophie Pélissier' },
+      text: 'noted: Rev B unchanged; changelog item 5 is false',
+    },
+    ...over,
+  });
+  const closedBy = { id: '0193f1a2-0000-7000-8000-000000000003', name: 'Sébastien Bonnefoy' };
+
+  it('is the row line, then at:, ev: and latest:, indented, with no uuid', () => {
+    const text = formatItemFull(full());
+    expect(text.split('\n')).toEqual([
+      'SOMA-3  A  open  U55 OPA376 supply reversed  @Pauline Besson',
+      '  at: U55.2, U55.5',
+      '  ev: DATASHEET: OPA376 p3 pin 5 = V+',
+      '  latest: Sophie Pélissier: noted: Rev B unchanged; changelog item 5 is false',
+    ]);
+    expect(text).not.toMatch(UUID);
+  });
+
+  it('leaves out what is not there, and never cuts the title', () => {
+    expect(
+      formatItemFull(
+        full({
+          title: 'x'.repeat(200),
+          assignee: null,
+          location: null,
+          evidence: null,
+          latest: null,
+        }),
+      ),
+    ).toBe(`SOMA-3  A  open  ${'x'.repeat(200)}`);
+  });
+
+  it('says how a closed item was closed, by whom and on what', () => {
+    const closed = { state: 'closed' as const, latest: null, location: null, evidence: null };
+    expect(
+      formatItemFull(
+        full({
+          ...closed,
+          resolution: 'fixed',
+          closedBy,
+          closingEvidence: 'Rev B U55.5 on +5V_ISO',
+        }),
+      ),
+    ).toBe(
+      'SOMA-3  A  fixed  U55 OPA376 supply reversed  @Pauline Besson\n' +
+        '  closed: fixed by Sébastien Bonnefoy: Rev B U55.5 on +5V_ISO',
+    );
+    expect(
+      formatItemFull(
+        full({ ...closed, resolution: 'wont_fix', closedBy, closingEvidence: 'cosmetic' }),
+      ),
+    ).toContain("\n  closed: won't fix by Sébastien Bonnefoy: cosmetic");
+    expect(
+      formatItemFull(full({ ...closed, resolution: 'duplicate', closedBy, duplicateOf: 'SOMA-2' })),
+    ).toContain('\n  closed: duplicate of SOMA-2 by Sébastien Bonnefoy');
+    expect(
+      formatItemFull(
+        full({ ...closed, resolution: 'withdrawn', closedBy: null, closingReason: 'not a defect' }),
+      ),
+    ).toContain('\n  closed: withdrawn by Someone: not a defect');
+    // A note after the close is the latest, under the closed line.
+    expect(
+      formatItemFull(
+        full({
+          ...closed,
+          resolution: 'fixed',
+          closedBy,
+          closingEvidence: 'ok',
+          latest: full().latest,
+        }),
+      ).split('\n'),
+    ).toEqual([
+      'SOMA-3  A  fixed  U55 OPA376 supply reversed  @Pauline Besson',
+      '  closed: fixed by Sébastien Bonnefoy: ok',
+      '  latest: Sophie Pélissier: noted: Rev B unchanged; changelog item 5 is false',
+    ]);
+  });
+
+  it('keeps each field on its one line', () => {
+    expect(
+      formatItemFull(full({ evidence: 'line one\n  line two', latest: null })).split('\n'),
+    ).toEqual([
+      'SOMA-3  A  open  U55 OPA376 supply reversed  @Pauline Besson',
+      '  at: U55.2, U55.5',
+      '  ev: line one line two',
+    ]);
   });
 });
 

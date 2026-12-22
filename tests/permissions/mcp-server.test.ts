@@ -791,6 +791,19 @@ describe('work items through MCP', () => {
       'MCPW-1  A  open  Rail droops under load  @Performer  · Performer opened it (via mcp-colleague-agent)',
       'MCPW-3  B  open  Ch 7 noise above floor  · Performer noted: reproduced on a second board (via mcp-colleague-agent)',
     ]);
+    // Everything, one call: what a verifier would otherwise read item by item.
+    const full = textOf(await call(client, 'items', { key: 'MCPW', full: true })).split('\n');
+    expect(full.slice(0, 5)).toEqual([
+      'MCPW-1  A  open  Rail droops under load  @Performer',
+      '  at: bench 4',
+      '  ev: MEASURED: 3.21 V at 2 A',
+      'MCPW-3  B  open  Ch 7 noise above floor',
+      '  latest: Performer: noted: reproduced on a second board (via mcp-colleague-agent)',
+    ]);
+    expect(full).toContain(
+      '  closed: fixed by Performer: MEASURED: J3 reseated, 40 insertions without a drop',
+    );
+    expect(full.at(-1)).toMatch(/^cursor \d{4}-/);
     const item = textOf(await call(client, 'item', { ref: 'MCPW-5' }));
     expect(item).toContain('closed    duplicate of MCPW-2, by Performer');
     expect(item).toContain(
