@@ -75,10 +75,12 @@ export function workItemsUsage(): string {
     '  kf items report [KEY]                            the status, written for you (markdown)',
     '  kf items use KEY                                 make KEY your current list',
     '  kf lists                                         the lists you can read',
-    '  kf lists new KEY "title" [--restricted]          a new list (restricted: shared by grant)',
+    '  kf lists new KEY "title" [--restricted]          a new list the whole organization reads',
     '  kf items setup --api URL --token-file F          once; see Setup below',
     '',
     '  --full reads everything in one call; there is no need to read items one by one.',
+    '  --restricted: classification internal — readable by people whose role covers internal',
+    '  records, plus anyone you share the list with. Not an invite-only list.',
     '  --new shows what changed since your last `kf items` on that list. --json prints the API’s',
     '  answer. `kf items post` ends with the list’s counts after the post, and exits 1 when any',
     '  line failed. KEY defaults to KF_LIST, then your current list, then your only list.',
@@ -867,8 +869,14 @@ async function createList(
   if (current === undefined) {
     saveStored(io, stored, { lists: { ...(stored?.lists ?? {}), [api.origin]: command.key } });
   }
+  // Exactly what the classification does: internal is read by whoever's role covers internal
+  // records organization-wide, as well as by those the list is shared with. Never "private".
   say(
-    `Created ${command.key}: ${command.title} (${command.restricted ? 'restricted to those you share it with' : 'the whole organization reads it'}).` +
+    `Created ${command.key}: ${command.title}. ` +
+      (command.restricted
+        ? 'Classification internal: readable by people whose role covers internal records, ' +
+          'plus anyone you share the list with. Not an invite-only list.'
+        : 'Classification public: the whole organization reads it.') +
       (current === undefined ? ' It is your current list.' : ''),
   );
   return 0;

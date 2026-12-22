@@ -515,3 +515,53 @@ describe('setup, once', () => {
     expect(calls.map((c) => c.path)).toEqual(['/work-lists/SOMA/items']);
   });
 });
+
+describe('kf lists new', () => {
+  // --restricted sends classification internal. That is not an invite-only list: whoever's role
+  // reads internal records organization-wide reads it too, as well as those it is shared with.
+  // The words must say so, and must not promise privacy.
+  const created = () => {
+    routes['GET /session/assignments'] = () => ({
+      status: 200,
+      body: { assignments: [{ assignmentId: ORG, roleId: OTHER_ORG }] },
+    });
+    routes['POST /actions/create_work_list'] = () => ({ status: 201, body: {} });
+  };
+
+  it('says what --restricted does in the help: internal, not invite-only', async () => {
+    const run = io(setupEnv());
+    expect(await runWorkCommand('lists', ['--help'], run.io)).toBe(0);
+    const help = run.out().replace(/\s+/g, ' ');
+    expect(help).toContain(
+      '--restricted: classification internal — readable by people whose role covers internal ' +
+        'records, plus anyone you share the list with. Not an invite-only list.',
+    );
+    expect(help).not.toMatch(/shared by grant|only (people|those) you share/);
+  });
+
+  it('says the same when it creates the list, and still sends classification internal', async () => {
+    created();
+    const run = io(setupEnv());
+    expect(
+      await runWorkCommand('lists', ['new', 'SEC', 'Security findings', '--restricted'], run.io),
+    ).toBe(0);
+    expect(calls.at(-1)).toMatchObject({
+      path: '/actions/create_work_list',
+      body: { payload: { key: 'SEC', title: 'Security findings', classification: 'internal' } },
+    });
+    expect(run.out()).toBe(
+      'Created SEC: Security findings. Classification internal: readable by people whose role ' +
+        'covers internal records, plus anyone you share the list with. Not an invite-only list. ' +
+        'It is your current list.\n',
+    );
+
+    const open = io(setupEnv());
+    expect(await runWorkCommand('lists', ['new', 'BENCH', 'Bench findings'], open.io)).toBe(0);
+    expect((calls.at(-1)!.body as { payload: Record<string, unknown> }).payload).not.toHaveProperty(
+      'classification',
+    );
+    expect(open.out()).toBe(
+      'Created BENCH: Bench findings. Classification public: the whole organization reads it.\n',
+    );
+  });
+});
