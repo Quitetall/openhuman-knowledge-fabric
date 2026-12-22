@@ -3,8 +3,11 @@
 import { randomUUID } from 'node:crypto';
 import { asksToRecord, draftFromRequest, providerCeiling, readGuide, submitDraft } from '@kf/agent';
 import { AGENT_ACTS, agentAct } from '@kf/domain';
+import { getSearchResults } from '../../lib/api';
 import { backendsFor, loadAgentConfig } from '../../lib/agent/config';
-import { agentFabric, answerQuestion } from './answer';
+import { webCaller } from '../../lib/session';
+import { agentFabric, answerQuestion, answeringModelConfigured } from './answer';
+import { answerOrSearch } from './search-fallback';
 import {
   carriedHistory,
   type ChatEntry,
@@ -18,7 +21,9 @@ import {
  * The chat's two gestures (ADR 0040 decision 7). Each runs on the server, as the signed-in person,
  * through the in-app agent's exchanged token; the API decides everything; nothing is kept.
  *
- *   ask     a question → an answer that names its backend, cites and counts what was withheld;
+ *   ask     a question → an answer that names its backend, cites and counts what was withheld,
+ *           or, with no model here or no grounded answer, the records search finds for it, as
+ *           the Search page finds them for the person (search-fallback.ts);
  *           a request to record something → the real form of one act, filled, not yet written.
  *   commit  the form as the person left it → ONE act: submitted unverified, or, for an
  *           institutional act, proposed into their Needs you and not performed.
@@ -45,12 +50,11 @@ async function ask(previous: ChatState, form: FormData): Promise<ChatState> {
   const question = text(form, 'question').slice(0, 2000);
   const returnTo = text(form, 'returnTo') || '/agent';
   if (question === '') return previous;
-  const { fabric, delegated, why } = await agentFabric(returnTo);
-  const config = loadAgentConfig();
-  const ceiling = () => providerCeiling(fabric);
-  const backends = backendsFor(config, ceiling);
 
   if (asksToRecord(question)) {
+    const { fabric, delegated, why } = await agentFabric(returnTo);
+    const ceiling = () => providerCeiling(fabric);
+    const backends = backendsFor(loadAgentConfig(), ceiling);
     // While the person's own qualification is open, the drafter is given their guide (guide.ts).
     const guide = await readGuide(fabric);
     const outcome = await draftFromRequest(
@@ -98,11 +102,18 @@ async function ask(previous: ChatState, form: FormData): Promise<ChatState> {
     return appended(previous, { kind: 'question', text: question }, draft, ...notice);
   }
 
-  const entry = await answerQuestion(
-    { fabric, backends, delegated, ...(why === undefined ? {} : { why }) },
-    question,
-    carriedHistory(previous.entries),
-  );
+  const caller = await webCaller(returnTo);
+  const entry = await answerOrSearch(question, {
+    // With no model none is asked, and no record is read for one.
+    modelConfigured: answeringModelConfigured(),
+    answer: async () => {
+      const agent = await agentFabric(returnTo);
+      const backends = backendsFor(loadAgentConfig(), () => providerCeiling(agent.fabric));
+      return answerQuestion({ ...agent, backends }, question, carriedHistory(previous.entries));
+    },
+    // The Search page's search, as the person: their grants, their withheld count.
+    search: (request) => getSearchResults(caller, request),
+  });
   return appended(previous, { kind: 'question', text: question }, entry);
 }
 

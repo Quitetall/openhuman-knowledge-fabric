@@ -416,17 +416,22 @@ export function SearchResults({
   );
 }
 
-/** Home's short form: the notices, the first results, and the way to all of them. */
+/**
+ * Home's short form: the notices, the first results, and the way to all of them. Ask shows the
+ * same form when it has no written answer, once per question, so each gives its own `headingId`.
+ */
 export function SearchPreview({
   response,
   query,
   shown = 6,
   meaning = true,
+  headingId = 'home-results-heading',
 }: {
   readonly response: SearchResponse;
   readonly query: string;
   readonly shown?: number;
   readonly meaning?: boolean;
+  readonly headingId?: string;
 }) {
   const list = shownList(response, meaning);
   const hits: readonly AnyHit[] = list.hits.slice(0, shown);
@@ -437,9 +442,9 @@ export function SearchPreview({
       className="kf-results"
       data-list="preview"
       data-meaning={meaning ? 'on' : 'off'}
-      aria-labelledby="home-results-heading"
+      aria-labelledby={headingId}
     >
-      <h2 id="home-results-heading" className="kf-results-heading">
+      <h2 id={headingId} className="kf-results-heading">
         {!meaning
           ? 'Records with your exact words'
           : onlyRelatedByMeaning(response)
