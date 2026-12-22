@@ -36,7 +36,7 @@ import type { FastifyInstance } from 'fastify';
 import { IdentityRejected, type LiveAssignment } from '@kf/authorization';
 import { bindPrincipal, withTransaction, type Pool } from '@kf/database';
 import { recordVerification, type VerificationFacts } from '@kf/domain';
-import { formObservationRequest } from '@kf/work-control';
+import { formObservationRequest, parseTags } from '@kf/work-control';
 import { refuseUnidentified } from './actions/auth.js';
 import type { ActionRoutesOptions, Caller, IdentifyCaller } from './actions/contracts.js';
 import { actionRejectionBody } from './actions/errors.js';
@@ -121,18 +121,8 @@ export function parseCaptureBody(raw: unknown): CaptureBody {
       'subjects',
     );
   }
-  const tags = record['tags'];
-  if (
-    tags !== undefined &&
-    (!Array.isArray(tags) ||
-      !tags.every((t) => typeof t === 'string' && t.trim() !== '' && t.length <= 64))
-  ) {
-    throw new CaptureBodyRefused(
-      'invalid_body',
-      'tags must be a list of non-empty strings of at most 64 characters',
-      'tags',
-    );
-  }
+  const parsedTags = parseTags(record['tags']);
+  if (!parsedTags.ok) throw new CaptureBodyRefused('invalid_body', parsedTags.message, 'tags');
   const observedAt = record['observed_at'];
   if (
     observedAt !== undefined &&
@@ -155,7 +145,7 @@ export function parseCaptureBody(raw: unknown): CaptureBody {
   return {
     body,
     ...(subjects === undefined ? {} : { subjects: subjects as string[] }),
-    ...(tags === undefined ? {} : { tags: tags as string[] }),
+    ...(record['tags'] === undefined ? {} : { tags: parsedTags.tags }),
     ...(observedAt === undefined ? {} : { observedAt: observedAt as string }),
     ...(gestureId === undefined ? {} : { gestureId: gestureId as string }),
   };
