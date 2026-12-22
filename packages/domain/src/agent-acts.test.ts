@@ -17,10 +17,29 @@ describe('the closed list of agent acts', () => {
       'assign_qualification',
       'withdraw_qualification',
       'supersede_qualification',
+      // KF-ADR-0044: creating a work list, and the grant it carries, is the person's own act.
+      'create_work_list',
     ]) {
       expect(names).not.toContain(forbidden);
     }
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('lets an agent file, note, close and reopen a work item, one act each (KF-ADR-0044)', () => {
+    const items = AGENT_ACTS.filter((entry) => entry.act.endsWith('_work_item'));
+    expect(items.map((entry) => [entry.act, entry.disposition, entry.targetKind])).toEqual([
+      ['open_work_item', 'submit', 'work_list'],
+      ['update_work_item', 'submit', 'work_item'],
+      ['close_work_item', 'submit', 'work_item'],
+      ['reopen_work_item', 'submit', 'work_item'],
+    ]);
+    const close = draftAgentAct(agentAct('close_work_item')!, {
+      targetIds: ['01930000-0000-7000-8000-0000000000aa'],
+      fields: { resolution: 'withdrawn' },
+      reason: 'not reproducible on rev C',
+    });
+    expect(close.ready).toBe(true);
+    expect(close.reason).toBe('not reproducible on rev C');
   });
 
   it('drafts the fields a person would fill, and says what is missing', () => {

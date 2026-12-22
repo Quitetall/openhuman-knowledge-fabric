@@ -220,6 +220,10 @@
 > -
 - KF-ADR-0043 · adr · - · ADR KF-0043: Continuous archiving goes off-site, and the recovery point counts it · docs/decisions/atoms/KF-ADR-0043-continuous-archiving-goes-off-site.md:1
 
+## docs/decisions/atoms/KF-ADR-0044-a-work-item-is-filed-in-one-act-and-closed-with-evidence.md
+> -
+- KF-ADR-0044 · adr · - · ADR KF-0044: A work item is filed on a list in one act, and closed with what someone else can re-check · docs/decisions/atoms/KF-ADR-0044-a-work-item-is-filed-in-one-act-and-closed-with-evidence.md:1
+
 ## docs/deployment/application-consumer-binding.md
 > -
 - doc:docs/deployment/application-consumer-binding.md · document · - · Native application consumer bindings · docs/deployment/application-consumer-binding.md:1

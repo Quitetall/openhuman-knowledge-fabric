@@ -125,6 +125,17 @@ assignment and the idempotency key (`formObservationRequest` in `@kf/work-contro
 observation is about is `concerns` relations from it, and a record it was promoted into is
 `derived_from` it.
 
+`work_list` and `work_item` (ADR 0044) are a team's findings. A list has a key, and its items are
+numbered in it (`SOMA-12`, drawn under the list row's lock by `open_work_item`). An item is open
+or closed and never terminal: `close_work_item` needs evidence for `fixed` and `wont_fix`, the item
+it repeats (same list) for `duplicate`, and a reason for `withdrawn`; `reopen_work_item` needs a
+reason; the list's `independent_close` categories cannot be closed as fixed by their filer.
+`update_work_item` changes fields or carries a note. None is institutional; `create_work_list` is
+a person's own act (`KF-WORK-001`) and grants its creator read and act on the list. An item takes
+its list's classification (`KF-WORK-002`), and a read grant on a list covers its items. The
+assignee and the duplicate are columns of `work.work_item`, not relations; both types are in every
+relation's `&any_type`, so an observation can `concern` an item.
+
 Three acts carry ADR 0040's rule that agents submit and authority verifies (KF-SAS-RQ-263 to
 RQ-266; migration `20261007100000`). `set_verification_policy` (institutional) records, for the
 organization it targets, whether records of one kind written by one act with one declared agent's

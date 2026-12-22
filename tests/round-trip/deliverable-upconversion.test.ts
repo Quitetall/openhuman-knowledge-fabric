@@ -65,11 +65,14 @@ const QUALIFICATION_SECTIONS = [
   'qualification-credits',
   'invitations',
 ];
+/** KF-ADR-0044's work items (4c4d97c8): after qualification and M4's home sections, both. */
+const WORK_ITEM_SECTIONS = ['work-lists', 'work-items'];
 const AFTER_RETIRED = [
   ...PRESET_SECTIONS,
   ...POLICY_SECTIONS,
   ...HOME_SECTIONS,
   ...QUALIFICATION_SECTIONS,
+  ...WORK_ITEM_SECTIONS,
 ];
 
 /**
@@ -629,20 +632,33 @@ describe('an archive written before deliverables had their ontology fields', () 
     // exporter's.
     expect(drop(...AFTER_RETIRED)).toEqual([]);
     // Each branch's exporter: M3's (presets only), M2's (policy only), M4's (policy and home),
-    // M5's (presets, policy and qualification), and main before M5 (all but qualification).
-    expect(drop(...POLICY_SECTIONS, ...HOME_SECTIONS, ...QUALIFICATION_SECTIONS)).toEqual([]);
-    expect(drop(...PRESET_SECTIONS, ...HOME_SECTIONS, ...QUALIFICATION_SECTIONS)).toEqual([]);
-    expect(drop(...PRESET_SECTIONS, ...QUALIFICATION_SECTIONS)).toEqual([]);
-    expect(drop(...HOME_SECTIONS)).toEqual([]);
-    expect(drop(...QUALIFICATION_SECTIONS)).toEqual([]);
+    // M5's (presets, policy and qualification), and main before M5 (all but qualification), each
+    // before the work items; and main before the work items (everything else).
+    const W = WORK_ITEM_SECTIONS;
+    expect(drop(...POLICY_SECTIONS, ...HOME_SECTIONS, ...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
+    expect(drop(...PRESET_SECTIONS, ...HOME_SECTIONS, ...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
+    expect(drop(...PRESET_SECTIONS, ...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
+    expect(drop(...HOME_SECTIONS, ...W)).toEqual([]);
+    expect(drop(...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
+    expect(drop(...W)).toEqual([]);
+    // The work items descend from both qualification and M4's home sections: an archive without
+    // either but with the work items is no exporter's.
+    expect(drop(...QUALIFICATION_SECTIONS)).toEqual([
+      expect.stringMatching(/predates qualification-packs.* \(f5d7dbee\) but carries work-lists/),
+    ]);
+    expect(drop(...HOME_SECTIONS)).toEqual([
+      expect.stringMatching(
+        /predates model-routing-policies, notification-preferences \(1501e386\) but carries work-lists/,
+      ),
+    ]);
     // Without the presets but with qualification, which arrived after them: no exporter's.
-    expect(drop(...PRESET_SECTIONS, ...HOME_SECTIONS)).toEqual([
+    expect(drop(...PRESET_SECTIONS, ...HOME_SECTIONS, ...W)).toEqual([
       expect.stringMatching(
         /predates role-preset-grants, role-inclusions \(ee9e0696\) but carries qualification-packs/,
       ),
     ]);
     // Without the policy sections but with M4's and qualification, both after them: no exporter's.
-    expect(drop(...POLICY_SECTIONS)).toEqual([
+    expect(drop(...POLICY_SECTIONS, ...W)).toEqual([
       expect.stringMatching(
         /predates verification-policies, act-proposals, act-proposal-resolutions \(b535bb14\) but carries model-routing-policies, notification-preferences/,
       ),
@@ -650,7 +666,7 @@ describe('an archive written before deliverables had their ontology fields', () 
         /predates verification-policies, act-proposals, act-proposal-resolutions \(b535bb14\) but carries qualification-packs/,
       ),
     ]);
-    expect(drop(RETIRED_SECTION)).toEqual([
+    expect(drop(RETIRED_SECTION, ...W)).toEqual([
       expect.stringMatching(
         /predates deliverable-retired-attributes \(b8886185\) but carries role-preset-grants, role-inclusions/,
       ),
@@ -664,7 +680,7 @@ describe('an archive written before deliverables had their ontology fields', () 
         /predates deliverable-retired-attributes \(b8886185\) but carries qualification-packs/,
       ),
     ]);
-    expect(drop('access-demand')).toEqual([
+    expect(drop('access-demand', ...W)).toEqual([
       expect.stringMatching(
         /predates access-demand \(de59c226\) but carries deliverable-retired-attributes/,
       ),

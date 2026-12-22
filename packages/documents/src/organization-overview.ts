@@ -199,6 +199,8 @@ const TYPE_LABEL: Readonly<Record<string, string>> = {
   controlled_document: 'Controlled document',
   person: 'Person',
   role_assignment: 'Role assignment',
+  work_list: 'Work list',
+  work_item: 'Work item',
 };
 
 /** One deterministic sentence per member: what it is, what it is called, and where it stands. */

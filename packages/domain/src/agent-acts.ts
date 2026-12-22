@@ -171,6 +171,115 @@ export const AGENT_ACTS: readonly AgentAct[] = [
       },
     ],
   },
+  // Work items (KF-ADR-0044): an agent acting for a person files, notes, closes and reopens in one
+  // call each. Creating a list is not here: it is the person's own act (KF-WORK-001).
+  {
+    act: 'open_work_item',
+    disposition: 'submit',
+    route: 'action',
+    title: 'File a work item',
+    description:
+      'File one finding on a work list (the target). It is numbered KEY-N on the list and takes ' +
+      'the list’s classification.',
+    targets: 'one',
+    targetKind: 'work_list',
+    creates: 'work_item',
+    reasonRequired: false,
+    fields: [
+      { name: 'title', kind: 'text', required: true, label: 'What was found', maxLength: 240 },
+      { name: 'body', kind: 'text', required: false, label: 'Details', maxLength: 20000 },
+      {
+        name: 'category',
+        kind: 'text',
+        required: false,
+        label: 'Category A, B or C; defaults to B',
+        maxLength: 1,
+      },
+      { name: 'location', kind: 'text', required: false, label: 'Where it is', maxLength: 500 },
+      { name: 'assignee', kind: 'uuid', required: false, label: 'Assigned to (a person id)' },
+      {
+        name: 'evidence',
+        kind: 'text',
+        required: false,
+        label: 'Evidence (may start DESIGN:, DATASHEET:, MEASURED: or ASSUMED:)',
+        maxLength: 4000,
+      },
+    ],
+  },
+  {
+    act: 'update_work_item',
+    disposition: 'submit',
+    route: 'action',
+    title: 'Update or note a work item',
+    description:
+      'Change any of its fields, add a note, or both. A note alone is a comment; it is kept in ' +
+      'the act and shown in the item’s history.',
+    targets: 'one',
+    targetKind: 'work_item',
+    reasonRequired: false,
+    fields: [
+      { name: 'title', kind: 'text', required: false, label: 'Title', maxLength: 240 },
+      { name: 'body', kind: 'text', required: false, label: 'Details', maxLength: 20000 },
+      {
+        name: 'category',
+        kind: 'text',
+        required: false,
+        label: 'Category A, B or C',
+        maxLength: 1,
+      },
+      { name: 'location', kind: 'text', required: false, label: 'Where it is', maxLength: 500 },
+      { name: 'assignee', kind: 'uuid', required: false, label: 'Assigned to (a person id)' },
+      { name: 'evidence', kind: 'text', required: false, label: 'Evidence', maxLength: 4000 },
+      { name: 'note', kind: 'text', required: false, label: 'A note', maxLength: 20000 },
+    ],
+  },
+  {
+    act: 'close_work_item',
+    disposition: 'submit',
+    route: 'action',
+    title: 'Close a work item',
+    description:
+      'Close as fixed (the default) or wont_fix with evidence someone else can re-check; as a ' +
+      'duplicate naming the item in the same list it repeats; or as withdrawn with a reason. ' +
+      'A category the list marks for independent close cannot be closed as fixed by its filer.',
+    targets: 'one',
+    targetKind: 'work_item',
+    reasonRequired: false,
+    fields: [
+      {
+        name: 'resolution',
+        kind: 'text',
+        required: false,
+        label: 'fixed (default), wont_fix, duplicate or withdrawn; withdrawn needs a reason',
+        maxLength: 16,
+      },
+      {
+        name: 'evidence',
+        kind: 'text',
+        required: false,
+        label: 'What someone else can re-check; required for fixed and wont_fix',
+        maxLength: 4000,
+      },
+      {
+        name: 'duplicate_of',
+        kind: 'text',
+        required: false,
+        label: 'For a duplicate: the item it repeats (KEY-N, N or its id), in the same list',
+        maxLength: 64,
+      },
+    ],
+  },
+  {
+    act: 'reopen_work_item',
+    disposition: 'submit',
+    route: 'action',
+    title: 'Reopen a work item',
+    description: 'Reopen a closed item, saying what is still wrong.',
+    targets: 'one',
+    targetKind: 'work_item',
+    reasonRequired: true,
+    fields: [],
+  },
   {
     act: 'promote_observation',
     disposition: 'propose',

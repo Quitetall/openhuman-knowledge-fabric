@@ -63,8 +63,11 @@ const KNOWN_DRIFT = new Map<string, string>([
       'type, its three acts and the `concerns` relation (ADR 0034), six create acts for the R01 ' +
       'product and quality types (RQ-143), three for the work-control types engagement, ' +
       'milestone and deliverable (RQ-142), `budgets.max_runtime_ms` on every projection ' +
-      'definition (RQ-116), and endpoint typing on every relation (§100.2). The approval ' +
-      'remains a historical snapshot of draft.4 as cut; a re-cut and a fresh signature are owed.',
+      'definition (RQ-116), and endpoint typing on every relation (§100.2). On 2026-12-22 ' +
+      'KF-ADR-0044 added the work_list and work_item types, the work_item machine and five acts ' +
+      '(create_work_list, open_work_item, update_work_item, close_work_item, reopen_work_item). ' +
+      'The approval remains a historical snapshot of draft.4 as cut; a re-cut and a fresh ' +
+      'signature are owed (re-approval is human-only).',
   ],
   [
     'knowledge-fabric-1.0.0-draft.3',

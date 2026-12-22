@@ -75,6 +75,8 @@ const KIND: Readonly<Record<string, string>> = {
   organization_overview: 'Organization overview',
   qualification_pack: 'Qualification pack',
   qualification_record: 'Qualification record',
+  work_list: 'Work list',
+  work_item: 'Work item',
 };
 
 /**
@@ -123,6 +125,12 @@ const ACT: Readonly<Record<string, ActWords>> = {
   plan_milestone: done('Planned'),
   define_deliverable: done('Defined'),
   invite_person: done('Invited', 'invited them'),
+  // Work items (KF-ADR-0044): a list's first line, then an item's moves.
+  create_work_list: done('Created list', 'created the list'),
+  open_work_item: done('Opened'),
+  update_work_item: done('Updated'),
+  close_work_item: done('Closed'),
+  reopen_work_item: done('Reopened'),
   // What happens to any record afterwards.
   grant_access: done('Access granted', 'granted access'),
   revoke_access: done('Access revoked', 'revoked access'),

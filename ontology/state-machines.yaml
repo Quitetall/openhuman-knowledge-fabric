@@ -415,3 +415,14 @@ state_machines:
       - { from: qualified, to: withdrawn, action: withdraw_qualification }
       - { from: assigned, to: superseded, action: supersede_qualification }
       - { from: qualified, to: superseded, action: supersede_qualification }
+
+  # KF-ADR-0044. A work item is opened by open_work_item, which drives nothing: the record starts
+  # where its machine starts. Open and closed, both ways, and nothing terminal: a closed item can
+  # always be reopened with a reason, like a person's (above), because a finding closed in error
+  # is the same finding. update_work_item drives nothing and works in either state.
+  - id: work_item
+    initial: open
+    terminal: []
+    transitions:
+      - { from: open, to: closed, action: close_work_item }
+      - { from: closed, to: open, action: reopen_work_item }

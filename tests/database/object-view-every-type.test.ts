@@ -310,6 +310,12 @@ beforeAll(async () => {
     body: 'Every type should be browsable.',
     subjects: [product],
   });
+  // KF-ADR-0044: a list, and an item filed on it (the open act targets the list).
+  const workList = await create('work_list', 'create_work_list', {
+    key: 'BROWSE',
+    title: 'Browsable findings',
+  });
+  await create('work_item', 'open_work_item', { title: 'Browsable finding' }, [workList]);
   // ADR 0040: the overview is declared against the organization it describes.
   await create(
     'organization_overview',
