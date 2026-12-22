@@ -197,18 +197,19 @@ export function independentCloseNote(categories: readonly WorkCategory[]): strin
 }
 
 /**
- * A list kept to the people it is shared with is `internal`, the lowest classification the
- * organization does not read whole (`kf lists new --restricted` sends the same). A list is public
- * to the organization otherwise: no classification is sent and the act's default applies.
+ * An internal list is classified `internal`. It is NOT invite-only: every member whose role
+ * assignment covers `internal` (or has no ceiling) reads it with no grant, and so does anyone it
+ * is shared with, plus its creator. Otherwise no classification is sent and the act's default
+ * (`public`) applies.
  */
-export const SHARED_LIST_CLASSIFICATION = 'internal' satisfies Classification;
+export const INTERNAL_LIST_CLASSIFICATION = 'internal' satisfies Classification;
 
 /** The `create_work_list` classification a New list form asks for; none for an open list. */
-export function listClassification(onlyShared: boolean): { classification?: Classification } {
-  return onlyShared ? { classification: SHARED_LIST_CLASSIFICATION } : {};
+export function listClassification(internal: boolean): { classification?: Classification } {
+  return internal ? { classification: INTERNAL_LIST_CLASSIFICATION } : {};
 }
 
 /** Offered to anyone whose session can create an internal record. */
-export function canShareList(maxClassification: string): boolean {
+export function canMakeInternalList(maxClassification: string): boolean {
   return ['internal', 'confidential', 'restricted'].includes(maxClassification);
 }

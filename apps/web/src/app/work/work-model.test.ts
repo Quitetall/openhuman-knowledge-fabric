@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   boardFilter,
   boardHref,
-  canShareList,
+  canMakeInternalList,
   filterChips,
   independentCloseNote,
   itemAddress,
@@ -126,16 +126,16 @@ describe('words', () => {
   });
 });
 
-describe('a list kept to the people it is shared with', () => {
-  it('sends internal, as `kf lists new --restricted` does, and nothing for an open list', () => {
+describe('an internal list (not invite-only)', () => {
+  it('sends internal, and nothing for an open list', () => {
     expect(listClassification(true)).toEqual({ classification: 'internal' });
     expect(listClassification(false)).toEqual({});
   });
 
   it('is offered to every session that can create an internal record, not only restricted ones', () => {
-    expect(canShareList('public')).toBe(false);
-    expect(canShareList('internal')).toBe(true);
-    expect(canShareList('confidential')).toBe(true);
-    expect(canShareList('restricted')).toBe(true);
+    expect(canMakeInternalList('public')).toBe(false);
+    expect(canMakeInternalList('internal')).toBe(true);
+    expect(canMakeInternalList('confidential')).toBe(true);
+    expect(canMakeInternalList('restricted')).toBe(true);
   });
 });

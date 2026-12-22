@@ -151,11 +151,11 @@ export async function itemGesture(
 export async function createList(previous: NewListState, form: FormData): Promise<NewListState> {
   const key = field(form, 'key').trim().toUpperCase();
   const title = field(form, 'title').trim();
-  const restricted = form.get('restricted') === 'on';
+  const internal = form.get('internal') === 'on';
   const values: Record<string, string> = {
     key,
     title,
-    ...(restricted ? { restricted: 'on' } : {}),
+    ...(internal ? { internal: 'on' } : {}),
   };
   const back = (refused: string): NewListState => ({
     seq: previous.seq + 1,
@@ -172,7 +172,7 @@ export async function createList(previous: NewListState, form: FormData): Promis
       'create_work_list',
       {
         targetIds: [],
-        payload: { key, title, ...listClassification(restricted) },
+        payload: { key, title, ...listClassification(internal) },
         idempotencyKey: `web-create-work-list-${previous.gestureId}`,
       },
       await webCaller('/work'),

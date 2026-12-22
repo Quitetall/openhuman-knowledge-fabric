@@ -5,18 +5,18 @@ import { createList } from './actions';
 import type { NewListState } from './state';
 
 /**
- * New list: a key, a title, and whether only the people it is shared with can see it. Created, it
- * opens on its board; refused (a key already used, say), the form keeps what was typed and says
- * why. A list is readable by the whole organization unless kept to the people it is shared with,
- * like a private channel, shared afterwards, once. That choice sends `internal`, the lowest
- * classification that does it, and is offered to any session that can create an internal record.
+ * New list: a key, a title, and whether it is an internal list. Created, it opens on its board;
+ * refused (a key already used, say), the form keeps what was typed and says why. A list is readable
+ * by the whole organization by default. The internal choice sends `internal`; it is NOT invite-only,
+ * because anyone whose role covers internal records reads it without being shared on it. It is
+ * offered to any session that can create an internal record.
  */
 export function NewListForm({
   gestureId,
-  canRestrict,
+  canMakeInternal,
 }: {
   readonly gestureId: string;
-  readonly canRestrict: boolean;
+  readonly canMakeInternal: boolean;
 }) {
   const [state, action, pending] = useActionState<NewListState, FormData>(createList, {
     seq: 0,
@@ -55,14 +55,21 @@ export function NewListForm({
           />
         </label>
       </div>
-      {canRestrict ? (
+      {canMakeInternal ? (
         <label className="kf-check">
           <input
             type="checkbox"
-            name="restricted"
-            defaultChecked={state.values['restricted'] === 'on'}
+            name="internal"
+            defaultChecked={state.values['internal'] === 'on'}
+            aria-describedby="internal-list-hint"
           />{' '}
-          Only people I share it with (not the whole organization)
+          Internal list: people whose role covers internal records can read it, plus anyone you
+          share it with
+          <span id="internal-list-hint" className="kf-footnote">
+            {' '}
+            This is not invite-only. Do not put anything here that members with internal access
+            should not see.
+          </span>
         </label>
       ) : null}
       {state.refused === null ? null : (
