@@ -106,7 +106,7 @@ describe('the Object View page', () => {
   it('decides through loadObjectView with the page request’s own headers', async () => {
     const { readFileSync } = await import('node:fs');
     const page = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
-    expect(page).toContain('await loadObjectView(\n    await headers(),');
+    expect(page).toMatch(/await loadObjectView\(\n\s+await headers\(\),/);
     // The only other refresh is the server action behind the button: a POST the person sent.
     const refreshes = page.split('refreshObjectView(').length - 1;
     expect(refreshes).toBe(2);

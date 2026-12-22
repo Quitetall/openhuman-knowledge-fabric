@@ -8,6 +8,7 @@ import {
 import {
   CLASSIFICATIONS,
   classificationWords,
+  DEFAULT_RETURN_TO,
   sanitizeReturnTo,
   type WebSession,
 } from '../../../lib/auth';
@@ -224,7 +225,7 @@ export default async function SelectSessionPage({
   try {
     config = dogfoodConfig();
   } catch {
-    redirect('/documents');
+    redirect(DEFAULT_RETURN_TO);
   }
   const session = await currentWebSession();
   const query = await searchParams;

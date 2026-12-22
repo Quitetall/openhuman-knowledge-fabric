@@ -17,7 +17,11 @@ const SUBJECT = 'fixture-subject';
 const ROLE_ID = '01900000-0000-7000-8000-000000000001';
 const BAD_ROLE_ID = '01900000-0000-7000-8000-000000000099';
 const ORGANIZATION_ID = '01900000-0000-7000-8000-000000000002';
-const DOCUMENT_ID = 'document-constitution';
+// A record id is a UUID; the web refuses any other shape before asking the API (lib/record-read.ts).
+const DOCUMENT_ID = '77777777-7777-7777-8777-777777777777';
+// Records the fixture API does not have, and one it fails to serve.
+const MISSING_ID = '88888888-8888-7888-8888-888888888888';
+const FAILING_ID = '99999999-9999-7999-8999-999999999999';
 const TARGET_ID = '22222222-2222-7222-8222-222222222222';
 const BASE_REVISION_ID = '33333333-3333-7333-8333-333333333333';
 const HOLDER_ID = '44444444-4444-7444-8444-444444444444';
@@ -972,6 +976,12 @@ test(
               },
             });
           }
+          if (segments.length === 2 && segments[0] === 'objects' && segments[1] === FAILING_ID) {
+            return json(response, 500, {
+              error: 'internal_error',
+              message: 'fixture upstream detail that must not reach the page',
+            });
+          }
           return json(response, 404, { error: 'not_found' });
         }
 
@@ -1107,6 +1117,57 @@ test(
         'no id is visible in the header by default',
       );
 
+      // A record id that is malformed, unknown or not this person's is a real 404 with one plain
+      // sentence: never the API's words, an error code or the id, in the page or its tab title.
+      // (Before 2026-12-22 /objects/not-an-id printed the projection engine's message, and a
+      // missing document showed a not-found page, both under HTTP 200.)
+      for (const path of [
+        '/objects/not-an-id',
+        `/objects/${MISSING_ID}`,
+        `/documents/${MISSING_ID}`,
+        '/projects/not-an-id',
+      ]) {
+        const response = await page.goto(`${webOrigin}${path}`);
+        assert.equal(response?.status(), 404, `${path} answers 404`);
+        await assert.doesNotReject(() =>
+          page.getByText('That record doesn’t exist or you can’t see it.').waitFor(),
+        );
+        assert.doesNotMatch(
+          `${await page.title()}\n${await page.locator('main').innerText()}`,
+          /expected a uuid|projection|not_found|not-an-id|[0-9a-f]{8}-[0-9a-f]{4}-/i,
+          `${path} shows no API words and no id`,
+        );
+        await assert.doesNotReject(() => page.getByRole('link', { name: 'Go to Home' }).waitFor());
+      }
+      // At phone width and compact density the page still fits (KF-SAS-RQ-276).
+      await context.addCookies([{ name: 'kf_density', value: 'compact', url: webOrigin }]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${webOrigin}/objects/not-an-id`);
+      assert.equal(await page.locator('html').getAttribute('data-density'), 'compact');
+      assert.equal(
+        await page.evaluate(
+          () =>
+            globalThis.document.scrollingElement.scrollWidth <=
+            globalThis.document.scrollingElement.clientWidth,
+        ),
+        true,
+        'the not-found page does not scroll sideways at 390px, compact',
+      );
+      await context.clearCookies({ name: 'kf_density' });
+      await page.setViewportSize({ width: 1280, height: 720 });
+      // Any other failure is the error page: a real 500, Try again, and nothing the API said.
+      const failed = await page.goto(`${webOrigin}/objects/${FAILING_ID}`);
+      assert.equal(failed?.status(), 500, 'a failed record read answers 500');
+      await assert.doesNotReject(() =>
+        page.getByRole('heading', { name: 'Something went wrong' }).waitFor(),
+      );
+      await assert.doesNotReject(() => page.getByRole('button', { name: 'Try again' }).waitFor());
+      assert.doesNotMatch(
+        await page.locator('main').innerText(),
+        /fixture upstream detail|internal_error/,
+        'the error page repeats nothing the API said',
+      );
+
       // The picker stays one click away, and works as before.
       await page.goto(`${webOrigin}/session/select?next=/documents`);
       await assert.doesNotReject(() =>
@@ -1203,7 +1264,8 @@ test(
       await page.getByRole('button', { name: 'Add draft' }).click();
       await page.waitForURL(`${webOrigin}/documents/${DOCUMENT_ID}`);
       assert.equal(importedDocumentBytes, 10 * 1024 * 1024);
-      const expectedDocumentTitle = `Document ${DOCUMENT_ID} | Knowledge Fabric`;
+      // The tab names the document by its title, never its id.
+      const expectedDocumentTitle = 'OpenHuman Document Constitution | Knowledge Fabric';
       await page.waitForFunction(
         (title) => globalThis.document.title === title,
         expectedDocumentTitle,
@@ -1405,7 +1467,7 @@ test(
       await page.waitForURL(
         `${webOrigin}/ml/runs/${RUN_AUTHORITY_ID}/revisions/${RUN_REVISION_ID}`,
       );
-      const expectedTitle = `ML run ${RUN_AUTHORITY_ID} ${RUN_REVISION_ID} | Knowledge Fabric`;
+      const expectedTitle = 'Model training run | Knowledge Fabric';
       await page.waitForFunction((title) => globalThis.document.title === title, expectedTitle, {
         timeout: 5_000,
       });

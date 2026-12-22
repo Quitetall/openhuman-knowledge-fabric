@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_RETURN_TO,
   loadWebIdentityConfig,
   MAX_WEB_COOKIE_VALUE_BYTES,
   makePkceTransaction,
   openContextHint,
   openOidcTransaction,
   openWebSession,
+  sanitizeReturnTo,
   sealContextHint,
   sealOidcTransaction,
   sealWebSession,
@@ -101,7 +103,7 @@ describe('web OIDC boundary', () => {
 
   it('creates an S256 PKCE transaction and preserves only a safe local return path', () => {
     const transaction = makePkceTransaction('https://attacker.test/steal');
-    expect(transaction.returnTo).toBe('/documents');
+    expect(transaction.returnTo).toBe('/');
     expect(transaction.verifier.length).toBeGreaterThanOrEqual(43);
     expect(transaction.challenge).toBe(
       createHash('sha256').update(transaction.verifier).digest('base64url'),
@@ -122,8 +124,17 @@ describe('web OIDC boundary', () => {
   ])('refuses a return path that normalises into another host (%s)', (candidate) => {
     // Each passes a check on the raw input and collapses to `//evil.com` once normalised.
     const returned = makePkceTransaction(candidate).returnTo;
-    expect(returned).toBe('/documents');
+    expect(returned).toBe('/');
   });
+
+  it.each([undefined, null, ''])(
+    'lands on Home when nothing says where the person was going (%s)',
+    (missing) => {
+      // Role selection opened with no `next` link used to send people to /documents.
+      expect(DEFAULT_RETURN_TO).toBe('/');
+      expect(sanitizeReturnTo(missing)).toBe('/');
+    },
+  );
 
   it.each(['/documents/doc-1?tab=metrics', '/search?q=a:b', '/a/../documents', '/.//evil.com'])(
     'returns a fixed point: sanitising the result again changes nothing (%s)',
