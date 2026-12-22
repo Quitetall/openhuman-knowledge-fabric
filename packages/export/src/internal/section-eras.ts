@@ -66,6 +66,8 @@ import type { ExportPackage } from './types.js';
  *   `qualification-records`, `qualification-evidence-submissions`, `qualification-credits`,
  *   `invitations` (ADR 0038). Created empty; only the qualification acts and the owner's
  *   invitation write them.
+ * - 4c4d97c8 (2026-12-22, after f5d7dbee and 1501e386) — `20261222100000`: `work-lists`,
+ *   `work-items` (KF-ADR-0044). Created empty; only the work-item acts write them.
  *
  * Absence does NOT mean none, and the importer restores what the migration derived:
  *
@@ -180,6 +182,7 @@ export const SECTION_ARRIVALS: readonly SectionArrival[] = [
       'invitations',
     ],
   },
+  { commit: '4c4d97c8', after: ['f5d7dbee', '1501e386'], sections: ['work-lists', 'work-items'] },
 ];
 
 /** Every section above, oldest arrival first. */
