@@ -90,8 +90,13 @@ function verbKey(word: string): string {
   return word.toLowerCase().replace(/['’-]/g, '');
 }
 
+const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', ')']);
+
 function cleanAssignee(word: string): string | undefined {
-  const w = word.replace(/[.,;:!?)]+$/, '');
+  // A linear walk, not /[...]+$/: that regex is quadratic on a long run of punctuation.
+  let end = word.length;
+  while (end > 0 && TRAILING_PUNCTUATION.has(word[end - 1]!)) end--;
+  const w = word.slice(0, end);
   return /^@[^\s@]+$/.test(w) ? w.slice(1) : undefined;
 }
 
@@ -152,14 +157,19 @@ function words(s: string): Word[] {
     out.push({ text: m[0], start: m.index, end: m.index + m[0].length });
   }
   // "won't fix" typed as two words reads as one verb. Positions stay put, so free text is intact.
-  for (let i = 0; i + 1 < out.length; i++) {
+  // One pass into a new array (splicing in place is quadratic on a long line).
+  const merged: Word[] = [];
+  for (let i = 0; i < out.length; i++) {
     const a = out[i]!;
-    const b = out[i + 1]!;
-    if (/^won['’]?t$/i.test(a.text) && /^fix(:|$)/i.test(b.text)) {
-      out.splice(i, 2, { text: `wontfix${b.text.slice(3)}`, start: a.start, end: b.end });
+    const b = out[i + 1];
+    if (b !== undefined && /^won['’]?t$/i.test(a.text) && /^fix(:|$)/i.test(b.text)) {
+      merged.push({ text: `wontfix${b.text.slice(3)}`, start: a.start, end: b.end });
+      i++;
+    } else {
+      merged.push(a);
     }
   }
-  return out;
+  return merged;
 }
 
 /** Verb at the start of a word, with an optional attached colon: "close:", "ev:text". */
@@ -390,11 +400,34 @@ function parseLine(text: string, defaultListKey: string | undefined): LineBody |
   return parseOpen(t);
 }
 
+/** A post is typed or pasted by a person or an agent; anything larger is refused, not parsed. */
+export const MAX_POST_CHARS = 64_000;
+export const MAX_LINE_CHARS = 2_000;
+
 export function parsePost(text: string, options: ParseOptions = {}): ParsedLine[] {
   const out: ParsedLine[] = [];
+  if (text.length > MAX_POST_CHARS) {
+    return [
+      {
+        line: 1,
+        raw: text.slice(0, 80),
+        kind: 'error',
+        message: `This post is ${text.length.toLocaleString('en')} characters; the most is ${MAX_POST_CHARS.toLocaleString('en')}. Post it in parts.`,
+      },
+    ];
+  }
   const lines = text.split(/\r\n|\r|\n/);
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]!;
+    if (raw.length > MAX_LINE_CHARS) {
+      out.push({
+        line: i + 1,
+        raw: raw.slice(0, 80),
+        kind: 'error',
+        message: `This line is ${raw.length.toLocaleString('en')} characters; the most is ${MAX_LINE_CHARS.toLocaleString('en')}. Put the detail in a note on its own line.`,
+      });
+      continue;
+    }
     const body = parseLine(raw, options.defaultListKey);
     if (body) out.push({ line: i + 1, raw, ...body });
   }

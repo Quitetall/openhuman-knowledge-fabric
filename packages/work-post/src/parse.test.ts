@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   formatOperation,
   HELP_TEXT,
+  MAX_LINE_CHARS,
+  MAX_POST_CHARS,
   parsePost,
   type Op,
   type ParsedLine,
@@ -294,16 +296,20 @@ describe('empty and degenerate input', () => {
   it('a lone category letter is an error', () => {
     expect(errorOf('A')).toBe('The new item has a category (A) but no title.');
   });
-  it('very long lines parse in linear time', () => {
-    const long = 'x'.repeat(200_000);
+  it('lines at the length limit parse, and quickly', () => {
+    const n = Math.floor((MAX_LINE_CHARS - 40) / 3);
+    const long = 'x'.repeat(n);
     const t = Date.now();
-    expect(open(`${long} @me at: ${long} ev: ${long}`).title).toHaveLength(200_000);
-    expect(ops(`SOMA-1 close: ${long}`)[0]).toMatchObject({ op: 'close' });
-    expect(ops(`SOMA-1 at: ${long}`)[0]).toMatchObject({ op: 'location' });
-    const spaced = `SOMA-1 note: ${'a '.repeat(100_000)}`;
-    expect(ops(spaced)).toHaveLength(1);
-    expect(open(`${'word '.repeat(50_000)}@me`).assignee).toBe('me');
-    expect(Date.now() - t).toBeLessThan(5_000);
+    expect(open(`${long} @me at: ${long} ev: ${long}`).title).toHaveLength(n);
+    expect(ops(`SOMA-1 close: ${'x'.repeat(MAX_LINE_CHARS - 20)}`)[0]).toMatchObject({
+      op: 'close',
+    });
+    expect(ops(`SOMA-1 at: ${'x'.repeat(MAX_LINE_CHARS - 20)}`)[0]).toMatchObject({
+      op: 'location',
+    });
+    expect(ops(`SOMA-1 note: ${'a '.repeat((MAX_LINE_CHARS - 20) / 2)}`)).toHaveLength(1);
+    expect(open(`${'word '.repeat((MAX_LINE_CHARS - 10) / 5)}@me`).assignee).toBe('me');
+    expect(Date.now() - t).toBeLessThan(1_000);
   });
 });
 
@@ -453,5 +459,28 @@ describe('HELP_TEXT', () => {
       .find((l) => l.includes('Loose connector'))!
       .trim();
     expect(open(example)).toMatchObject({ category: 'A', assignee: 'me', location: 'bench 4' });
+  });
+});
+
+describe('input size and pathological input', () => {
+  it('refuses a post over the size limit without parsing it', () => {
+    const lines = parsePost('B x\n'.repeat(MAX_POST_CHARS / 4 + 1));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ kind: 'error' });
+  });
+
+  it('refuses one over-long line and still parses the rest', () => {
+    const lines = parsePost(`B ${'x'.repeat(MAX_LINE_CHARS)}\nB short title`);
+    expect(lines[0]).toMatchObject({ kind: 'error', line: 1 });
+    expect(lines[1]).toMatchObject({ kind: 'open', title: 'short title', line: 2 });
+  });
+
+  it('stays linear on long runs of punctuation and repeated "won\'t fix" words', () => {
+    const punct = `B t @a${'.'.repeat(MAX_LINE_CHARS - 10)}x`;
+    const wont = `SOMA-1 ${"won't fix ".repeat(Math.floor((MAX_LINE_CHARS - 10) / 10))}`;
+    const post = Array.from({ length: 30 }, (_, i) => (i % 2 ? punct : wont)).join('\n');
+    const started = performance.now();
+    parsePost(post, KEY);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
