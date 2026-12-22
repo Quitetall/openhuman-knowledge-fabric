@@ -9,7 +9,7 @@ import type { ParsedBlock } from './workbench-types';
 function Definition({ label, value }: { readonly label: string; readonly value: ReactNode }) {
   return (
     <div>
-      <dt style={{ color: '#64748b', fontSize: '0.78rem' }}>{label}</dt>
+      <dt className="kf-footnote">{label}</dt>
       <dd style={{ margin: '0 0 0.75rem', overflowWrap: 'anywhere' }}>{value}</dd>
     </div>
   );
@@ -44,7 +44,7 @@ export function SourcePanel({ document }: { readonly document: DocumentDetail })
           Download verified source
         </a>
       )}
-      <p style={{ color: '#64748b' }}>
+      <p className="kf-muted">
         The server retrieves the recorded immutable storage version and verifies size and SHA-256
         before streaming it. Legacy or inconsistent storage claims fail closed.
       </p>
@@ -77,15 +77,14 @@ export function OutlinePanel({
                 style={{
                   border: 0,
                   background: 'transparent',
-                  color: '#0f766e',
+                  color: 'var(--kf-accent)',
                   cursor: 'pointer',
-                  padding: '0.2rem 0',
+                  padding: 'calc(var(--kf-space) * 0.2) 0',
                   textAlign: 'left',
                   textDecoration: 'underline',
                 }}
               >
-                {heading.text}{' '}
-                <small style={{ color: '#64748b' }}>Parsed Block {heading.ordinal}</small>
+                {heading.text} <small className="kf-muted">Parsed Block {heading.ordinal}</small>
               </button>
             </li>
           ))}
@@ -261,7 +260,7 @@ export function ProvenancePanel({
           </thead>
           <tbody>
             {document.parsedBlocks.map((block) => (
-              <tr key={block.ordinal} style={{ borderTop: '1px solid #e2e8f0' }}>
+              <tr key={block.ordinal} style={{ borderTop: '1px solid var(--kf-rule)' }}>
                 <td>{block.ordinal}</td>
                 <td>{formatState(block.kind)}</td>
                 <td style={{ fontFamily: 'monospace' }}>

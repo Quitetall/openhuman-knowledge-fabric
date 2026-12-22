@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { BACKGROUND_COLOR, THEME_COLOR_LIGHT } from './theme-color';
 
 /**
  * The web app manifest, served at /manifest.webmanifest: what makes Knowledge Fabric installable
@@ -19,10 +20,6 @@ import type { MetadataRoute } from 'next';
  * needs a server the PC can reach (a hosted one is roadmap M6).
  */
 
-/** The design tokens of globals.css, light theme: ledger-green accent on the pale stone ground. */
-const THEME_COLOR = '#1d5c4f';
-const BACKGROUND_COLOR = '#f3f5f4';
-
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
@@ -33,7 +30,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    theme_color: THEME_COLOR,
+    // The design tokens of globals.css, light theme: ledger-green accent on the pale stone ground.
+    theme_color: THEME_COLOR_LIGHT,
     background_color: BACKGROUND_COLOR,
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

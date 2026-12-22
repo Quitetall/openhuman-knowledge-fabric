@@ -18,7 +18,9 @@ export function RunView({
 
   return (
     <main style={{ maxWidth: '72rem', margin: '2.5rem auto', padding: '0 1.5rem 5rem' }}>
-      <p style={{ color: '#64748b', margin: 0 }}>ML RUN · {projection.schemaVersion}</p>
+      <p className="kf-muted" style={{ margin: 0 }}>
+        ML RUN · {projection.schemaVersion}
+      </p>
       <h1 style={{ marginTop: '0.25rem' }}>{projection.run.authorityId}</h1>
       <p>
         Revision {projection.run.revisionId} · {formatState(projection.run.classificationId)} ·
