@@ -368,6 +368,35 @@ describe('visibility: items take their list’s classification, and a grant on a
     expect(await reads(member, secItem)).toBe(false);
   });
 
+  it('does not make an internal list invite-only: a role covering internal reads it with no grant', async () => {
+    // Pins KF-ADR-0044's real behaviour. Organization-wide reading comes from role assignments,
+    // capped by their ceiling; a list's classification is not a membership list.
+    const internalList = await createList(creator, 'INT', { classification: 'internal' });
+    const internalItem = (await openItem(creator, internalList, { title: 'Sensitive-looking' })).id;
+    expect((await itemRow(internalItem)).classification).toBe('internal');
+
+    const capped = await enrolPerson(h.adminPool, f, {
+      name: 'Ida Internal',
+      assignments: [{ role: 'performer', classificationCeiling: 'internal' }],
+    });
+    const uncapped = await enrolPerson(h.adminPool, f, {
+      name: 'Nils Nolimit',
+      assignments: [{ role: 'performer' }], // a null ceiling caps nothing
+    });
+    for (const p of [capped, uncapped]) {
+      const who = { personId: p.personId, roleId: p.assignmentIds[0]! };
+      expect(await reads(who, internalList), p.personId).toBe(true);
+      expect(await reads(who, internalItem), p.personId).toBe(true);
+    }
+    // The public-ceiling member, with no grant on the list, still cannot.
+    expect(await reads(member, internalList)).toBe(false);
+    expect(await reads(member, internalItem)).toBe(false);
+    // A ceiling of internal does not reach a restricted list.
+    const cappedWho = { personId: capped.personId, roleId: capped.assignmentIds[0]! };
+    expect(await reads(cappedWho, sec)).toBe(false);
+    expect(await reads(cappedWho, secItem)).toBe(false);
+  });
+
   it('lets the list’s creator read it and its items, from the act that made it', async () => {
     expect(await reads(creator, sec)).toBe(true);
     expect(await reads(creator, secItem)).toBe(true);
