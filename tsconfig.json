@@ -71,6 +71,9 @@
       "path": "./packages/ui"
     },
     {
+      "path": "./packages/work-post"
+    },
+    {
       "path": "./apps/api"
     },
     {
