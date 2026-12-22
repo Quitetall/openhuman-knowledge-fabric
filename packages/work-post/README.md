@@ -25,6 +25,9 @@ UUIDs: an agent pays for every token it reads.
   not be empty. `at:` (also `loc`, `location`) runs to the next `@name`, `<verb>:`, `cat X` or `dup KEY-N`.
 - One line holds at most one outcome (close/fixed/wontfix/dup/withdraw/reopen) and each other verb once.
 - `@name` is kept raw, without the `@` and without trailing punctuation. `a@b` is not an assignee.
+  A name may be several words: it runs from the `@` to the next `@word`, verb (with or without its
+  colon), `cat X` or `dup KEY-N`, or the end of the line, so `@Pauline Besson at: U55` names Pauline
+  Besson. More than 4 words is an error. `@me` is always one word.
 - New item: `[A|B|C] title [@person] [at: place] [ev: evidence]`. The category must be an uppercase letter
   followed by a space (also `A:` or `[A]`): "A thing" is category A, "Amp" and "a thing" are titles.
   `@person`, `at:` and `ev:` come after the title; other text after them is an error.
