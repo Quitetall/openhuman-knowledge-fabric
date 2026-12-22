@@ -5,7 +5,9 @@ import type {
   NeedsYouProposal,
   NeedsYouRecord,
 } from '../../lib/api/needs-you';
+import type { WorkWaiting } from '../../lib/api/work-waiting';
 import { VerificationNote } from '../components/verification-note';
+import { WorkSections, workWaitingTotal } from './work-sections';
 import {
   confirmProposed,
   creditSubmitted,
@@ -149,20 +151,27 @@ function EvidenceItem({ item, returnTo }: { item: NeedsYouEvidence; returnTo: st
 
 export function NeedsYouPanel({
   data,
+  work,
   returnTo = '/needs-you',
   headingLevel = 2,
 }: {
   readonly data: NeedsYou;
+  /** Work items assigned to the reader or waiting for their independent close (KF-ADR-0044). */
+  readonly work?: WorkWaiting | 'failed' | undefined;
   readonly returnTo?: string;
   /** 2 on its own page; 3 inside the dashboard, whose panel heading is the h2. */
   readonly headingLevel?: 2 | 3;
 }) {
   const { toVerify, awaitingOthers, proposals, toCredit } = data;
   const H = headingLevel === 3 ? 'h3' : 'h2';
-  if (toVerify.total + awaitingOthers.total + proposals.total + toCredit.total === 0) {
+  if (
+    toVerify.total + awaitingOthers.total + proposals.total + toCredit.total === 0 &&
+    workWaitingTotal(work) === 0
+  ) {
     return (
       <section aria-label="Needs you">
         <p>Nothing needs you.</p>
+        {work === 'failed' ? <WorkSections work={work} H={H} /> : null}
       </section>
     );
   }
@@ -184,6 +193,7 @@ export function NeedsYouPanel({
           ))}
         </>
       )}
+      <WorkSections work={work} H={H} />
       {toVerify.total === 0 ? null : (
         <>
           <H>Agent submissions to verify ({toVerify.total})</H>

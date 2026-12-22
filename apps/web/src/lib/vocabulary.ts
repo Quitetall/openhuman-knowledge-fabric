@@ -1,8 +1,9 @@
 /**
- * Plain words for the codes a record carries: its kind, its lifecycle state, and the acts in its
- * history (SAS §24B: a person need not be technical, and sees no code they did not ask for).
+ * Plain words for the codes a record carries: its kind, its lifecycle state, the acts in its
+ * history, and how a work item was closed (SAS §24B: a person need not be technical, and sees no
+ * code they did not ask for).
  *
- * One module, three groups. A code with no entry is still shown, humanized (`plan_approved` →
+ * One module, four groups. A code with no entry is still shown, humanized (`plan_approved` →
  * "Plan approved"), so a kind, state or act added to the ontology appears in words the day it
  * lands; an entry is needed only where the humanized code reads wrong. The codes themselves belong
  * under a page's Technical details, never in place of the words.
@@ -14,7 +15,7 @@
  * ontology does not.
  */
 
-export type VocabularyGroup = 'kind' | 'state' | 'act';
+export type VocabularyGroup = 'kind' | 'state' | 'act' | 'resolution';
 
 /** Words that are read as letters, not as a word. */
 const ACRONYMS = new Set(['id', 'ids', 'uri', 'url', 'pdf', 'ml', 'capa', 'cad', 'pcb', 'sha256']);
@@ -84,6 +85,17 @@ const KIND: Readonly<Record<string, string>> = {
  * entry belongs here when a state's code would mislead a reader if spelled out.
  */
 const STATE: Readonly<Record<string, string>> = {};
+
+/**
+ * How a work item was closed (KF-ADR-0044). `wont_fix` humanized would read "Wont fix", so every
+ * resolution is listed; @kf/work-control declares the same four codes.
+ */
+const RESOLUTION: Readonly<Record<string, string>> = {
+  fixed: 'Fixed',
+  wont_fix: 'Won’t fix',
+  duplicate: 'Duplicate',
+  withdrawn: 'Withdrawn',
+};
 
 /** An act as something that happened: its label, and the verb phrase a history sentence uses. */
 interface ActWords {
@@ -159,7 +171,14 @@ const ACT: Readonly<Record<string, ActWords>> = {
 
 /** The plain word for a code: its entry, or the code humanized. */
 export function plainLabel(group: VocabularyGroup, code: string): string {
-  const known = group === 'kind' ? KIND[code] : group === 'state' ? STATE[code] : ACT[code]?.label;
+  const known =
+    group === 'kind'
+      ? KIND[code]
+      : group === 'state'
+        ? STATE[code]
+        : group === 'resolution'
+          ? RESOLUTION[code]
+          : ACT[code]?.label;
   return known ?? humanize(code);
 }
 
@@ -177,4 +196,5 @@ export const VOCABULARY_CODES: Readonly<Record<VocabularyGroup, readonly string[
   kind: Object.keys(KIND),
   state: Object.keys(STATE),
   act: Object.keys(ACT),
+  resolution: Object.keys(RESOLUTION),
 };

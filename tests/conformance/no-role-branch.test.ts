@@ -48,6 +48,11 @@ const SURFACES = [
   'apps/web/src/app/join',
   'apps/web/src/app/qualification',
   'apps/web/src/lib/api/qualification.ts',
+  // Work items (KF-ADR-0044): the lists, the board, an item, the report, and their reads. A board
+  // differs from person to person only in what the API answered.
+  'apps/web/src/app/work',
+  'apps/web/src/lib/api/work.ts',
+  'apps/web/src/lib/api/work-waiting.ts',
 ];
 
 function files(path: string): string[] {

@@ -354,6 +354,9 @@ importers:
       '@kf/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@kf/work-post':
+        specifier: workspace:*
+        version: link:../../packages/work-post
       jose:
         specifier: ^6.2.8
         version: 6.2.8

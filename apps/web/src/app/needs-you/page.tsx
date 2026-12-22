@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getNeedsYou } from '../../lib/api/needs-you';
+import { workForNeedsYou } from '../../lib/api/work-waiting';
 import { webCaller } from '../../lib/session';
 import { NeedsYouPanel } from './needs-you-panel';
 
@@ -16,7 +17,7 @@ export default async function NeedsYouPage({
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const caller = await webCaller('/needs-you');
-  const data = await getNeedsYou(caller);
+  const [data, work] = await Promise.all([getNeedsYou(caller), workForNeedsYou(caller)]);
   const params = await searchParams;
   const done = typeof params['done'] === 'string' ? params['done'] : undefined;
   const refused = typeof params['refused'] === 'string' ? params['refused'] : undefined;
@@ -25,7 +26,7 @@ export default async function NeedsYouPage({
       <h1 style={{ margin: '0 0 0.5rem', fontSize: '1.75rem' }}>Needs you</h1>
       {done === undefined ? null : <p role="status">{done}</p>}
       {refused === undefined ? null : <p role="alert">Refused: {refused}</p>}
-      <NeedsYouPanel data={data} />
+      <NeedsYouPanel data={data} work={work} />
     </main>
   );
 }

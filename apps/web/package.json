@@ -17,6 +17,7 @@
     "@kf/ml-registry": "workspace:*",
     "@kf/qualification": "workspace:*",
     "@kf/ui": "workspace:*",
+    "@kf/work-post": "workspace:*",
     "jose": "^6.2.8",
     "next": "16.4.5",
     "react": "^19.2.8",
