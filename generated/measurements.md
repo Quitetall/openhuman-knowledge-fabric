@@ -24,7 +24,7 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | foreign-key references | 595 | `references` clauses in migration up-sections |
 | check constraints | 910 | `check (` clauses in migration up-sections |
 | group roles | 12 | distinct `NOLOGIN` roles created in migration up-sections |
-| workspace packages | 35 | 27 libraries under `packages/`, 8 executables under `apps/` |
+| workspace packages | 36 | 28 libraries under `packages/`, 8 executables under `apps/` |
 | systemd services | 23 | `*.service` units under `deploy/systemd/`, the `kf-alert@` template counted once |
 | systemd timers | 12 | `*.timer` units under `deploy/systemd/` |
 | action types | 198 | declared in `ontology/action-types.yaml` |
