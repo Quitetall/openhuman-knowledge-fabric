@@ -39,6 +39,8 @@ export interface ObjectView {
     readonly seq: string;
     readonly action_type: string;
     readonly actor_id: string;
+    /** The actor's name as the reader may read it; null when their record is not visible. */
+    readonly actor_name: string | null;
     readonly recorded_at: string;
     readonly reason: string | null;
   }[];
@@ -117,6 +119,10 @@ export function parseObjectView(value: unknown): ObjectView {
       seq: String(e['seq']),
       action_type: String(e['action_type']),
       actor_id: String(e['actor_id']),
+      actor_name:
+        typeof e['actor_name'] === 'string' && e['actor_name'].trim() !== ''
+          ? e['actor_name'].trim()
+          : null,
       recorded_at: String(e['recorded_at']),
       reason: typeof e['reason'] === 'string' ? e['reason'] : null,
     }));
