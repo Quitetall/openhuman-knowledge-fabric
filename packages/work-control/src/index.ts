@@ -23,6 +23,8 @@ export {
   OBSERVATION_MATERIALIZERS,
   formObservationRequest,
   observationTitle,
+  parseTags,
+  type TagsParse,
   type ObservationGesture,
 } from './internal/observations.js';
 export {

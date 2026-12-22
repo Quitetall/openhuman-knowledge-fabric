@@ -40,12 +40,43 @@ function uuidList(value: unknown, key: string): string[] {
   return ids;
 }
 
-function tagList(value: unknown): string[] {
-  if (value === undefined || value === null) return [];
+const TAG_GRAMMAR = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+
+/**
+ * The one tag check, shared by the capture route and `record_observation`. It mirrors the
+ * database's `content.observation_tags_valid` (`^[a-z0-9][a-z0-9_.-]{0,63}$`, no duplicates) so a
+ * bad tag is refused in plain words before the database refuses it with a 500. Upper case is
+ * lowercased, because that rewrite cannot change what the tag means; nothing else is rewritten.
+ */
+export type TagsParse =
+  { readonly ok: true; readonly tags: string[] } | { readonly ok: false; readonly message: string };
+
+export function parseTags(value: unknown): TagsParse {
+  if (value === undefined || value === null) return { ok: true, tags: [] };
   if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
-    throw new ActionRejected('precondition_failed', 'tags must be a list of strings');
+    return { ok: false, message: 'tags must be a list of strings' };
   }
-  return value as string[];
+  const tags: string[] = [];
+  for (const raw of value as string[]) {
+    const tag = raw.toLowerCase();
+    if (!TAG_GRAMMAR.test(tag)) {
+      return {
+        ok: false,
+        message: `Tag "${raw}" can't be used: tags are lowercase letters, digits, '.', '_' or '-', up to 64 characters.`,
+      };
+    }
+    if (tags.includes(tag)) {
+      return { ok: false, message: `Tag "${raw}" can't be used: it is listed twice.` };
+    }
+    tags.push(tag);
+  }
+  return { ok: true, tags };
+}
+
+function tagList(value: unknown): string[] {
+  const parsed = parseTags(value);
+  if (!parsed.ok) throw new ActionRejected('precondition_failed', parsed.message, { key: 'tags' });
+  return parsed.tags;
 }
 
 /**
@@ -66,6 +97,7 @@ const recordObservation: ActionMaterializer = async (tx, request) => {
     );
   }
   const body = requireString(request.payload, 'body');
+  const tags = tagList(request.payload?.['tags']);
   const observedAt = request.payload?.['observed_at'];
   if (observedAt !== undefined && (typeof observedAt !== 'string' || !Date.parse(observedAt))) {
     throw new ActionRejected('precondition_failed', 'observed_at must be an RFC 3339 instant');
@@ -82,7 +114,7 @@ const recordObservation: ActionMaterializer = async (tx, request) => {
   await tx.query(
     `insert into content.observation (id, body, observed_at, tags)
      values ($1, $2, coalesce($3::timestamptz, now()), $4::text[])`,
-    [id, body, observedAt ?? null, tagList(request.payload?.['tags'])],
+    [id, body, observedAt ?? null, tags],
   );
   return [id];
 };
