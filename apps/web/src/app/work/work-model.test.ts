@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   boardFilter,
   boardHref,
+  canShareList,
   filterChips,
   independentCloseNote,
   itemAddress,
   itemHref,
   itemsQuery,
   keyAddress,
+  listClassification,
   NO_FILTER,
   standing,
   stateWords,
@@ -121,5 +123,19 @@ describe('words', () => {
     expect(independentCloseNote(['A', 'B'])).toBe(
       'Category A and B items need someone other than the person who filed them to close them as fixed.',
     );
+  });
+});
+
+describe('a list kept to the people it is shared with', () => {
+  it('sends internal, as `kf lists new --restricted` does, and nothing for an open list', () => {
+    expect(listClassification(true)).toEqual({ classification: 'internal' });
+    expect(listClassification(false)).toEqual({});
+  });
+
+  it('is offered to every session that can create an internal record, not only restricted ones', () => {
+    expect(canShareList('public')).toBe(false);
+    expect(canShareList('internal')).toBe(true);
+    expect(canShareList('confidential')).toBe(true);
+    expect(canShareList('restricted')).toBe(true);
   });
 });

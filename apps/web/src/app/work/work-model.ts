@@ -10,6 +10,7 @@
 
 import type { WorkCategory, WorkItemDetail, WorkItemRow, WorkItemsQuery } from '../../lib/api/work';
 import { WORK_LIST_KEY } from '../../lib/api/work';
+import type { Classification } from '../../lib/auth/types';
 import { plainLabel } from '../../lib/vocabulary';
 import { itemHref } from './post-lines';
 
@@ -193,4 +194,21 @@ export function independentCloseNote(categories: readonly WorkCategory[]): strin
       ? `Category ${categories[0]!} items need`
       : `Category ${categories.slice(0, -1).join(', ')} and ${categories.at(-1)!} items need`;
   return `${names} someone other than the person who filed them to close them as fixed.`;
+}
+
+/**
+ * A list kept to the people it is shared with is `internal`, the lowest classification the
+ * organization does not read whole (`kf lists new --restricted` sends the same). A list is public
+ * to the organization otherwise: no classification is sent and the act's default applies.
+ */
+export const SHARED_LIST_CLASSIFICATION = 'internal' satisfies Classification;
+
+/** The `create_work_list` classification a New list form asks for; none for an open list. */
+export function listClassification(onlyShared: boolean): { classification?: Classification } {
+  return onlyShared ? { classification: SHARED_LIST_CLASSIFICATION } : {};
+}
+
+/** Offered to anyone whose session can create an internal record. */
+export function canShareList(maxClassification: string): boolean {
+  return ['internal', 'confidential', 'restricted'].includes(maxClassification);
 }

@@ -6,7 +6,7 @@ import { getWorkLists } from '../../lib/api/work';
 import { webCaller } from '../../lib/session';
 import { DateTime } from '../components/date-time';
 import { NewListForm } from './new-list-form';
-import { countsLine } from './work-model';
+import { canShareList, countsLine } from './work-model';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Work' };
@@ -58,7 +58,7 @@ export default async function WorkPage() {
         </h2>
         <NewListForm
           gestureId={randomUUID()}
-          canRestrict={caller.maxClassification === 'restricted'}
+          canRestrict={canShareList(caller.maxClassification)}
         />
       </section>
     </main>

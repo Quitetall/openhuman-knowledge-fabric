@@ -21,7 +21,7 @@ import {
   type NewListState,
   type QuickAddState,
 } from './state';
-import { itemNumber } from './work-model';
+import { itemNumber, listClassification } from './work-model';
 
 /**
  * The work pages' gestures. Each is one API call: a new list is `create_work_list` through the
@@ -172,7 +172,7 @@ export async function createList(previous: NewListState, form: FormData): Promis
       'create_work_list',
       {
         targetIds: [],
-        payload: { key, title, ...(restricted ? { classification: 'restricted' } : {}) },
+        payload: { key, title, ...listClassification(restricted) },
         idempotencyKey: `web-create-work-list-${previous.gestureId}`,
       },
       await webCaller('/work'),

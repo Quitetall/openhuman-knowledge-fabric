@@ -5,11 +5,11 @@ import { createList } from './actions';
 import type { NewListState } from './state';
 
 /**
- * New list: a key, a title, and whether it is restricted. Created, it opens on its board; refused
- * (a key already used, say), the form keeps what was typed and says why. A list is readable by
- * the whole organization unless restricted, which is the public channel by default; a restricted
- * list is shared afterwards, once, like a private channel. The restricted choice is offered only
- * to a session cleared to read restricted records, the only one that could make such a list.
+ * New list: a key, a title, and whether only the people it is shared with can see it. Created, it
+ * opens on its board; refused (a key already used, say), the form keeps what was typed and says
+ * why. A list is readable by the whole organization unless kept to the people it is shared with,
+ * like a private channel, shared afterwards, once. That choice sends `internal`, the lowest
+ * classification that does it, and is offered to any session that can create an internal record.
  */
 export function NewListForm({
   gestureId,
@@ -62,7 +62,7 @@ export function NewListForm({
             name="restricted"
             defaultChecked={state.values['restricted'] === 'on'}
           />{' '}
-          Restricted: only the people you share it with can see it
+          Only people I share it with (not the whole organization)
         </label>
       ) : null}
       {state.refused === null ? null : (
