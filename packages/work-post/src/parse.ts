@@ -46,6 +46,7 @@ export const HELP_TEXT = [
   'A new item whose @person matches nobody is still filed, unassigned, with a warning.',
   'Verbs are not case sensitive and the colon may be left out; "- " bullets are fine.',
   'A line that cannot be read exactly is refused with a reason; nothing is guessed.',
+  'Post findings straight away: the answer flags likely duplicates, with the line that merges them.',
 ].join('\n');
 
 const KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;

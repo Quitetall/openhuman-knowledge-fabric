@@ -16,10 +16,17 @@
  * and records no outcome act: `SOMA-4 already closed (fixed)`. Closing a closed item another way
  * is refused with how to reopen it first, as the act would refuse it.
  *
+ * Posting first is safe. An item a post opens, or moves with `at:`, is compared with the list's
+ * open items after the post's last line, and a likely duplicate (a shared part.pin, or a
+ * near-identical title) is a warning with the one line that merges them: never a refusal. Comparing
+ * after the lines, not before, means two people filing one defect at the same moment cannot both
+ * miss it: whichever reads second sees the other's item. A duplicate of a duplicate is recorded
+ * against the chain's root by the close act, and the answer says so.
+ *
  * The answer ends with the list after the post in one line (`listStatus`), so nobody reads the
- * list again just to see where it stands. Every act is
- * the caller's own — a person's, or their agent's under a delegated token (ADR 0035), whose
- * participation the database records from the attestation the caller carries.
+ * list again just to see where it stands; the same statement gives the duplicate check its rows.
+ * Every act is the caller's own — a person's, or their agent's under a delegated token (ADR 0035),
+ * whose participation the database records from the attestation the caller carries.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -27,11 +34,14 @@ import type { ActionRequest, ActionResult, TransactionalActionDispatcher } from 
 import { reaches, readCoverage, readGranted } from '@kf/authorization';
 import type { JsonValue } from '@kf/canonicalization';
 import { bindPrincipal, PrincipalRefused, withTransaction, type Pool, type Tx } from '@kf/database';
+import { duplicateChain } from '@kf/work-control';
 import {
+  duplicateWarnings,
   formatListStatus,
   parsePost,
   truncate,
   ROW_TITLE_CHARS,
+  type DuplicateCandidate,
   type ItemRef,
   type Op,
   type ParsedLine,
@@ -41,7 +51,7 @@ import {
 import type { Caller } from '../actions/contracts.js';
 import { actionRejectionBody } from '../actions/errors.js';
 import { resolvePerson, type KnownPerson, type Resolution } from './people.js';
-import { itemCountRows, itemStateByRef, visiblePeople, type ItemStateRow } from './queries.js';
+import { itemStateByRef, itemStatusRows, visiblePeople, type ItemStateRow } from './queries.js';
 
 export interface PostDependencies {
   readonly pool: Pool;
@@ -105,7 +115,7 @@ function outcomeAct(op: Op, itemId: string): PlannedAct {
   }
 }
 
-/** What an outcome did, said first in the line's answer. */
+/** What an outcome did, said first in the line's answer (a duplicate's: `duplicateSummary`). */
 function outcomeSummary(op: Op, ref: string): string {
   switch (op.op) {
     case 'close':
@@ -113,8 +123,6 @@ function outcomeSummary(op: Op, ref: string): string {
       return `Closed ${ref} as fixed`;
     case 'wontfix':
       return `Closed ${ref} as won't fix`;
-    case 'dup':
-      return `Closed ${ref} as duplicate of ${refText(op.ref)}`;
     case 'withdraw':
       return `Withdrew ${ref}`;
     case 'reopen':
@@ -122,6 +130,37 @@ function outcomeSummary(op: Op, ref: string): string {
     default:
       return `Updated ${ref}`;
   }
+}
+
+const CLOSED_AS: Readonly<Record<string, string>> = {
+  fixed: 'fixed',
+  wont_fix: "won't fix",
+  withdrawn: 'withdrawn',
+};
+
+/**
+ * What a duplicate close did, from its receipt: `Closed SOMA-15 as duplicate of SOMA-12`, and in
+ * parentheses when the act followed `SOMA-13` to its root, or the root is closed:
+ * `(SOMA-13 is a duplicate of SOMA-12)`, `(SOMA-12 is closed: fixed)`.
+ */
+function duplicateSummary(
+  ref: string,
+  asked: string,
+  receipt: Readonly<Record<string, JsonValue>> | undefined,
+): string {
+  const root = typeof receipt?.['duplicateOf'] === 'string' ? receipt['duplicateOf'] : asked;
+  const resolution = receipt?.['duplicateOfResolution'];
+  const closed =
+    receipt?.['duplicateOfState'] === 'closed'
+      ? `closed: ${typeof resolution === 'string' ? (CLOSED_AS[resolution] ?? resolution) : 'closed'}`
+      : undefined;
+  const notes =
+    root !== asked
+      ? `${asked} is a duplicate of ${root}${closed === undefined ? '' : `, which is ${closed}`}`
+      : closed === undefined
+        ? undefined
+        : `${root} is ${closed}`;
+  return `Closed ${ref} as duplicate of ${root}${notes === undefined ? '' : ` (${notes})`}`;
 }
 
 /** How a closed item stands, in words: `fixed`, `won't fix`, `duplicate of SOMA-2`, `withdrawn`. */
@@ -157,14 +196,24 @@ function closingAs(op: Op): string {
 /**
  * When the outcome is already so, what to answer instead of acting: `SOMA-4 already closed
  * (fixed)` or `SOMA-4 already open`. Undefined when the outcome has work to do. A close of a
- * closed item another way is refused here, with how to reopen it.
+ * closed item another way is refused here, with how to reopen it. `askedRoot` is the root of the
+ * item a `dup` names, when it differs from that item: a duplicate recorded against SOMA-12 is
+ * already a duplicate of SOMA-13 when SOMA-13 is a duplicate of SOMA-12.
  */
-function alreadySo(op: Op, item: ItemStateRow, ref: string): string | undefined {
+function alreadySo(
+  op: Op,
+  item: ItemStateRow,
+  ref: string,
+  askedRoot?: string,
+): string | undefined {
   if (op.op === 'reopen') return item.state === 'open' ? `${ref} already open` : undefined;
   if (item.state !== 'closed') return undefined;
   const now = closedAs(item);
   const asked = closingAs(op);
   if (now === asked) return `${ref} already closed (${now})`;
+  if (op.op === 'dup' && askedRoot !== undefined && askedRoot === item.duplicate_ref) {
+    return `${ref} already closed (${now}; ${refText(op.ref)} is a duplicate of ${askedRoot})`;
+  }
   throw new LineRefused(
     `${ref} is already closed (${now}); to close it as ${asked}, reopen it first with ` +
       `${ref} reopen: <reason>.`,
@@ -218,6 +267,8 @@ export async function applyPost(
     return resolvePerson(raw, known.all, { id: caller.actorId, name: known.me });
   };
   const notAssigned = (who: Resolution & { ok: false }): string => `not assigned: ${who.reason}`;
+  /** The items this post placed on the list (opened, or moved with `at:`), and their warnings. */
+  const placed = new Map<string, string[]>();
 
   const request = (act: PlannedAct): ActionRequest => ({
     actionType: act.actionType,
@@ -262,6 +313,8 @@ export async function applyPost(
           { actionType: 'open_work_item', targetIds: [list.id], payload },
         ]);
         const ref = String(opened!.receipt?.['ref'] ?? '');
+        const openedId = opened!.receipt?.['itemId'];
+        if (typeof openedId === 'string') placed.set(openedId, warnings);
         counts.opened += 1;
         results.push({
           line: line.line,
@@ -314,14 +367,19 @@ export async function applyPost(
       }
       const decided = outcome;
       let already: string | undefined;
-      await inOneTransaction(async (tx) => {
+      let itemId: string | undefined;
+      const done = await inOneTransaction(async (tx) => {
         await bindPrincipal(tx, caller);
         // Not found and not granted read alike, or a line would tell which items exist.
         const item = await itemStateByRef(tx, line.ref.listKey!, line.ref.number);
         if (item === undefined || !(await readGranted(tx, caller, item.id))) {
           throw new LineRefused(`No item ${ref} is visible to you.`);
         }
-        already = decided === undefined ? undefined : alreadySo(decided, item, ref);
+        itemId = item.id;
+        already =
+          decided === undefined
+            ? undefined
+            : alreadySo(decided, item, ref, await askedRoot(tx, caller, decided, item));
         return [
           ...(Object.keys(payload).length === 0
             ? []
@@ -330,6 +388,9 @@ export async function applyPost(
         ];
       });
       if (Object.keys(payload).length > 0) counts.updated += 1;
+      if (line.ops.some((op) => op.op === 'location') && line.ref.listKey === list.key) {
+        placed.set(itemId!, warnings);
+      }
       const acted = already === undefined ? decided : undefined;
       if (acted?.op === 'reopen') counts.reopened += 1;
       else if (acted !== undefined) counts.closed += 1;
@@ -337,38 +398,81 @@ export async function applyPost(
       const summary =
         already !== undefined
           ? `${already}${fields}`
-          : decided !== undefined
-            ? `${outcomeSummary(decided, ref)}${fields}`
-            : parts.length === 1 && parts[0] === 'noted'
-              ? `Noted ${ref}`
-              : `Updated ${ref} · ${parts.join(', ')}`;
+          : decided?.op === 'dup'
+            ? `${duplicateSummary(ref, refText(decided.ref), done[done.length - 1]?.receipt)}${fields}`
+            : decided !== undefined
+              ? `${outcomeSummary(decided, ref)}${fields}`
+              : parts.length === 1 && parts[0] === 'noted'
+                ? `Noted ${ref}`
+                : `Updated ${ref} · ${parts.join(', ')}`;
       results.push({ line: line.line, ok: true, ref, summary, warnings });
     } catch (error: unknown) {
       counts.failed += 1;
       results.push({ line: line.line, ok: false, error: lineError(error, line.line, deps) });
     }
   }
-  return { results, ...counts, listStatus: await listStatus(deps.pool, caller, list) };
+  return { results, ...counts, listStatus: await afterPost(deps.pool, caller, list, placed) };
 }
 
-/** The list after the post, in one line: what the caller can read of it, counted. */
-async function listStatus(
+/**
+ * For `dup` on an item already closed as a duplicate of another item than the one named: the
+ * root of the named item's duplicate chain, as `KEY-N`, if the caller reads it. Undefined
+ * otherwise; one statement, and only on that line.
+ */
+async function askedRoot(
+  tx: Tx,
+  caller: Caller,
+  op: Op,
+  item: ItemStateRow,
+): Promise<string | undefined> {
+  if (op.op !== 'dup' || item.state !== 'closed' || item.resolution !== 'duplicate') {
+    return undefined;
+  }
+  if (item.duplicate_ref === refText(op.ref)) return undefined;
+  const asked = await itemStateByRef(tx, op.ref.listKey!, op.ref.number);
+  if (asked === undefined || !(await readGranted(tx, caller, asked.id))) return undefined;
+  const chain = await duplicateChain(tx, asked.id);
+  const root = chain[chain.length - 1];
+  return root === undefined ? undefined : `${root.key}-${String(root.number)}`;
+}
+
+/**
+ * The list after the post, read once: its counts in one line (what the caller can read of it),
+ * and, for each item the post placed that is still open, a warning per open item it may
+ * duplicate, added to that line's result.
+ */
+async function afterPost(
   pool: Pool,
   caller: Caller,
   list: { readonly id: string; readonly key: string },
+  placed: ReadonlyMap<string, string[]>,
 ): Promise<string> {
   return withTransaction(pool, async (tx) => {
     await bindPrincipal(tx, caller);
     const [rows, coverage] = await Promise.all([
-      itemCountRows(tx, list.id),
+      itemStatusRows(tx, list.id),
       readCoverage(tx, caller),
     ]);
     const open = { A: 0, B: 0, C: 0 };
     let closed = 0;
+    const candidates: (DuplicateCandidate & { readonly id: string })[] = [];
     for (const row of rows) {
       if (!reaches(coverage, row)) continue;
-      if (row.state === 'open') open[row.category] += 1;
-      else closed += 1;
+      if (row.state === 'open') {
+        open[row.category] += 1;
+        candidates.push({
+          id: row.id,
+          ref: `${list.key}-${String(row.number)}`,
+          number: row.number,
+          title: row.title ?? '',
+          location: row.location,
+        });
+      } else closed += 1;
+    }
+    const byId = new Map(candidates.map((c) => [c.id, c]));
+    for (const [id, warnings] of placed) {
+      const item = byId.get(id);
+      if (item !== undefined) warnings.push(...duplicateWarnings(item, candidates));
     }
     return formatListStatus({ key: list.key, open, closed });
   });

@@ -12,6 +12,10 @@ text surface prints for it (`format.ts`: `formatItemLine`, `formatListLine`, `fo
 `formatPostResults`), so `kf items` and the MCP tools print the same lines. One line per item, no
 UUIDs: an agent pays for every token it reads.
 
+`duplicates.ts` decides whether an item may repeat an open one (a shared part.pin from the `at:`
+values, or titles whose words overlap by Jaccard ≥ 0.6) and words the warning a post answer carries,
+with the one line that merges them (`SOMA-20 dup SOMA-18`, newer into older). It never refuses.
+
 ## Decisions
 
 - Lines starting with `#` are comments. A leading `- `, `* ` or `• ` bullet is ignored.

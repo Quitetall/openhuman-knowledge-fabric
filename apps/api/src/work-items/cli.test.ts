@@ -361,6 +361,14 @@ describe('kf items', () => {
     expect(commands[0]).toMatch(/^ {2}kf items --full \[KEY\]/);
   });
 
+  it('post --help says to post first: the answer flags likely duplicates', async () => {
+    const run = io(setupEnv());
+    expect(await runWorkCommand('items', ['post', '--help'], run.io)).toBe(0);
+    expect(run.out()).toContain(
+      '  Post findings straight away: the answer flags likely duplicates, with the line that merges them.',
+    );
+  });
+
   it('--open --mine ask the API to filter', async () => {
     await runWorkCommand('items', ['SOMA', '--open', '--mine'], io(setupEnv()).io);
     expect(calls.at(-1)!.path).toBe('/work-lists/SOMA/items?state=open&assignee=me');

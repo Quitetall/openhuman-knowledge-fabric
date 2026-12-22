@@ -1,7 +1,10 @@
 /**
  * `GET /work-lists/:key/report`: the status a newcomer would otherwise write by reading every item
  * (KF-ADR-0044) — counts, the open items by category with where, who and why, what was closed and
- * on what evidence, and the duplicates and withdrawals in one line. Pure: rows in, report out.
+ * on what evidence, and the duplicates and withdrawals in one line. A duplicate whose defect has
+ * no open item is marked there: its chain's root is closed (`(closed: fixed)`), or the duplicates
+ * loop (`(no open item: the duplicates loop)`), so nobody has to spot it by hand. Pure: rows in,
+ * report out.
  */
 
 import {
@@ -46,12 +49,63 @@ export function latestOf(row: Partial<NoteColumns>): WorkItemLatest | null {
   };
 }
 
+type DuplicateEntry = WorkListReport['duplicates'][number];
+
+/**
+ * Where a duplicate's chain ends, among the rows this reader sees: follow each closed duplicate to
+ * the item it repeats until one is not a closed duplicate (the root), or one comes round again.
+ */
+function chainOf(
+  row: ReportRow,
+  byNumber: ReadonlyMap<number, ReportRow>,
+  ref: (n: number) => string,
+): Omit<DuplicateEntry, 'ref' | 'duplicateOf'> {
+  const chain: string[] = [];
+  const unseen = { chain, root: null, loop: false };
+  let at = row.duplicate_number === null ? undefined : byNumber.get(row.duplicate_number);
+  if (at === undefined) return unseen;
+  const seen = new Set([row.number, at.number]);
+  while (at.state === 'closed' && at.resolution === 'duplicate') {
+    const next: ReportRow | undefined =
+      at.duplicate_number === null ? undefined : byNumber.get(at.duplicate_number);
+    if (next === undefined) return unseen;
+    chain.push(ref(next.number));
+    if (seen.has(next.number)) return { chain, root: null, loop: true };
+    seen.add(next.number);
+    at = next;
+  }
+  return {
+    chain,
+    root: { ref: ref(at.number), state: at.state, resolution: at.resolution },
+    loop: false,
+  };
+}
+
+const CLOSED_AS: Readonly<Record<WorkItemResolution, string>> = {
+  fixed: 'fixed',
+  wont_fix: "won't fix",
+  duplicate: 'duplicate',
+  withdrawn: 'withdrawn',
+};
+
+/** `SOMA-2 → duplicate of SOMA-1`, its chain, and a mark when the defect has no open item. */
+function duplicateLine(d: DuplicateEntry): string {
+  const path = [d.duplicateOf ?? 'another item', ...d.chain].join(' → ');
+  const mark = d.loop
+    ? ' (no open item: the duplicates loop)'
+    : d.root !== null && d.root.state === 'closed'
+      ? ` (closed: ${d.root.resolution === null ? 'closed' : CLOSED_AS[d.root.resolution]})`
+      : '';
+  return `${d.ref} → duplicate of ${path}${mark}`;
+}
+
 export function buildReport(
   list: { readonly key: string; readonly title: string },
   rows: readonly ReportRow[],
   at: Date,
 ): WorkListReport {
   const ref = (n: number) => `${list.key}-${String(n)}`;
+  const byNumber = new Map(rows.map((r) => [r.number, r]));
   const open = rows.filter((r) => r.state === 'open');
   const closed = rows.filter((r) => r.state === 'closed');
   const byCategory: Record<Category, number> = { A: 0, B: 0, C: 0 };
@@ -94,6 +148,7 @@ export function buildReport(
       .map((r) => ({
         ref: ref(r.number),
         duplicateOf: r.duplicate_number === null ? null : ref(r.duplicate_number),
+        ...chainOf(r, byNumber, ref),
       })),
     withdrawn: closed
       .filter((r) => r.resolution === 'withdrawn')
@@ -155,7 +210,7 @@ export function reportMarkdown(report: WorkListReport): string {
   }
   lines.push('', '## Duplicates and withdrawn');
   const rest = [
-    ...r.duplicates.map((d) => `${d.ref} → duplicate of ${d.duplicateOf ?? 'another item'}`),
+    ...r.duplicates.map(duplicateLine),
     ...r.withdrawn.map((w) => `${w.ref} withdrawn: ${oneLine(w.reason ?? '')}`),
   ];
   lines.push(rest.length === 0 ? '- none' : `- ${rest.join(' · ')}`);

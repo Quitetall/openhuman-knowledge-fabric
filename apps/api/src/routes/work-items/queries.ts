@@ -390,18 +390,27 @@ export async function reportRows(tx: Tx, listId: string): Promise<ReportRow[]> {
   );
 }
 
-export interface ItemCountRow extends Record<string, unknown> {
+export interface ItemStatusRow extends Record<string, unknown> {
   readonly id: string;
+  readonly number: number;
   readonly classification: string;
   readonly category: Category;
   readonly state: WorkItemState;
+  /** An open item's title and location, to compare with what a post filed; null when closed. */
+  readonly title: string | null;
+  readonly location: string | null;
 }
 
-/** A list's items, just enough to count them under the read gate: one statement. */
-export async function itemCountRows(tx: Tx, listId: string): Promise<ItemCountRow[]> {
-  return tx.query<ItemCountRow>(
-    `select /* work-items.counts */ i.id, o.classification, i.category,
-            o.lifecycle_state as state
+/**
+ * A list's items after a post: enough to count them under the read gate, and, for the open ones,
+ * to find what a new or moved item may duplicate. One statement per post, not per line.
+ */
+export async function itemStatusRows(tx: Tx, listId: string): Promise<ItemStatusRow[]> {
+  return tx.query<ItemStatusRow>(
+    `select /* work-items.status */ i.id, i.number, o.classification, i.category,
+            o.lifecycle_state as state,
+            case when o.lifecycle_state = 'open' then o.title end as title,
+            case when o.lifecycle_state = 'open' then i.location end as location
        from work.work_item i join core.object o on o.id = i.id
       where i.list_id = $1`,
     [listId],

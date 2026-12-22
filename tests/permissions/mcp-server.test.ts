@@ -764,7 +764,8 @@ describe('work items through MCP', () => {
       'ok    Closed MCPW-2 as fixed',
       'ok    Noted MCPW-3',
       "ok    Closed MCPW-4 as won't fix",
-      'ok    Closed MCPW-5 as duplicate of MCPW-2',
+      // MCPW-2 was fixed two lines up: the answer says the duplicate's target is closed.
+      'ok    Closed MCPW-5 as duplicate of MCPW-2 (MCPW-2 is closed: fixed)',
       'ok    Withdrew MCPW-6',
       'MCPW: 2 open (A 1 · B 1) · 4 closed',
     ]);
@@ -813,7 +814,7 @@ describe('work items through MCP', () => {
     expect(report).toContain('# MCPW — Bench findings');
     expect(report).toContain('2 open (A 1 · B 1) · 4 closed');
     expect(report).toContain(
-      '- MCPW-5 → duplicate of MCPW-2 · MCPW-6 withdrawn: populated on the production BOM',
+      '- MCPW-5 → duplicate of MCPW-2 (closed: fixed) · MCPW-6 withdrawn: populated on the production BOM',
     );
   });
 

@@ -184,6 +184,26 @@ export interface WorkListReport {
     readonly closedBy: WorkPerson | null;
     readonly closingEvidence: string | null;
   }[];
-  readonly duplicates: readonly { readonly ref: string; readonly duplicateOf: string | null }[];
+  /**
+   * Each duplicate, and where its chain of duplicates ends: the item that stands for the defect.
+   * A defect left with no open item shows here: a root closed (`root.state` closed) or a loop.
+   */
+  readonly duplicates: readonly {
+    readonly ref: string;
+    readonly duplicateOf: string | null;
+    /**
+     * The items followed after `duplicateOf`, to the root or back round a loop: `[]` when
+     * `duplicateOf` is the root; `['SOMA-12']` when `duplicateOf` is itself a duplicate of SOMA-12.
+     */
+    readonly chain: readonly string[];
+    /** The root and how it stands; null for a loop, or a chain that leaves what this reader sees. */
+    readonly root: {
+      readonly ref: string;
+      readonly state: WorkItemState;
+      readonly resolution: WorkItemResolution | null;
+    } | null;
+    /** The duplicates loop back on themselves, so none of them is open. */
+    readonly loop: boolean;
+  }[];
   readonly withdrawn: readonly { readonly ref: string; readonly reason: string | null }[];
 }

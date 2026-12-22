@@ -261,6 +261,52 @@ describe('the report', () => {
     expect(latestOf({})).toEqual([]);
   });
 
+  it('marks a duplicate whose defect has no open item: a closed root, or a loop', () => {
+    const report = buildReport(
+      { key: 'SOMAQ', title: 'T' },
+      [
+        // 12 is fixed; 13 repeats it; 14 repeats 13, so its root is 12 too.
+        row({ number: 12, state: 'closed', resolution: 'fixed', closing_evidence: 'MEASURED: ok' }),
+        row({ number: 13, state: 'closed', resolution: 'duplicate', duplicate_number: 12 }),
+        row({ number: 14, state: 'closed', resolution: 'duplicate', duplicate_number: 13 }),
+        // 15 and 16 were each closed as a duplicate of the other: nothing of the defect is open.
+        row({ number: 15, state: 'closed', resolution: 'duplicate', duplicate_number: 16 }),
+        row({ number: 16, state: 'closed', resolution: 'duplicate', duplicate_number: 15 }),
+        // 18 is open, so its duplicates are fine; 21 is withdrawn.
+        row({ number: 18 }),
+        row({ number: 20, state: 'closed', resolution: 'duplicate', duplicate_number: 18 }),
+        row({ number: 21, state: 'closed', resolution: 'withdrawn', closing_reason: 'not real' }),
+        row({ number: 22, state: 'closed', resolution: 'duplicate', duplicate_number: 21 }),
+      ],
+      new Date(0),
+    );
+    const section = reportMarkdown(report).split('## Duplicates and withdrawn\n')[1]!;
+    expect(section.trimEnd().slice(2).split(' · ')).toEqual([
+      'SOMAQ-13 → duplicate of SOMAQ-12 (closed: fixed)',
+      'SOMAQ-14 → duplicate of SOMAQ-13 → SOMAQ-12 (closed: fixed)',
+      'SOMAQ-15 → duplicate of SOMAQ-16 → SOMAQ-15 (no open item: the duplicates loop)',
+      'SOMAQ-16 → duplicate of SOMAQ-15 → SOMAQ-16 (no open item: the duplicates loop)',
+      'SOMAQ-20 → duplicate of SOMAQ-18',
+      'SOMAQ-22 → duplicate of SOMAQ-21 (closed: withdrawn)',
+      'SOMAQ-21 withdrawn: not real',
+    ]);
+    expect(report.duplicates.find((d) => d.ref === 'SOMAQ-14')).toEqual({
+      ref: 'SOMAQ-14',
+      duplicateOf: 'SOMAQ-13',
+      chain: ['SOMAQ-12'],
+      root: { ref: 'SOMAQ-12', state: 'closed', resolution: 'fixed' },
+      loop: false,
+    });
+    expect(report.duplicates.find((d) => d.ref === 'SOMAQ-15')).toMatchObject({
+      root: null,
+      loop: true,
+    });
+    expect(report.duplicates.find((d) => d.ref === 'SOMAQ-20')).toMatchObject({
+      chain: [],
+      root: { ref: 'SOMAQ-18', state: 'open' },
+    });
+  });
+
   it('says none for an empty section', () => {
     const text = reportMarkdown(buildReport({ key: 'NEW', title: 'Empty' }, [], new Date(0)));
     expect(text).toContain('· 0 open · 0 closed\n');

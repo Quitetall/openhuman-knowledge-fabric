@@ -19,7 +19,12 @@
  *   - a mixed post: good lines apply and bad lines fail with the act's plain sentence;
  *   - an update line that notes and closes is two acts, and a refused close rolls its update back;
  *   - reads record no act;
- *   - the report's sections.
+ *   - the report's sections;
+ *   - posting first is safe: an item opened, or moved with `at:`, that shares a part.pin or a
+ *     near-identical title with an open item is filed with a warning naming it and the line that
+ *     merges them; two people filing one defect at once are not both left unwarned; a duplicate
+ *     of a duplicate is recorded against the root and the answer says so; a cycle is refused; a
+ *     duplicate of a fixed item says the target is closed, and so does the report.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -442,8 +447,9 @@ describe('the reads', () => {
     expect(text).toContain(
       '- **SOMA-1** · A · U55 OPA376 supply reversed — fixed by Pauline Besson: MEASURED: Rev B U55.5 on +5V_ISO',
     );
+    // SOMA-1 was fixed, so its duplicate says the defect is closed.
     expect(text).toContain(
-      '- SOMA-2 → duplicate of SOMA-1 · SOMA-5 withdrawn: not a defect on Rev B',
+      '- SOMA-2 → duplicate of SOMA-1 (closed: fixed) · SOMA-5 withdrawn: not a defect on Rev B',
     );
     expect(text.indexOf('**SOMA-6**')).toBeLessThan(text.indexOf('**SOMA-4**')); // A before B
 
@@ -673,5 +679,125 @@ describe('fewer steps: what the live test of 15 agents cost', () => {
       status: 400,
       body: { error: 'invalid_query' },
     });
+  });
+});
+
+describe('post first: duplicates are cheap and safe', () => {
+  const lines = (body: PostResponse) =>
+    body.results.map((r) =>
+      r.ok ? [r.ref, r.summary, ...r.warnings].join(' | ') : `FAIL ${r.error}`,
+    );
+
+  it('files a likely duplicate with a warning naming it and the line that merges them', async () => {
+    await createList(sophie, 'DUPS');
+    const first = await post(
+      sophie,
+      'DUPS',
+      [
+        'A DRDY outputs tied together at: U35/U36/U45 pad 47',
+        'B U45 DVDD on 5 V at: U45 pin 48',
+        'C Ferrite bead footprint wrong at: FB2',
+      ].join('\n'),
+    );
+    expect(first.body.results.map((r) => (r.ok ? r.warnings : r.error))).toEqual([[], [], []]);
+
+    const before = await actCount();
+    const text = [
+      'B DVDD rail of U45 tied to +5V at: U16, U35, U36 and U45 pin 48',
+      'B DRDY outputs shorted together',
+      'C Bleed resistor missing at: R12 pin 1',
+    ].join('\n');
+    const { status, body } = await post(paul, 'DUPS', text);
+    expect(status).toBe(200);
+    expect(lines(body)).toEqual([
+      'DUPS-4 | Opened DUPS-4 · B · DVDD rail of U45 tied to +5V | ' +
+        'possible duplicate of DUPS-2: same U45.48 — to merge: DUPS-4 dup DUPS-2',
+      'DUPS-5 | Opened DUPS-5 · B · DRDY outputs shorted together | ' +
+        'possible duplicate of DUPS-1: near-identical title — to merge: DUPS-5 dup DUPS-1',
+      'DUPS-6 | Opened DUPS-6 · C · Bleed resistor missing',
+    ]);
+    // Never refused, never merged for you: three items, three acts.
+    expect(body).toMatchObject({ opened: 3, failed: 0 });
+    expect((await actCount()) - before).toBe(3);
+    expect(formatPostResults(text, body).split('\n')[0]).toBe(
+      'ok    Opened DUPS-4 · B · DVDD rail of U45 tied to +5V  ' +
+        '(possible duplicate of DUPS-2: same U45.48 — to merge: DUPS-4 dup DUPS-2)',
+    );
+
+    // The line it gave merges them; said twice, the second is already so.
+    const merged = await post(
+      paul,
+      'DUPS',
+      'DUPS-4 dup DUPS-2\nDUPS-5 dup DUPS-1\nDUPS-4 dup DUPS-2',
+    );
+    expect(lines(merged.body)).toEqual([
+      'DUPS-4 | Closed DUPS-4 as duplicate of DUPS-2',
+      'DUPS-5 | Closed DUPS-5 as duplicate of DUPS-1',
+      'DUPS-4 | DUPS-4 already closed (duplicate of DUPS-2)',
+    ]);
+  });
+
+  it('warns when an update moves an item onto an open item’s pin, and not for a note', async () => {
+    const { body } = await post(marc, 'DUPS', 'DUPS-6 at: U36 pad 47\nDUPS-3 note: FB2 re-checked');
+    expect(lines(body)).toEqual([
+      'DUPS-6 | Updated DUPS-6 · location set | ' +
+        'possible duplicate of DUPS-1: same U36.47 — to merge: DUPS-6 dup DUPS-1',
+      'DUPS-3 | Noted DUPS-3',
+    ]);
+    // A closed item is no candidate: DUPS-4 shared U45.48 with DUPS-2 and is closed now.
+    const again = await post(marc, 'DUPS', 'DUPS-6 at: U45.48');
+    expect(lines(again.body)).toEqual([
+      'DUPS-6 | Updated DUPS-6 · location set | ' +
+        'possible duplicate of DUPS-2: same U45.48 — to merge: DUPS-6 dup DUPS-2',
+    ]);
+  });
+
+  it('two people filing one defect at the same moment are not both left unwarned', async () => {
+    const [one, two] = await Promise.all([
+      post(sebastien, 'DUPS', 'B Reset line floating at: U7.3'),
+      post(marc, 'DUPS', 'B Reset of U7 left open at: U7 pin 3'),
+    ]);
+    const results = [...one.body.results, ...two.body.results];
+    const refs = results.map((r) => (r.ok ? r.ref : r.error)).sort();
+    expect(refs).toEqual(['DUPS-7', 'DUPS-8']);
+    const warnings = results.flatMap((r) => (r.ok ? r.warnings : []));
+    expect(warnings.length).toBeGreaterThanOrEqual(1);
+    // Both are told the same line: the newer is the duplicate of the older.
+    for (const warning of warnings) expect(warning).toMatch(/to merge: DUPS-8 dup DUPS-7$/);
+  });
+
+  it('records a duplicate of a duplicate against the root, refuses a cycle, and says a target is closed', async () => {
+    const { body } = await post(
+      paul,
+      'DUPS',
+      [
+        'C Rail droops on board 2',
+        'DUPS-9 dup DUPS-5',
+        'DUPS-9 dup DUPS-5',
+        'DUPS-1 dup DUPS-5',
+        'DUPS-3 fixed: MEASURED: FB2 footprint matches BLM18 after rework',
+        'C Ferrite footprint wrong on board 2',
+        'DUPS-10 dup DUPS-3',
+      ].join('\n'),
+    );
+    expect(lines(body)).toEqual([
+      'DUPS-9 | Opened DUPS-9 · C · Rail droops on board 2',
+      'DUPS-9 | Closed DUPS-9 as duplicate of DUPS-1 (DUPS-5 is a duplicate of DUPS-1)',
+      'DUPS-9 | DUPS-9 already closed (duplicate of DUPS-1; DUPS-5 is a duplicate of DUPS-1)',
+      'FAIL DUPS-5 is already closed as a duplicate of DUPS-1; one of them must stay open.',
+      'DUPS-3 | Closed DUPS-3 as fixed',
+      'DUPS-10 | Opened DUPS-10 · C · Ferrite footprint wrong on board 2',
+      'DUPS-10 | Closed DUPS-10 as duplicate of DUPS-3 (DUPS-3 is closed: fixed)',
+    ]);
+    expect((await get<WorkItemDetail>(paul, '/work-items/DUPS-1')).body.state).toBe('open');
+
+    const report = await get<string>(marc, '/work-lists/DUPS/report');
+    const section = report.body.split('## Duplicates and withdrawn\n')[1]!.trimEnd().slice(2);
+    expect(section.split(' · ')).toEqual([
+      'DUPS-4 → duplicate of DUPS-2',
+      'DUPS-5 → duplicate of DUPS-1',
+      'DUPS-9 → duplicate of DUPS-1',
+      'DUPS-10 → duplicate of DUPS-3 (closed: fixed)',
+    ]);
   });
 });
