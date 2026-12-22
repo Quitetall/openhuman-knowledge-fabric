@@ -1,0 +1,490 @@
+/**
+ * The work-item routes (KF-ADR-0044; the contract the CLI, the MCP tools and the web pages share),
+ * against a real database through the API a surface reaches: the development profile, header
+ * identity attested in-process, the acting assignment derived from the caller's only one. An
+ * agent acting for a person over a delegated token is covered end to end, through the real
+ * attestor, in mcp-server.test.ts.
+ *
+ * Covered, each with the probe that shows it can fail:
+ *   - every route answers, in the contract's shape, with `KEY-N` and no uuid in a ref;
+ *   - a restricted list the caller cannot read is 404 on every route, exactly as a list that
+ *     does not exist, while its creator reads it;
+ *   - `changedSince` returns only what changed after a cursor, and the cursor moves;
+ *   - `@name`: exact username, exact display name, unique prefix, ambiguous, unknown, `@me`;
+ *   - a mixed post: good lines apply and bad lines fail with the act's plain sentence;
+ *   - an update line that notes and closes is two acts, and a refused close rolls its update back;
+ *   - reads record no act;
+ *   - the report's sections.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { InMemoryObjectStore } from '@kf/artifacts';
+import { withTransaction } from '@kf/database';
+import type {
+  PostResponse,
+  WorkItemDetail,
+  WorkItemsResponse,
+  WorkListReport,
+  WorkListsResponse,
+} from '@kf/work-post';
+import { buildApp } from '../../apps/api/src/app.js';
+import { seedFixtures, startHarness, type Fixtures, type Harness } from '../database/harness.js';
+import { enrolPerson } from '../database/people.js';
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+let h: Harness;
+let f: Fixtures;
+let app: FastifyInstance;
+
+interface Person {
+  readonly personId: string;
+  readonly name: string;
+}
+let sophie: Person;
+let pauline: Person;
+let paul: Person;
+let sebastien: Person;
+let marc: Person;
+let ines: Person;
+
+const as = (who: Person) => ({
+  'x-kf-actor': who.personId,
+  'x-kf-organization': f.organizationId,
+  'x-kf-classification': 'restricted',
+});
+
+async function get<T>(who: Person, url: string): Promise<{ status: number; body: T }> {
+  const res = await app.inject({ method: 'GET', url, headers: as(who) });
+  const type = String(res.headers['content-type'] ?? '');
+  return {
+    status: res.statusCode,
+    body: (type.includes('json') ? res.json() : res.body) as T,
+  };
+}
+
+async function post(who: Person, key: string, text: string) {
+  const res = await app.inject({
+    method: 'POST',
+    url: `/work-lists/${key}/post`,
+    headers: as(who),
+    payload: { text },
+  });
+  return { status: res.statusCode, body: res.json() as PostResponse };
+}
+
+async function enrol(name: string, email?: string): Promise<Person> {
+  const person = await enrolPerson(h.adminPool, f, {
+    name,
+    assignments: [{ role: 'performer', classificationCeiling: 'public' }],
+  });
+  if (email !== undefined) {
+    await withTransaction(h.adminPool, async (tx) => {
+      await tx.query('select core.set_access_context($1, $2)', [f.organizationId, 'restricted']);
+      await tx.query('select core.set_transaction_context($1, $1, $2, $3)', [
+        f.reviewerId,
+        f.clearanceActionId,
+        'work-items-fixture',
+      ]);
+      await tx.query('update org.person set email = $2 where id = $1', [person.personId, email]);
+    });
+  }
+  return { personId: person.personId, name };
+}
+
+async function createList(who: Person, key: string, classification?: string) {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/actions/create_work_list',
+    headers: {
+      ...as(who),
+      'x-kf-acting-role': await soleAssignment(who),
+    },
+    payload: {
+      targetIds: [],
+      payload: {
+        key,
+        title: `${key} punch list`,
+        ...(classification === undefined ? {} : { classification }),
+      },
+      idempotencyKey: `create-${key}-${who.personId}`,
+    },
+  });
+  expect(res.statusCode, res.body).toBe(201);
+}
+
+async function soleAssignment(who: Person): Promise<string> {
+  const row = await withTransaction(h.adminPool, (tx) =>
+    tx.one<{ id: string }>('select id from org.role_assignment where subject_id = $1', [
+      who.personId,
+    ]),
+  );
+  return row.id;
+}
+
+const actCount = () =>
+  withTransaction(h.adminPool, async (tx) =>
+    Number((await tx.one<{ n: string }>('select count(*)::text as n from core.action')).n),
+  );
+
+const actsOn = (ref: string) =>
+  withTransaction(h.adminPool, (tx) =>
+    tx.query<{ action_type: string }>(
+      `select a.action_type from core.action a
+        where a.target_ids @> array[(select i.id from work.work_item i
+                                       join work.work_list l on l.id = i.list_id
+                                      where l.key = $1 and i.number = $2)]
+        order by a.recorded_at, a.id`,
+      [ref.split('-')[0], Number(ref.split('-')[1])],
+    ),
+  );
+
+beforeAll(async () => {
+  h = await startHarness();
+  f = await seedFixtures(h.adminPool);
+  app = await buildApp(
+    {
+      host: '127.0.0.1',
+      port: 0,
+      logLevel: process.env['LOG_LEVEL'] ?? 'silent',
+      databaseUrl: h.developmentDatabaseUrl,
+      environment: 'test',
+      deploymentProfile: 'development',
+      tlsTerminatedUpstream: false,
+      identity: undefined,
+    },
+    { objectStore: new InMemoryObjectStore() },
+  );
+  await app.ready();
+  sophie = await enrol('Sophie Pélissier');
+  pauline = await enrol('Pauline Besson', 'pbesson@veracier.test');
+  paul = await enrol('Paul Martin');
+  sebastien = await enrol('Sébastien Bonnefoy');
+  marc = await enrol('Marc Member');
+  ines = await enrol('Ines Creator');
+  await createList(sophie, 'SOMA');
+  await createList(ines, 'SEC', 'internal');
+}, 240_000);
+
+afterAll(async () => {
+  await app?.close();
+  await h?.stop();
+});
+
+describe('a post files, assigns, notes and closes, a line each', () => {
+  it('applies good lines and refuses bad ones with a plain sentence, in order', async () => {
+    const before = await actCount();
+    const { status, body } = await post(
+      sophie,
+      'SOMA',
+      [
+        'A U55 OPA376 supply reversed @pbesson at: U55.2, U55.5 ev: DATASHEET: OPA376 p3 pin 5 = V+',
+        'B 4 GDTs in series with electrodes @pauline.besson',
+        'C VCAP3 has 1 uF only @pa',
+        'C Missing bleed resistor @zed',
+        'C Rail droops under load @me',
+        'B Ground stitching sparse @paul.m',
+        '# a comment, not an operation',
+        'SOMA-99 note: there is no such item',
+        'SOMA-1 frobnicate',
+        'C Ferrite bead footprint wrong @sebastien',
+      ].join('\n'),
+    );
+    expect(status).toBe(200);
+    expect(body.results.map((r) => [r.line, r.ok])).toEqual([
+      [1, true],
+      [2, true],
+      [3, false],
+      [4, false],
+      [5, true],
+      [6, true],
+      [8, false],
+      [9, false],
+      [10, true],
+    ]);
+    expect(body).toMatchObject({ opened: 5, updated: 0, closed: 0, reopened: 0, failed: 4 });
+    const ok = body.results.filter((r) => r.ok);
+    expect(ok.map((r) => r.ref)).toEqual(['SOMA-1', 'SOMA-2', 'SOMA-3', 'SOMA-4', 'SOMA-5']);
+    expect(ok[0]).toMatchObject({ summary: 'Opened SOMA-1 · A · U55 OPA376 supply reversed' });
+    const errors = body.results.flatMap((r) => (r.ok ? [] : [r.error]));
+    // Ambiguous: the candidates, by name and by what to type.
+    expect(errors[0]).toBe(
+      '@pa matches 2 people: Paul Martin (@paul.martin), Pauline Besson (@pbesson). ' +
+        'Write more of the name.',
+    );
+    expect(errors[1]).toBe('Nobody called @zed is visible to you in this organization.');
+    expect(errors[2]).toBe('No item SOMA-99 is visible to you.');
+    expect(errors[3]).toMatch(/^"frobnicate" after SOMA-1 is not a verb I know/);
+    // Five items opened, nothing else: each good line one act, each bad line none.
+    expect((await actCount()) - before).toBe(5);
+
+    const items = await get<WorkItemsResponse>(sophie, '/work-lists/SOMA/items');
+    const assignee = (ref: string) => items.body.items.find((i) => i.ref === ref)?.assignee?.name;
+    expect(assignee('SOMA-1')).toBe('Pauline Besson'); // exact username (email local part)
+    expect(assignee('SOMA-2')).toBe('Pauline Besson'); // exact display name
+    expect(assignee('SOMA-3')).toBe('Sophie Pélissier'); // @me
+    expect(assignee('SOMA-4')).toBe('Paul Martin'); // unique prefix
+    expect(assignee('SOMA-5')).toBe('Sébastien Bonnefoy'); // unique prefix, accent-blind
+    expect(items.body.items.find((i) => i.ref === 'SOMA-5')?.assignee?.id).toBe(sebastien.personId);
+  });
+
+  it('an update line that notes and closes is one update and one close', async () => {
+    const { body } = await post(sophie, 'SOMA', 'SOMA-2 dup SOMA-1 note: same fault as SOMA-1');
+    expect(body.results).toEqual([
+      { line: 1, ok: true, ref: 'SOMA-2', summary: 'Closed SOMA-2 as duplicate of SOMA-1 · noted' },
+    ]);
+    expect(body).toMatchObject({ updated: 1, closed: 1, failed: 0 });
+    expect((await actsOn('SOMA-2')).map((a) => a.action_type)).toEqual([
+      'open_work_item',
+      'update_work_item',
+      'close_work_item',
+    ]);
+    const item = await get<WorkItemDetail>(sophie, '/work-items/SOMA-2');
+    expect(item.body).toMatchObject({
+      state: 'closed',
+      resolution: 'duplicate',
+      duplicateOf: 'SOMA-1',
+    });
+    expect(item.body.history.map((e) => e.sentence)).toEqual([
+      'Sophie Pélissier opened it',
+      'Sophie Pélissier noted: same fault as SOMA-1',
+      'Sophie Pélissier closed it as a duplicate of SOMA-1',
+    ]);
+  });
+
+  it('a refused close takes its line’s update with it, and says why', async () => {
+    // SOMA-1 is category A, filed by Sophie: her own fixed close is refused.
+    const { body } = await post(sophie, 'SOMA', 'SOMA-1 @me fixed: MEASURED: U55.5 on +5V_ISO');
+    expect(body.results).toEqual([
+      {
+        line: 1,
+        ok: false,
+        error: 'Category A needs someone other than Sophie Pélissier to close it as fixed.',
+      },
+    ]);
+    const item = await get<WorkItemDetail>(sophie, '/work-items/SOMA-1');
+    expect(item.body.assignee?.name).toBe('Pauline Besson');
+    expect(item.body.state).toBe('open');
+    expect((await actsOn('SOMA-1')).map((a) => a.action_type)).toEqual(['open_work_item']);
+    // Someone else closes it, and a missing evidence is refused by name.
+    const other = await post(
+      pauline,
+      'SOMA',
+      'SOMA-1 fixed: MEASURED: Rev B U55.5 on +5V_ISO\nSOMA-3 close:\nSOMA-5 withdraw: not a defect on Rev B',
+    );
+    expect(other.body.results).toEqual([
+      { line: 1, ok: true, ref: 'SOMA-1', summary: 'Closed SOMA-1 as fixed' },
+      {
+        line: 2,
+        ok: false,
+        error: 'SOMA-3 close: needs evidence after it, for example close: tested on the bench.',
+      },
+      { line: 3, ok: true, ref: 'SOMA-5', summary: 'Withdrew SOMA-5' },
+    ]);
+    expect(other.body).toMatchObject({ closed: 2, failed: 1 });
+  });
+
+  it('refuses an unparseable body with 400, and posts nothing', async () => {
+    const before = await actCount();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/work-lists/SOMA/post',
+      headers: as(sophie),
+      payload: { lines: ['A thing'] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(await actCount()).toBe(before);
+  });
+});
+
+describe('the reads', () => {
+  it('lists what the caller may read, with counts', async () => {
+    const mine = await get<WorkListsResponse>(sophie, '/work-lists');
+    expect(mine.status).toBe(200);
+    expect(mine.body.lists).toEqual([
+      expect.objectContaining({
+        key: 'SOMA',
+        title: 'SOMA punch list',
+        classification: 'public',
+        open: 2,
+        closed: 3,
+        independentClose: ['A'],
+      }),
+    ]);
+    const creators = await get<WorkListsResponse>(ines, '/work-lists');
+    expect(creators.body.lists.map((l) => l.key)).toEqual(['SEC', 'SOMA']);
+  });
+
+  it('orders open before closed, then A, B, C, then number, with no uuid in a ref', async () => {
+    const { status, body } = await get<WorkItemsResponse>(sophie, '/work-lists/soma/items');
+    expect(status).toBe(200);
+    expect(body.list).toEqual({ key: 'SOMA', title: 'SOMA punch list' });
+    expect(body.items.map((i) => [i.ref, i.category, i.state])).toEqual([
+      ['SOMA-4', 'B', 'open'],
+      ['SOMA-3', 'C', 'open'],
+      ['SOMA-1', 'A', 'closed'],
+      ['SOMA-2', 'B', 'closed'],
+      ['SOMA-5', 'C', 'closed'],
+    ]);
+    for (const item of body.items) expect(item.ref).not.toMatch(UUID);
+    const one = body.items.find((i) => i.ref === 'SOMA-1')!;
+    expect(one).toMatchObject({
+      resolution: 'fixed',
+      location: 'U55.2, U55.5',
+      filedBy: { name: 'Sophie Pélissier' },
+      lastChange: 'Pauline Besson closed it as fixed: MEASURED: Rev B U55.5 on +5V_ISO',
+    });
+    for (const item of body.items) expect([...item.lastChange].length).toBeLessThanOrEqual(140);
+  });
+
+  it('filters by state, category and assignee, and refuses a filter it does not have', async () => {
+    const open = await get<WorkItemsResponse>(sophie, '/work-lists/SOMA/items?state=open');
+    expect(open.body.items.map((i) => i.ref)).toEqual(['SOMA-4', 'SOMA-3']);
+    const c = await get<WorkItemsResponse>(sophie, '/work-lists/SOMA/items?category=c');
+    expect(c.body.items.map((i) => i.ref)).toEqual(['SOMA-3', 'SOMA-5']);
+    const mine = await get<WorkItemsResponse>(sophie, '/work-lists/SOMA/items?assignee=me');
+    expect(mine.body.items.map((i) => i.ref)).toEqual(['SOMA-3']);
+    const bad = await get<{ error: string }>(sophie, '/work-lists/SOMA/items?state=done');
+    expect(bad).toMatchObject({ status: 400, body: { error: 'invalid_query' } });
+  });
+
+  it('changedSince answers only what changed after the cursor, and the cursor moves', async () => {
+    const first = await get<WorkItemsResponse>(sophie, '/work-lists/SOMA/items');
+    const cursor = first.body.cursor;
+    const quiet = await get<WorkItemsResponse>(
+      sophie,
+      `/work-lists/SOMA/items?changedSince=${encodeURIComponent(cursor)}`,
+    );
+    expect(quiet.body.items).toEqual([]);
+    expect(quiet.body.cursor).toBe(cursor);
+
+    await post(paul, 'SOMA', 'SOMA-4 note: stitching vias added on Rev C');
+    const fresh = await get<WorkItemsResponse>(
+      sophie,
+      `/work-lists/SOMA/items?changedSince=${encodeURIComponent(cursor)}`,
+    );
+    expect(fresh.body.items.map((i) => [i.ref, i.lastChange])).toEqual([
+      ['SOMA-4', 'Paul Martin noted: stitching vias added on Rev C'],
+    ]);
+    expect(fresh.body.cursor > cursor).toBe(true);
+    const after = await get<WorkItemsResponse>(
+      sophie,
+      `/work-lists/SOMA/items?changedSince=${encodeURIComponent(fresh.body.cursor)}`,
+    );
+    expect(after.body.items).toEqual([]);
+  });
+
+  it('reads one item by KEY-N or by id, with its history and whether this reader may close it', async () => {
+    const byRef = await get<WorkItemDetail>(sophie, '/work-items/SOMA-3');
+    expect(byRef.status).toBe(200);
+    expect(byRef.body).toMatchObject({
+      ref: 'SOMA-3',
+      list: { key: 'SOMA', title: 'SOMA punch list' },
+      title: 'Rail droops under load',
+      category: 'C',
+      state: 'open',
+      canClose: true,
+      closeBlockedReason: null,
+    });
+    const id = await withTransaction(
+      h.adminPool,
+      async (tx) =>
+        (
+          await tx.one<{ id: string }>(
+            `select i.id from work.work_item i join work.work_list l on l.id = i.list_id
+            where l.key = 'SOMA' and i.number = 3`,
+          )
+        ).id,
+    );
+    const byId = await get<WorkItemDetail>(sophie, `/work-items/${id}`);
+    expect(byId.body.ref).toBe('SOMA-3');
+
+    // A category A item, open, filed by Sophie: she may not close it as fixed; Paul may.
+    await post(sophie, 'SOMA', 'A Isolation barrier creepage short');
+    const own = await get<WorkItemDetail>(sophie, '/work-items/SOMA-6');
+    expect(own.body).toMatchObject({
+      canClose: false,
+      closeBlockedReason:
+        'Category A needs someone other than Sophie Pélissier to close it as fixed.',
+    });
+    expect((await get<WorkItemDetail>(paul, '/work-items/SOMA-6')).body.canClose).toBe(true);
+  });
+
+  it('writes the report a newcomer needs, as markdown or as json', async () => {
+    const md = await get<string>(marc, '/work-lists/SOMA/report');
+    expect(md.status).toBe(200);
+    const text = md.body;
+    const lines = text.split('\n');
+    expect(lines[0]).toBe('# SOMA — SOMA punch list');
+    expect(lines[1]).toMatch(
+      /^Status at \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC · 3 open \(A 1 · B 1 · C 1\) · 3 closed \(fixed 1 · duplicate 1 · withdrawn 1\)$/,
+    );
+    const sections = lines.filter((l) => l.startsWith('## '));
+    expect(sections).toEqual(['## Open', '## Closed', '## Duplicates and withdrawn']);
+    expect(text).toContain('- **SOMA-4** · B · Ground stitching sparse — @Paul Martin');
+    expect(text).toMatch(/ {2}Latest: Paul Martin, .+ — stitching vias added on Rev C/);
+    expect(text).toContain(
+      '- **SOMA-1** · A · U55 OPA376 supply reversed — fixed by Pauline Besson: MEASURED: Rev B U55.5 on +5V_ISO',
+    );
+    expect(text).toContain(
+      '- SOMA-2 → duplicate of SOMA-1 · SOMA-5 withdrawn: not a defect on Rev B',
+    );
+    expect(text.indexOf('**SOMA-6**')).toBeLessThan(text.indexOf('**SOMA-4**')); // A before B
+
+    const json = await get<WorkListReport>(marc, '/work-lists/SOMA/report?format=json');
+    expect(json.body).toMatchObject({
+      list: { key: 'SOMA' },
+      open: { total: 3, byCategory: { A: 1, B: 1, C: 1 } },
+      closed: { total: 3, byResolution: { fixed: 1, duplicate: 1, withdrawn: 1, wont_fix: 0 } },
+      duplicates: [{ ref: 'SOMA-2', duplicateOf: 'SOMA-1' }],
+      withdrawn: [{ ref: 'SOMA-5', reason: 'not a defect on Rev B' }],
+    });
+  });
+
+  it('records no act: the probe sees a write, and sees none for every read', async () => {
+    // The probe can fail: a post is counted.
+    const beforeWrite = await actCount();
+    await post(marc, 'SOMA', 'SOMA-4 note: re-checked the vias');
+    expect(await actCount()).toBe(beforeWrite + 1);
+
+    const before = await actCount();
+    for (const url of [
+      '/work-lists',
+      '/work-lists/SOMA/items',
+      '/work-lists/SOMA/items?state=open&assignee=me',
+      '/work-items/SOMA-1',
+      '/work-lists/SOMA/report',
+      '/work-lists/SOMA/report?format=json',
+    ]) {
+      expect((await get(marc, url)).status, url).toBe(200);
+    }
+    expect(await actCount()).toBe(before);
+  });
+});
+
+describe('a restricted list', () => {
+  it('is not found by a member it is not shared with, on every route, exactly as no list', async () => {
+    const opened = await post(ines, 'SEC', 'A Isolation barrier creepage');
+    expect(opened.body.results[0]).toMatchObject({ ok: true, ref: 'SEC-1' });
+    // The probe can fail: its creator reads it on every route.
+    for (const url of ['/work-lists/SEC/items', '/work-items/SEC-1', '/work-lists/SEC/report']) {
+      expect((await get(ines, url)).status, url).toBe(200);
+    }
+    for (const [ours, nowhere] of [
+      ['/work-lists/SEC/items', '/work-lists/NOPE/items'],
+      ['/work-items/SEC-1', '/work-items/NOPE-1'],
+      ['/work-lists/SEC/report', '/work-lists/NOPE/report'],
+    ] as const) {
+      const theirs = await get(marc, ours);
+      expect(theirs.status, ours).toBe(404);
+      expect(theirs.body).toEqual((await get(marc, nowhere)).body);
+    }
+    const before = await actCount();
+    const write = await post(marc, 'SEC', 'B Marc was here');
+    expect(write.status).toBe(404);
+    expect(await actCount()).toBe(before);
+    const lists = await get<WorkListsResponse>(marc, '/work-lists');
+    expect(lists.body.lists.map((l) => l.key)).toEqual(['SOMA']);
+  });
+});

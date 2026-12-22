@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeName, resolvePerson, type KnownPerson } from './people.js';
+import type { ReportRow } from './queries.js';
+import { buildReport, reportMarkdown } from './report.js';
+import { actSentence, lastChangeSentence, type ActFacts } from './sentences.js';
+
+const facts = (over: Partial<ActFacts>): ActFacts => ({
+  actionType: 'update_work_item',
+  actorName: 'Sophie Pélissier',
+  parameters: {},
+  reason: null,
+  agent: null,
+  assigneeName: null,
+  duplicateRef: null,
+  ...over,
+});
+
+describe('an act as a sentence', () => {
+  it('says each act the way the item page shows it', () => {
+    expect(actSentence(facts({ actionType: 'open_work_item' }))).toBe('Sophie Pélissier opened it');
+    expect(actSentence(facts({ parameters: { note: 'Rev B\n unchanged' } }))).toBe(
+      'Sophie Pélissier noted: Rev B unchanged',
+    );
+    expect(
+      actSentence(
+        facts({
+          parameters: { assignee: 'x', category: 'a', note: 'needs a part' },
+          assigneeName: 'Pauline Besson',
+        }),
+      ),
+    ).toBe('Sophie Pélissier assigned Pauline Besson, set category A and noted: needs a part');
+    expect(actSentence(facts({ parameters: { assignee: null, location: 'U55.2' } }))).toBe(
+      'Sophie Pélissier unassigned it and set location U55.2',
+    );
+    expect(
+      actSentence(
+        facts({ actionType: 'close_work_item', parameters: { evidence: 'Rev B U55.5' } }),
+      ),
+    ).toBe('Sophie Pélissier closed it as fixed: Rev B U55.5');
+    expect(
+      actSentence(
+        facts({
+          actionType: 'close_work_item',
+          parameters: { resolution: 'wontfix', evidence: 'cost exceeds the risk' },
+        }),
+      ),
+    ).toBe("Sophie Pélissier closed it as won't fix: cost exceeds the risk");
+    expect(
+      actSentence(
+        facts({
+          actionType: 'close_work_item',
+          parameters: { resolution: 'duplicate', duplicate_of: '2' },
+          duplicateRef: 'SOMA-2',
+        }),
+      ),
+    ).toBe('Sophie Pélissier closed it as a duplicate of SOMA-2');
+    expect(
+      actSentence(
+        facts({
+          actionType: 'close_work_item',
+          parameters: { resolution: 'withdrawn' },
+          reason: 'not a defect',
+        }),
+      ),
+    ).toBe('Sophie Pélissier withdrew it: not a defect');
+    expect(actSentence(facts({ actionType: 'reopen_work_item', reason: 'back on Rev C' }))).toBe(
+      'Sophie Pélissier reopened it: back on Rev C',
+    );
+  });
+
+  it('names an unseen actor Someone, and an agent that acted for the person', () => {
+    expect(
+      actSentence(facts({ actionType: 'open_work_item', actorName: null, agent: 'claude-code' })),
+    ).toBe('Someone opened it (via claude-code)');
+    expect(actSentence(facts({ actionType: 'verify_record' }))).toBe(
+      'Sophie Pélissier verified it',
+    );
+  });
+
+  it('cuts a last change to 140 characters with an ellipsis', () => {
+    const long = lastChangeSentence(facts({ parameters: { note: 'x '.repeat(200) } }));
+    expect([...long]).toHaveLength(140);
+    expect(long.endsWith('…')).toBe(true);
+  });
+});
+
+describe('@name', () => {
+  const people: KnownPerson[] = [
+    { id: '1', name: 'Pauline Besson', email: 'pbesson@veracier.test' },
+    { id: '2', name: 'Paul Martin', email: null },
+    { id: '3', name: 'Sébastien Bonnefoy', email: null },
+    { id: '4', name: 'Pierre Bessonneau', email: 'pbessonneau@veracier.test' },
+  ];
+  const me = { id: '9', name: 'Sophie Pélissier' };
+  const resolve = (raw: string) => resolvePerson(raw, people, me);
+
+  it('is the caller for @me', () => {
+    expect(resolve('me')).toEqual({ ok: true, id: '9', name: 'Sophie Pélissier' });
+    expect(resolve('Me')).toMatchObject({ ok: true, id: '9' });
+  });
+
+  it('prefers an exact username, then an exact display name, then a unique prefix', () => {
+    // "pbesson" is exactly Pauline's username, and a prefix of Pierre's: exact wins.
+    expect(resolve('pbesson')).toMatchObject({ ok: true, id: '1' });
+    expect(resolve('Pauline_Besson')).toMatchObject({ ok: true, id: '1' });
+    expect(resolve('paul.m')).toMatchObject({ ok: true, id: '2' });
+    expect(resolve('sebastien')).toMatchObject({ ok: true, id: '3' });
+    expect(resolve('SÉBASTIEN.B')).toMatchObject({ ok: true, id: '3' });
+  });
+
+  it('refuses ambiguous and unknown names, naming the candidates', () => {
+    expect(resolve('pa')).toEqual({
+      ok: false,
+      message:
+        '@pa matches 2 people: Pauline Besson (@pbesson), Paul Martin (@paul.martin). ' +
+        'Write more of the name.',
+    });
+    expect(resolve('zed')).toEqual({
+      ok: false,
+      message: 'Nobody called @zed is visible to you in this organization.',
+    });
+  });
+
+  it('normalizes case, accents and separators alike', () => {
+    expect(normalizeName('  Sébastien  Bonnefoy ')).toBe('sebastien.bonnefoy');
+    expect(normalizeName('a_b-c.d e')).toBe('a.b.c.d.e');
+  });
+});
+
+describe('the report', () => {
+  const row = (over: Partial<ReportRow>): ReportRow => ({
+    id: 'x',
+    number: 1,
+    title: 'Title',
+    category: 'B',
+    state: 'open',
+    resolution: null,
+    location: null,
+    evidence: null,
+    closing_evidence: null,
+    closing_reason: null,
+    duplicate_number: null,
+    classification: 'public',
+    assignee_id: null,
+    assignee_name: null,
+    closed_by_id: null,
+    closed_by_name: null,
+    note_at: null,
+    note_actor_id: null,
+    note_actor_name: null,
+    note: null,
+    ...over,
+  });
+
+  it('has a heading, a status line and three sections, open items by category', () => {
+    const report = buildReport(
+      { key: 'SOMA', title: 'Soma Rev B punch list' },
+      [
+        row({
+          number: 1,
+          category: 'A',
+          state: 'closed',
+          resolution: 'fixed',
+          title: 'DRDY tied',
+          closed_by_id: 'p',
+          closed_by_name: 'Sébastien Bonnefoy',
+          closing_evidence: 'pad 47 open',
+        }),
+        row({
+          number: 3,
+          category: 'A',
+          title: 'U55 supply reversed',
+          location: 'U55.2',
+          assignee_id: 'q',
+          assignee_name: 'Pauline Besson',
+          evidence: 'DATASHEET: p3',
+          note_at: new Date('2026-12-22T13:58:00Z'),
+          note_actor_id: 's',
+          note_actor_name: 'Sophie Pélissier',
+          note: 'Rev B unchanged',
+        }),
+        row({ number: 4, category: 'B', title: 'GDTs in series' }),
+        row({ number: 2, category: 'C', title: 'Bleed resistor' }),
+        row({ number: 5, state: 'closed', resolution: 'duplicate', duplicate_number: 4 }),
+        row({
+          number: 9,
+          state: 'closed',
+          resolution: 'withdrawn',
+          closing_reason: 'not a defect',
+        }),
+      ],
+      new Date('2026-12-22T14:05:00Z'),
+    );
+    expect(reportMarkdown(report).split('\n')).toEqual([
+      '# SOMA — Soma Rev B punch list',
+      'Status at 22 Dec 2026, 14:05 UTC · 3 open (A 1 · B 1 · C 1) · 3 closed (fixed 1 · duplicate 1 · withdrawn 1)',
+      '',
+      '## Open',
+      '- **SOMA-3** · A · U55 supply reversed — at U55.2 · @Pauline Besson',
+      '  Evidence: DATASHEET: p3',
+      '  Latest: Sophie Pélissier, 22 Dec 13:58 — Rev B unchanged',
+      '- **SOMA-4** · B · GDTs in series',
+      '- **SOMA-2** · C · Bleed resistor',
+      '',
+      '## Closed',
+      '- **SOMA-1** · A · DRDY tied — fixed by Sébastien Bonnefoy: pad 47 open',
+      '',
+      '## Duplicates and withdrawn',
+      '- SOMA-5 → duplicate of SOMA-4 · SOMA-9 withdrawn: not a defect',
+      '',
+    ]);
+  });
+
+  it('says none for an empty section', () => {
+    const text = reportMarkdown(buildReport({ key: 'NEW', title: 'Empty' }, [], new Date(0)));
+    expect(text).toContain('· 0 open · 0 closed\n');
+    expect(text.match(/^- none$/gm)).toHaveLength(3);
+  });
+});

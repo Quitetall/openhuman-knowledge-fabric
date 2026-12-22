@@ -68,6 +68,7 @@ import { registerAgentSettingsRoutes } from './routes/agent-settings.js';
 import { registerCaptureRoutes } from './routes/capture.js';
 import { registerSessionRoutes } from './routes/session.js';
 import { registerExperienceRoutes } from './routes/experience.js';
+import { registerWorkItemRoutes } from './routes/work-items.js';
 import { requestLogSerializers } from './request-log.js';
 import { hasRequiredSchema } from './schema-contract.js';
 
@@ -571,6 +572,8 @@ export async function buildApp(
     });
     // One gesture, one observation (ADR 0034): the seam `kf note`, the web form and agents share.
     registerCaptureRoutes(app, { pool, execute, identify });
+    // Work items (KF-ADR-0044): lists, items, the report and the batch post, one gesture each.
+    registerWorkItemRoutes(app, { pool, identify, executeInTransaction });
     // What a signed-in person may choose between when they pick their context.
     registerSessionRoutes(app, {
       pool,

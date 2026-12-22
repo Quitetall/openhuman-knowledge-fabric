@@ -6,6 +6,12 @@ Pure parser for the work-item post grammar, shared by the CLI, the MCP tools and
 cheat sheet every surface shows. Nothing is guessed: an ambiguous line is an `error` with a plain
 sentence, and the other lines still parse.
 
+It also holds the work-items HTTP contract as types (`contract.ts`: `WorkListsResponse`,
+`WorkItemsResponse`, `WorkItemDetail`, `PostResponse`, `WorkListReport`) and the short text every
+text surface prints for it (`format.ts`: `formatItemLine`, `formatListLine`, `formatItemDetail`,
+`formatPostResults`), so `kf items` and the MCP tools print the same lines. One line per item, no
+UUIDs: an agent pays for every token it reads.
+
 ## Decisions
 
 - Lines starting with `#` are comments. A leading `- `, `* ` or `• ` bullet is ignored.

@@ -1,0 +1,150 @@
+/**
+ * The compact text every text surface prints for the work-items contract: one short line per item,
+ * per list and per posted line, no UUIDs. The CLI prints these; the MCP tools return them, because
+ * an agent pays for every token it reads. Pure: data in, text out.
+ */
+
+import type {
+  PostResponse,
+  WorkItemDetail,
+  WorkItemRow,
+  WorkItemResolution,
+  WorkItemState,
+  WorkListSummary,
+  WorkPerson,
+} from './contract.js';
+
+/** A title is cut here in a one-line row; the item page shows it whole. */
+export const ROW_TITLE_CHARS = 72;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** At most `max` characters (code points), the last one an ellipsis when anything was cut. */
+export function truncate(text: string, max: number): string {
+  const chars = [...text];
+  if (chars.length <= max) return text;
+  return `${chars
+    .slice(0, Math.max(0, max - 1))
+    .join('')
+    .trimEnd()}…`;
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+function utc(iso: string): Date {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) throw new RangeError(`not a time: ${iso}`);
+  return date;
+}
+
+/** `22 Dec 13:58` (UTC). */
+export function utcStamp(iso: string): string {
+  const d = utc(iso);
+  return `${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]!} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** `22 Dec 2026, 14:05 UTC`. */
+export function utcFull(iso: string): string {
+  const d = utc(iso);
+  return (
+    `${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]!} ${String(d.getUTCFullYear())}, ` +
+    `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`
+  );
+}
+
+export function personName(person: WorkPerson | null | undefined): string {
+  return person?.name ?? 'Someone';
+}
+
+const RESOLUTION_WORD: Readonly<Record<WorkItemResolution, string>> = {
+  fixed: 'fixed',
+  wont_fix: 'wontfix',
+  duplicate: 'dup',
+  withdrawn: 'withdrawn',
+};
+
+/** `open`, or how it was closed: `fixed`, `wontfix`, `dup`, `withdrawn`. */
+export function stateWord(state: WorkItemState, resolution: WorkItemResolution | null): string {
+  if (state === 'open') return 'open';
+  return resolution === null ? 'closed' : RESOLUTION_WORD[resolution];
+}
+
+/** `SOMA-3  A  open  U55 OPA376 supply reversed  @Pauline Besson  · Sophie noted: …` */
+export function formatItemLine(row: WorkItemRow): string {
+  const parts = [
+    row.ref,
+    row.category,
+    stateWord(row.state, row.resolution),
+    truncate(row.title, ROW_TITLE_CHARS),
+  ];
+  if (row.assignee !== null) parts.push(`@${row.assignee.name}`);
+  if (row.lastChange !== '') parts.push(`· ${row.lastChange}`);
+  return parts.join('  ');
+}
+
+/** `SOMA  Soma Rev B punch list  · 12 open, 9 closed` (and the classification when not public). */
+export function formatListLine(list: WorkListSummary, current = false): string {
+  const tail = [
+    `${String(list.open)} open, ${String(list.closed)} closed`,
+    ...(list.classification === 'public' ? [] : [list.classification]),
+    ...(current ? ['current'] : []),
+  ];
+  return `${list.key}  ${list.title}  · ${tail.join(' · ')}`;
+}
+
+function closeLine(d: WorkItemDetail): string | undefined {
+  if (d.state !== 'closed') return undefined;
+  const by = `${personName(d.closedBy)}${d.closedAt === null ? '' : `, ${utcStamp(d.closedAt)}`}`;
+  switch (d.resolution) {
+    case 'fixed':
+      return `fixed by ${by}: ${d.closingEvidence ?? ''}`;
+    case 'wont_fix':
+      return `won't fix, by ${by}: ${d.closingEvidence ?? ''}`;
+    case 'duplicate':
+      return `duplicate of ${d.duplicateOf ?? 'another item'}, by ${by}`;
+    case 'withdrawn':
+      return `withdrawn by ${by}: ${d.closingReason ?? ''}`;
+    default:
+      return `closed by ${by}`;
+  }
+}
+
+/** An item page as text: its fields, then its history as sentences, oldest first. */
+export function formatItemDetail(d: WorkItemDetail): string {
+  const lines = [`${d.ref}  ${d.category}  ${stateWord(d.state, d.resolution)}  ${d.title}`];
+  const field = (label: string, value: string | null | undefined): void => {
+    if (value !== null && value !== undefined && value !== '') {
+      lines.push(`${label.padEnd(9)} ${value}`);
+    }
+  };
+  field('list', `${d.list.key} — ${d.list.title}`);
+  field('assignee', d.assignee === null ? null : d.assignee.name);
+  field('filed', `${personName(d.filedBy)}, ${utcStamp(d.createdAt)}`);
+  field('at', d.location);
+  field('evidence', d.evidence);
+  field('closed', closeLine(d));
+  if (d.state === 'open' && !d.canClose) field('close', `blocked: ${d.closeBlockedReason ?? ''}`);
+  if (d.body !== null && d.body !== '') {
+    lines.push('body');
+    for (const line of d.body.split(/\r\n|\r|\n/)) lines.push(`  ${line}`);
+  }
+  lines.push('history');
+  for (const entry of d.history) lines.push(`  ${utcStamp(entry.at)}  ${entry.sentence}`);
+  return lines.join('\n');
+}
+
+/**
+ * One line per posted line, in order: `ok    Opened SOMA-13 · A · …` or
+ * `FAIL  line 2 "SOMA-4 close:" — Closing SOMA-4 as fixed needs evidence …`. The posted text gives
+ * each failure its line back, so the reader sees which one without counting.
+ */
+export function formatPostResults(text: string, response: PostResponse): string {
+  const raw = text.split(/\r\n|\r|\n/);
+  return response.results
+    .map((result) => {
+      if (result.ok) return `ok    ${result.summary}`;
+      const source = truncate((raw[result.line - 1] ?? '').trim(), 48);
+      return `FAIL  line ${String(result.line)}${source === '' ? '' : ` "${source}"`} — ${result.error}`;
+    })
+    .join('\n');
+}

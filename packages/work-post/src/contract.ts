@@ -1,0 +1,141 @@
+/**
+ * The work-items HTTP contract, as types: what the API answers and every surface reads (the CLI,
+ * the MCP tools and the web pages). Times are ISO-8601 UTC strings; items are named `KEY-N`.
+ * A person the caller cannot see is null, shown as "Someone".
+ */
+
+import type { Category } from './parse.js';
+
+export type WorkItemState = 'open' | 'closed';
+export type WorkItemResolution = 'fixed' | 'duplicate' | 'withdrawn' | 'wont_fix';
+
+export interface WorkPerson {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** GET /work-lists */
+export interface WorkListSummary {
+  readonly key: string;
+  readonly title: string;
+  readonly classification: string;
+  readonly open: number;
+  readonly closed: number;
+  readonly independentClose: readonly Category[];
+  readonly changedAt: string;
+}
+
+export interface WorkListsResponse {
+  readonly lists: readonly WorkListSummary[];
+}
+
+/** One row of GET /work-lists/:key/items */
+export interface WorkItemRow {
+  readonly ref: string;
+  readonly number: number;
+  readonly title: string;
+  readonly category: Category;
+  readonly state: WorkItemState;
+  readonly resolution: WorkItemResolution | null;
+  readonly location: string | null;
+  readonly assignee: WorkPerson | null;
+  readonly filedBy: WorkPerson | null;
+  readonly changedAt: string;
+  /** One sentence, at most 140 characters. */
+  readonly lastChange: string;
+}
+
+export interface WorkItemsResponse {
+  readonly list: { readonly key: string; readonly title: string };
+  /** Pass back as changedSince to see only what changed after this answer. */
+  readonly cursor: string;
+  readonly items: readonly WorkItemRow[];
+}
+
+export interface WorkItemHistoryEntry {
+  readonly at: string;
+  readonly actor: WorkPerson | null;
+  readonly act: string;
+  readonly sentence: string;
+}
+
+/** GET /work-items/:ref */
+export interface WorkItemDetail {
+  readonly ref: string;
+  readonly list: { readonly key: string; readonly title: string };
+  readonly number: number;
+  readonly title: string;
+  readonly body: string | null;
+  readonly category: Category;
+  readonly state: WorkItemState;
+  readonly resolution: WorkItemResolution | null;
+  readonly location: string | null;
+  readonly evidence: string | null;
+  readonly closingEvidence: string | null;
+  readonly closingReason: string | null;
+  readonly duplicateOf: string | null;
+  readonly assignee: WorkPerson | null;
+  readonly filedBy: WorkPerson | null;
+  readonly closedBy: WorkPerson | null;
+  readonly closedAt: string | null;
+  readonly createdAt: string;
+  readonly changedAt: string;
+  /** Oldest first. */
+  readonly history: readonly WorkItemHistoryEntry[];
+  readonly canClose: boolean;
+  readonly closeBlockedReason: string | null;
+}
+
+/** POST /work-lists/:key/post */
+export type PostLineResult =
+  | { readonly line: number; readonly ok: true; readonly ref: string; readonly summary: string }
+  | { readonly line: number; readonly ok: false; readonly error: string };
+
+export interface PostResponse {
+  readonly results: readonly PostLineResult[];
+  readonly opened: number;
+  readonly updated: number;
+  readonly closed: number;
+  readonly reopened: number;
+  readonly failed: number;
+}
+
+/** GET /work-lists/:key/report?format=json — the data the markdown report is written from. */
+export interface WorkListReport {
+  readonly list: { readonly key: string; readonly title: string };
+  readonly at: string;
+  readonly open: {
+    readonly total: number;
+    readonly byCategory: Readonly<Record<Category, number>>;
+  };
+  readonly closed: {
+    readonly total: number;
+    readonly byResolution: Readonly<Record<WorkItemResolution, number>>;
+  };
+  /** Category A, B, C, then number. */
+  readonly openItems: readonly {
+    readonly ref: string;
+    readonly category: Category;
+    readonly title: string;
+    readonly location: string | null;
+    readonly assignee: WorkPerson | null;
+    readonly evidence: string | null;
+    /** The latest note, if anyone noted anything. */
+    readonly latest: {
+      readonly at: string;
+      readonly actor: WorkPerson | null;
+      readonly text: string;
+    } | null;
+  }[];
+  /** Fixed and won't fix, by number. */
+  readonly closedItems: readonly {
+    readonly ref: string;
+    readonly category: Category;
+    readonly title: string;
+    readonly resolution: 'fixed' | 'wont_fix';
+    readonly closedBy: WorkPerson | null;
+    readonly closingEvidence: string | null;
+  }[];
+  readonly duplicates: readonly { readonly ref: string; readonly duplicateOf: string | null }[];
+  readonly withdrawn: readonly { readonly ref: string; readonly reason: string | null }[];
+}

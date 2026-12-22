@@ -1,5 +1,5 @@
 /**
- * The KF MCP server: nine tools, one closed list of acts, no authority of its own
+ * The KF MCP server: thirteen tools, one closed list of acts, no authority of its own
  * (ADR 0040 decisions 1, 5 and 6; SAS §24B, §82; KF-SAS-RQ-020, RQ-150, RQ-263 to RQ-266).
  *
  * READ, as the person reads (every answer is the API's, under their grants and row security,
@@ -22,6 +22,16 @@
  *                     names); a `propose` act is institutional, so it is proposed and waits in the
  *                     person's Needs you
  *
+ * WORK ITEMS (KF-ADR-0044), thin wrappers over the work-item routes, answering in the same short
+ * lines `kf items` prints rather than JSON, because tokens are an agent's main cost:
+ *
+ *   items             a list's items, one line each (and a cursor for changedSince)
+ *   item              one item and its history
+ *   items_post        many operations in one call, in the post grammar (@kf/work-post): file,
+ *                     assign, note, close and reopen, each line its own act of the person's, with
+ *                     this agent's participation — the four item acts on the closed list
+ *   items_report      the list's status, written for a newcomer (markdown)
+ *
  * Nothing here can verify, confirm a proposal, set a verification policy or perform an
  * institutional act. The API refuses an agent's token each of those by name, and the database
  * refuses them again (KF-AGENT-001, KF-AGENT-002). The log carries tool names, outcomes and
@@ -35,6 +45,17 @@ import { AGENT_ACT_NAMES, AGENT_ACTS, agentAct, draftAgentAct, type AgentAct } f
 // The submit subpath only: the MCP server shares the in-app agent's landing of a draft, and never
 // loads its model backends.
 import { submitDraft } from '@kf/agent/submit';
+import {
+  HELP_TEXT,
+  formatItemDetail,
+  formatItemLine,
+  formatListLine,
+  formatPostResults,
+  type PostResponse,
+  type WorkItemDetail,
+  type WorkItemsResponse,
+  type WorkListsResponse,
+} from '@kf/work-post';
 import type { ApiAnswer, FabricApi } from './api.js';
 
 export const SERVER_NAME = 'knowledge-fabric';
@@ -51,6 +72,10 @@ export const KF_MCP_TOOLS = [
   'draft_act',
   'submit_act',
   'list_needs_you',
+  'items',
+  'item',
+  'items_post',
+  'items_report',
 ] as const;
 
 /** An answer the agent's context can hold; a longer one says where the rest is. */
@@ -58,6 +83,9 @@ const MAX_ANSWER_CHARACTERS = 200_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const GESTURE = /^[A-Za-z0-9._:-]{8,48}$/;
+const LIST_KEY = /^[A-Za-z][A-Za-z0-9]{1,9}$/;
+const ITEM_REF =
+  /^([A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]{0,8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 export interface Log {
   (entry: {
@@ -127,6 +155,39 @@ function answer(log: Log, tool: string, response: ApiAnswer): ToolResult {
     status: response.status,
     refusal: response.body,
   });
+}
+
+/** A work-item answer: the compact text itself, no JSON around it. */
+function lines(log: Log, tool: string, text: string, isError = false): ToolResult {
+  log({ tool, outcome: isError ? 'refused' : 'ok' });
+  return { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) };
+}
+
+/** A refused work-item call in one line: status, code and the API's sentence. */
+function refusedLine(log: Log, tool: string, response: ApiAnswer, what: string): ToolResult {
+  const body =
+    typeof response.body === 'object' && response.body !== null
+      ? (response.body as Record<string, unknown>)
+      : {};
+  const code = codeOf(body) ?? 'error';
+  const message =
+    response.status === 404
+      ? `No ${what} is visible to your person.`
+      : typeof body['message'] === 'string'
+        ? body['message']
+        : '';
+  log({
+    tool,
+    outcome: response.status >= 500 ? 'error' : 'refused',
+    status: response.status,
+    code,
+  });
+  return {
+    content: [
+      { type: 'text', text: `${String(response.status)} ${code}${message ? `: ${message}` : ''}` },
+    ],
+    isError: true,
+  };
 }
 
 function catalogEntry(entry: AgentAct) {
@@ -434,6 +495,128 @@ export function createKfMcpServer(api: FabricApi, log: Log = stderrLog): McpServ
           'Recorded as your person’s act with this agent’s participation. It is UNVERIFIED until ' +
           'someone with authority verifies it, unless the verification above names a policy.',
       });
+    },
+  );
+
+  // ── Work items (KF-ADR-0044) ───────────────────────────────────────────────────────────────
+
+  const listKey = z.string().regex(LIST_KEY).describe('The list key, such as SOMA');
+
+  server.registerTool(
+    'items',
+    {
+      title: 'Work items on a list',
+      description:
+        'A work list, one line per item: KEY-N, category, state, title, @assignee, last change. ' +
+        'Without key: your only list, or the lists to choose from. The last line is a cursor; ' +
+        'pass it as changedSince to see only what changed since.',
+      inputSchema: z.object({
+        key: listKey.optional(),
+        state: z.enum(['open', 'closed', 'all']).optional(),
+        changedSince: z.string().min(10).max(40).optional(),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ key, state, changedSince }) => {
+      let chosen = key?.toUpperCase();
+      if (chosen === undefined) {
+        const response = await api.call('GET', '/work-lists');
+        if (response.status !== 200) return refusedLine(log, 'items', response, 'list');
+        const readable = (response.body as WorkListsResponse).lists;
+        if (readable.length !== 1) {
+          return lines(
+            log,
+            'items',
+            readable.length === 0
+              ? 'No work list is visible to your person.'
+              : `Pass key; the lists:\n${readable.map((l) => formatListLine(l)).join('\n')}`,
+          );
+        }
+        chosen = readable[0]!.key;
+      }
+      const response = await api.call('GET', `/work-lists/${chosen}/items`, {
+        query: {
+          ...(state === undefined ? {} : { state }),
+          ...(changedSince === undefined ? {} : { changedSince }),
+        },
+      });
+      if (response.status !== 200) return refusedLine(log, 'items', response, `list ${chosen}`);
+      const body = response.body as WorkItemsResponse;
+      const rows = body.items.map(formatItemLine);
+      return lines(
+        log,
+        'items',
+        [...(rows.length === 0 ? [`${chosen}: no items.`] : rows), `cursor ${body.cursor}`].join(
+          '\n',
+        ),
+      );
+    },
+  );
+
+  server.registerTool(
+    'item',
+    {
+      title: 'One work item',
+      description: 'One work item (KEY-N) with its fields and its history as sentences.',
+      inputSchema: z.object({ ref: z.string().regex(ITEM_REF).describe('KEY-N, such as SOMA-3') }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ ref }) => {
+      const response = await api.call(
+        'GET',
+        `/work-items/${encodeURIComponent(ref.toUpperCase())}`,
+      );
+      if (response.status !== 200) return refusedLine(log, 'item', response, `item ${ref}`);
+      return lines(log, 'item', formatItemDetail(response.body as WorkItemDetail));
+    },
+  );
+
+  server.registerTool(
+    'items_post',
+    {
+      title: 'Post to a work list',
+      description:
+        'File, assign, note, close or reopen work items: one operation per line, many lines in ' +
+        'one call, each its own act of your person (with your participation). Answers one line ' +
+        'per input line, ok or the reason it was refused; a bad line never blocks the others.\n' +
+        HELP_TEXT,
+      inputSchema: z.object({
+        key: listKey,
+        text: z.string().min(1).max(64_000).describe('The lines'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    async ({ key, text }) => {
+      const response = await api.call('POST', `/work-lists/${key.toUpperCase()}/post`, {
+        body: { text },
+      });
+      if (response.status !== 200) return refusedLine(log, 'items_post', response, `list ${key}`);
+      const body = response.body as PostResponse;
+      return lines(
+        log,
+        'items_post',
+        formatPostResults(text, body),
+        body.failed > 0 && body.failed === body.results.length,
+      );
+    },
+  );
+
+  server.registerTool(
+    'items_report',
+    {
+      title: 'Work list status',
+      description:
+        'The status of a work list in one call, as markdown: counts, open items by category ' +
+        'with location, evidence and latest note, closed items with their evidence.',
+      inputSchema: z.object({ key: listKey }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ key }) => {
+      const response = await api.call('GET', `/work-lists/${key.toUpperCase()}/report`);
+      if (response.status !== 200) {
+        return refusedLine(log, 'items_report', response, `list ${key}`);
+      }
+      return lines(log, 'items_report', typeof response.body === 'string' ? response.body : '');
     },
   );
 

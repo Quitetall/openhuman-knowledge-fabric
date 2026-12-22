@@ -105,6 +105,9 @@ importers:
       '@kf/work-control':
         specifier: workspace:*
         version: link:packages/work-control
+      '@kf/work-post':
+        specifier: workspace:*
+        version: link:packages/work-post
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -216,6 +219,9 @@ importers:
       '@kf/work-control':
         specifier: workspace:*
         version: link:../../packages/work-control
+      '@kf/work-post':
+        specifier: workspace:*
+        version: link:../../packages/work-post
       fastify:
         specifier: ^5.12.6
         version: 5.12.8
@@ -298,6 +304,9 @@ importers:
       '@kf/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@kf/work-post':
+        specifier: workspace:*
+        version: link:../../packages/work-post
       '@modelcontextprotocol/node':
         specifier: 2.1.2
         version: 2.1.2(@modelcontextprotocol/server@2.4.0)
