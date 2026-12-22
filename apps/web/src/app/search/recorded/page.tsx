@@ -27,11 +27,11 @@ export default async function RecordedQueriesPage() {
   return (
     <main style={{ maxWidth: '72rem', margin: '0 auto', padding: '2.5rem 1.5rem 5rem' }}>
       <div style={{ maxWidth: '52rem' }}>
-        <p style={{ color: '#64748b', margin: 0, fontSize: '0.85rem', letterSpacing: '0.04em' }}>
+        <p className="kf-note" style={{ margin: 0, letterSpacing: '0.04em' }}>
           YOUR QUERIES, NOBODY ELSE&apos;S
         </p>
         <h1 style={{ margin: '0.25rem 0 0.5rem', fontSize: '2rem' }}>Your recorded queries</h1>
-        <p style={{ color: '#475569', marginTop: 0 }}>
+        <p className="kf-muted" style={{ marginTop: 0 }}>
           Searches you ran in the last 90 days, kept without your name and then deleted. Replaying
           one runs it again at your clearance now and shows what the clearance you asked at
           withheld; each such record counts once toward how many people want access to it, never
@@ -55,10 +55,17 @@ export default async function RecordedQueriesPage() {
             {queries.map((query) => (
               <li
                 key={query.id}
-                style={{ border: '1px solid #cbd5e1', borderRadius: '0.65rem', padding: '1rem' }}
+                style={{
+                  border: '1px solid var(--kf-rule)',
+                  borderRadius: '0.65rem',
+                  padding: 'var(--kf-space)',
+                }}
               >
                 <p style={{ margin: 0, fontWeight: 600 }}>{query.text}</p>
-                <p style={{ color: '#64748b', margin: '0.3rem 0 0.6rem', fontSize: '0.85rem' }}>
+                <p
+                  className="kf-note"
+                  style={{ margin: 'calc(var(--kf-space) * 0.3) 0 calc(var(--kf-space) * 0.6)' }}
+                >
                   Asked at {formatState(query.askerCeiling)} ·{' '}
                   <time dateTime={query.recordedAt}>
                     {query.recordedAt.slice(0, 16).replace('T', ' ')}
@@ -76,7 +83,7 @@ export default async function RecordedQueriesPage() {
         <h2 id="demand-heading" style={{ fontSize: '1.1rem' }}>
           Demand from people cleared lower
         </h2>
-        <p style={{ color: '#475569', marginTop: 0 }}>
+        <p className="kf-muted" style={{ marginTop: 0 }}>
           Runs, at your clearance, every recorded query asked below it, and counts each record the
           asker&apos;s clearance withheld toward how many distinct people want access to it. You are
           shown the records you can read and those counts — never what anybody typed, when, or who

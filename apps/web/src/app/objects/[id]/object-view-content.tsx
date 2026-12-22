@@ -37,7 +37,7 @@ export function ObjectViewContent({
 
   return (
     <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-      <p style={{ color: '#666', margin: 0, fontSize: '0.85rem' }}>
+      <p className="kf-note" style={{ margin: 0 }}>
         {typeLabel(subject.objectType)} ·{' '}
         {CLASSIFICATION_SHORT[subject.classification] ?? subject.classification}
       </p>
@@ -51,7 +51,7 @@ export function ObjectViewContent({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Overview</h2>
       {fields.plain.length === 0 ? (
-        <p style={{ color: '#666' }}>Nothing more to show about this record.</p>
+        <p className="kf-muted">Nothing more to show about this record.</p>
       ) : (
         <dl
           data-overview="plain"
@@ -59,7 +59,7 @@ export function ObjectViewContent({
         >
           {fields.plain.map((row, index) => (
             <div key={`${row.key}:${index}`} style={{ display: 'contents' }}>
-              <dt style={{ color: '#666', fontSize: '0.85rem' }}>{row.label}</dt>
+              <dt className="kf-note">{row.label}</dt>
               <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
                 {row.href === undefined ? row.value : <a href={row.href}>{row.value}</a>}
               </dd>
@@ -72,13 +72,13 @@ export function ObjectViewContent({
         <dl
           style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.25rem 1rem' }}
         >
-          <dt style={{ color: '#666', fontSize: '0.85rem' }}>Record ID</dt>
+          <dt className="kf-note">Record ID</dt>
           <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
             <code>{subject.objectId}</code>
           </dd>
           {fields.technical.map((row, index) => (
             <div key={`${row.key}:${index}`} style={{ display: 'contents' }}>
-              <dt style={{ color: '#666', fontSize: '0.85rem' }}>
+              <dt className="kf-note">
                 {row.label} <code style={{ fontSize: '0.75rem' }}>{row.key}</code>
               </dt>
               <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
@@ -91,7 +91,7 @@ export function ObjectViewContent({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Relationships</h2>
       {view.edges.length === 0 ? (
-        <p style={{ color: '#666' }}>Nothing links to or from this record.</p>
+        <p className="kf-muted">Nothing links to or from this record.</p>
       ) : (
         <ul style={{ paddingLeft: '1.2rem' }}>
           {view.edges.map((edge) => {
@@ -105,7 +105,7 @@ export function ObjectViewContent({
                   {other?.title ?? other?.objectType ?? otherId}
                 </a>
                 {other === undefined ? null : (
-                  <span style={{ color: '#666', fontSize: '0.85rem' }}> · {other.objectType}</span>
+                  <span className="kf-note"> · {other.objectType}</span>
                 )}
                 {other === undefined ? null : (
                   <VerificationNote verification={other.verification} />
@@ -118,7 +118,7 @@ export function ObjectViewContent({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Available actions</h2>
       {view.availableActions.length === 0 ? (
-        <p style={{ color: '#666' }}>None from this state.</p>
+        <p className="kf-muted">None from this state.</p>
       ) : (
         <ul style={{ paddingLeft: '1.2rem' }}>
           {view.availableActions.map((action) => (
@@ -134,21 +134,19 @@ export function ObjectViewContent({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>History</h2>
       {view.history.length === 0 ? (
-        <p style={{ color: '#666' }}>No recorded actions.</p>
+        <p className="kf-muted">No recorded actions.</p>
       ) : (
         <ol style={{ paddingLeft: '1.2rem' }}>
           {view.history.map((event) => (
             <li key={event.seq}>
               <code>{event.action_type}</code> · {formatInstant(event.recorded_at)}
-              {event.reason === null ? null : (
-                <span style={{ color: '#666', fontSize: '0.85rem' }}> — {event.reason}</span>
-              )}
+              {event.reason === null ? null : <span className="kf-note"> — {event.reason}</span>}
             </li>
           ))}
         </ol>
       )}
 
-      <p style={{ color: '#666', fontSize: '0.8rem', marginTop: '2rem' }}>
+      <p className="kf-footnote" style={{ marginTop: 'calc(var(--kf-space) * 2)' }}>
         Projection <code>{view.projectionDigest.slice(0, 12)}</code> over corpus{' '}
         <code>{view.corpusDigest.slice(0, 12)}</code>
       </p>

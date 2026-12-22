@@ -9,6 +9,7 @@ import { currentWebSession } from '../lib/session';
 import { NeedsYouCount } from './components/needs-you-count';
 import { SessionStatus } from './components/session-status';
 import { setDensity } from './density/actions';
+import { THEME_COLOR_DARK, THEME_COLOR_LIGHT } from './theme-color';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -25,11 +26,11 @@ export const metadata: Metadata = {
   applicationName: 'Knowledge Fabric',
 };
 
-/** The installed app's title bar follows the accent of globals.css, light and dark. */
+/** The installed app's title bar follows globals.css: the accent in light, the ground in dark. */
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#1d5c4f' },
-    { media: '(prefers-color-scheme: dark)', color: '#161d22' },
+    { media: '(prefers-color-scheme: light)', color: THEME_COLOR_LIGHT },
+    { media: '(prefers-color-scheme: dark)', color: THEME_COLOR_DARK },
   ],
 };
 

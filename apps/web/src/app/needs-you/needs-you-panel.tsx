@@ -30,10 +30,10 @@ import {
  */
 
 const box = {
-  border: '1px solid #cbd5e1',
+  border: '1px solid var(--kf-rule)',
   borderRadius: 6,
-  padding: '0.75rem',
-  margin: '0.5rem 0',
+  padding: 'calc(var(--kf-space) * 0.75)',
+  margin: 'calc(var(--kf-space) * 0.5) 0',
 };
 const field = { width: '100%', boxSizing: 'border-box' as const, margin: '0.25rem 0' };
 
@@ -187,7 +187,7 @@ export function NeedsYouPanel({
       {toVerify.total === 0 ? null : (
         <>
           <H>Agent submissions to verify ({toVerify.total})</H>
-          <p style={{ color: '#475569' }}>
+          <p className="kf-muted">
             Unverified until someone with authority checks them. Open one to verify it as read; or
             select several and verify them together, which is recorded as a bulk promotion.
           </p>
@@ -216,7 +216,7 @@ export function NeedsYouPanel({
       {awaitingOthers.total === 0 ? null : (
         <>
           <H>Your agents’ submissions, awaiting someone else ({awaitingOthers.total})</H>
-          <p style={{ color: '#475569' }}>
+          <p className="kf-muted">
             You cannot verify what was written for you; another person with authority does.
           </p>
           <ul>

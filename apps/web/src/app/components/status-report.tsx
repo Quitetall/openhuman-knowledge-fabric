@@ -46,8 +46,8 @@ const SERVICE_GATES: readonly Gate[] = [
 ];
 
 const COLOUR: Record<Status, string> = {
-  implemented: '#047857',
-  open: '#b45309',
+  implemented: 'var(--kf-success)',
+  open: 'var(--kf-warning)',
 };
 
 const INSTITUTIONAL_GATES: readonly Omit<Gate, 'id'>[] = [
@@ -96,17 +96,17 @@ export async function StatusReport() {
   return (
     <div className="kf-status-report">
       <h1 style={{ fontSize: '1.5rem', marginBottom: '0.25rem' }}>OpenHuman Knowledge Fabric</h1>
-      <p style={{ color: '#666', marginTop: 0 }}>
+      <p className="kf-muted" style={{ marginTop: 0 }}>
         One place for your organization&apos;s records — specification{' '}
         <code>OH-DOC-000002-1-R01</code>
       </p>
 
       <p
         style={{
-          border: '1px solid #d4a72c',
-          background: '#fff8e1',
-          color: '#5c4300',
-          padding: '0.75rem 1rem',
+          border: '1px solid var(--kf-warning)',
+          background: 'var(--kf-warning-soft)',
+          color: 'var(--kf-warning)',
+          padding: 'calc(var(--kf-space) * 0.75) var(--kf-space)',
           borderRadius: '0.375rem',
         }}
       >
@@ -124,7 +124,7 @@ export async function StatusReport() {
       </p>
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Is it running?</h2>
-      <p style={{ color: '#475569' }}>
+      <p className="kf-muted">
         Checked just now, at{' '}
         <time dateTime={observedAt.toISOString()}>{observedAt.toISOString()}</time>.
       </p>
@@ -149,7 +149,7 @@ export async function StatusReport() {
       )}
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>What is built</h2>
-      <p style={{ color: '#475569' }}>
+      <p className="kf-muted">
         These parts of the system are built. This list does not say whether they are running right
         now (that is the section above), and it does not stand in for any formal approval.
       </p>
@@ -159,16 +159,14 @@ export async function StatusReport() {
             {gate.title}{' '}
             <span style={{ color: COLOUR[gate.status] }}>— {statusLabel(gate.status)}</span>
             {gate.note === undefined && gate.id !== 8 ? null : (
-              <div style={{ color: '#666', fontSize: '0.85rem' }}>
-                {gate.id === 8 ? operationalNote : gate.note}
-              </div>
+              <div className="kf-note">{gate.id === 8 ? operationalNote : gate.note}</div>
             )}
           </li>
         ))}
       </ol>
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Still to do before formal use</h2>
-      <p style={{ color: '#475569' }}>
+      <p className="kf-muted">
         These stay open even while the service is running. Each one holds back only the formal step
         it protects; everyday work is not affected.
       </p>
@@ -177,13 +175,13 @@ export async function StatusReport() {
           <li key={gate.title} style={{ marginBottom: '0.5rem' }}>
             {gate.title}{' '}
             <span style={{ color: COLOUR[gate.status] }}>— {statusLabel(gate.status)}</span>
-            <div style={{ color: '#666', fontSize: '0.85rem' }}>{gate.note}</div>
+            <div className="kf-note">{gate.note}</div>
           </li>
         ))}
       </ul>
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>What you can rely on today</h2>
-      <ul style={{ paddingLeft: '1.25rem', color: '#333' }}>
+      <ul style={{ paddingLeft: '1.25rem' }}>
         <li>
           Every change to a controlled record is made in one step and written to an activity log,
           and each log entry is linked to the one before it, so a missing or altered entry shows.

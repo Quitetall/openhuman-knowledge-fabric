@@ -60,14 +60,14 @@ export default async function DocumentPage({
 
   return (
     <main style={{ maxWidth: '76rem', margin: '0 auto', padding: '2.5rem 1.5rem 5rem' }}>
-      <p style={{ color: '#64748b', margin: 0 }}>
+      <p className="kf-muted" style={{ margin: 0 }}>
         {document.documentNumber} · {document.revision}
       </p>
       <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <h1 style={{ margin: '0.2rem 0', fontSize: '2rem' }}>{document.title}</h1>
         <Badge state={document.lifecycleState} />
       </div>
-      <p style={{ color: '#475569', marginTop: '0.25rem' }}>
+      <p className="kf-muted" style={{ marginTop: 'calc(var(--kf-space) * 0.25)' }}>
         {formatState(document.documentClass)} · owned by {formatState(document.owningRole)}
       </p>
       <section style={{ maxWidth: '52rem', marginTop: '1.5rem' }}>
