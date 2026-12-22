@@ -1,18 +1,30 @@
-import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import { formatState } from '@kf/ui';
 import {
   ApiError,
   get,
   parseDocumentDetail,
   parseDocumentWorkspace,
-  type DocumentDetail,
   type DocumentWorkspace,
 } from '../../../lib/api';
+import { readRecord, recordMetadata } from '../../../lib/record-read';
 import { webCaller } from '../../../lib/session';
 import { ActionPanel } from '../../components/action-panel';
 import { Badge } from '../../components/badge';
 import { DocumentWorkbench } from './document-workbench';
+
+/**
+ * The document, read once per request for the tab title and the page alike. A malformed, unknown
+ * or withheld id is a 404; any other failure is thrown to error.tsx (lib/record-read.ts).
+ */
+const readDocument = cache(async (id: string) =>
+  readRecord(id, async () => {
+    const caller = await webCaller(`/documents/${id}`);
+    const document = await get(`/documents/${encodeURIComponent(id)}`, caller, parseDocumentDetail);
+    return { caller, document };
+  }),
+);
 
 export async function generateMetadata({
   params,
@@ -20,7 +32,7 @@ export async function generateMetadata({
   readonly params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `Document ${id}` };
+  return recordMetadata('Document', async () => (await readDocument(id)).document.title);
 }
 
 export default async function DocumentPage({
@@ -32,14 +44,7 @@ export default async function DocumentPage({
 }) {
   const { id } = await params;
   const { refused } = await searchParams;
-  const caller = await webCaller(`/documents/${id}`);
-  let document: DocumentDetail;
-  try {
-    document = await get(`/documents/${encodeURIComponent(id)}`, caller, parseDocumentDetail);
-  } catch (error: unknown) {
-    if (error instanceof ApiError && error.status === 404) notFound();
-    throw error;
-  }
+  const { caller, document } = await readDocument(id);
   let workspace: DocumentWorkspace = { status: 'unavailable' };
   let workspaceError: string | undefined;
   try {
@@ -60,14 +65,14 @@ export default async function DocumentPage({
 
   return (
     <main style={{ maxWidth: '76rem', margin: '0 auto', padding: '2.5rem 1.5rem 5rem' }}>
-      <p style={{ color: '#64748b', margin: 0 }}>
+      <p className="kf-muted" style={{ margin: 0 }}>
         {document.documentNumber} · {document.revision}
       </p>
       <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <h1 style={{ margin: '0.2rem 0', fontSize: '2rem' }}>{document.title}</h1>
         <Badge state={document.lifecycleState} />
       </div>
-      <p style={{ color: '#475569', marginTop: '0.25rem' }}>
+      <p className="kf-muted" style={{ marginTop: 'calc(var(--kf-space) * 0.25)' }}>
         {formatState(document.documentClass)} · owned by {formatState(document.owningRole)}
       </p>
       <section style={{ maxWidth: '52rem', marginTop: '1.5rem' }}>

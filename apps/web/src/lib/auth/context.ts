@@ -1,6 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { CLASSIFICATIONS, type AuthorityContext, type OidcTransaction } from './types';
 
+/**
+ * Where a person lands when nothing safe says where they were going: Home. (It was `/documents`
+ * until 2026-12-22, so choosing a role with no `next` link opened the controlled-documents list.)
+ */
+export const DEFAULT_RETURN_TO = '/';
+
 export function sanitizeReturnTo(value: string | null | undefined): string {
   const hasUnsafeCharacter =
     value !== undefined &&
@@ -17,15 +23,15 @@ export function sanitizeReturnTo(value: string | null | undefined): string {
     value.includes('\\') ||
     hasUnsafeCharacter
   ) {
-    return '/documents';
+    return DEFAULT_RETURN_TO;
   }
   let normalised: string;
   try {
     const url = new URL(value, 'https://knowledge-fabric.invalid');
-    if (url.origin !== 'https://knowledge-fabric.invalid') return '/documents';
+    if (url.origin !== 'https://knowledge-fabric.invalid') return DEFAULT_RETURN_TO;
     normalised = `${url.pathname}${url.search}${url.hash}`;
   } catch {
-    return '/documents';
+    return DEFAULT_RETURN_TO;
   }
   // The checks above ran on the input; what leaves is the NORMALISED path, and normalising can
   // manufacture what they refused. `/.//evil.com`, `/a/..//evil.com` and `/%2e//evil.com` all
@@ -36,7 +42,7 @@ export function sanitizeReturnTo(value: string | null | undefined): string {
     normalised.includes('\\') ||
     /^\/*[a-z][a-z0-9+.-]*:/i.test(normalised)
   ) {
-    return '/documents';
+    return DEFAULT_RETURN_TO;
   }
   return normalised;
 }

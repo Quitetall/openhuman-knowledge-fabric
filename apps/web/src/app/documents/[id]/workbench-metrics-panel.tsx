@@ -24,7 +24,7 @@ export function MetricsPanel({ metrics }: { readonly metrics: MetricPanelData })
               </thead>
               <tbody>
                 {metrics.metrics.map((metric) => (
-                  <tr key={metric.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                  <tr key={metric.id} style={{ borderTop: '1px solid var(--kf-rule)' }}>
                     <td>{metric.name}</td>
                     <td>
                       {metric.value}
@@ -41,8 +41,9 @@ export function MetricsPanel({ metrics }: { readonly metrics: MetricPanelData })
       ) : (
         <p
           style={{
-            padding: '0.75rem',
-            background: metrics.status === 'withheld' ? '#fef2f2' : '#f8fafc',
+            padding: 'calc(var(--kf-space) * 0.75)',
+            background:
+              metrics.status === 'withheld' ? 'var(--kf-alert-soft)' : 'var(--kf-info-soft)',
           }}
         >
           {metrics.status === 'withheld'

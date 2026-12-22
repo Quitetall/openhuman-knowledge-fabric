@@ -59,7 +59,11 @@ function Block({ block }: { readonly block: ParsedBlock }) {
     return (
       <blockquote
         id={id}
-        style={{ borderLeft: '3px solid #94a3b8', marginLeft: 0, paddingLeft: '1rem' }}
+        style={{
+          borderLeft: '3px solid var(--kf-rule-strong)',
+          marginLeft: 0,
+          paddingLeft: '1rem',
+        }}
       >
         {block.text}
       </blockquote>
@@ -67,7 +71,14 @@ function Block({ block }: { readonly block: ParsedBlock }) {
   }
   if (block.kind === 'horizontal_rule') return <hr id={id} />;
   return (
-    <pre id={id} style={{ whiteSpace: 'pre-wrap', background: '#f8fafc', padding: '0.85rem' }}>
+    <pre
+      id={id}
+      style={{
+        whiteSpace: 'pre-wrap',
+        background: 'var(--kf-surface)',
+        padding: 'calc(var(--kf-space) * 0.85)',
+      }}
+    >
       {block.text}
     </pre>
   );

@@ -15,14 +15,8 @@ import type { RunProjection } from './run-projection';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({
-  params,
-}: {
-  readonly params: Promise<{ authorityId: string; revisionId: string }>;
-}): Promise<Metadata> {
-  const { authorityId, revisionId } = await params;
-  return { title: `ML run ${authorityId} ${revisionId}` };
-}
+// A plain word, never the run's authority or revision id.
+export const metadata: Metadata = { title: 'Model training run' };
 
 export default async function MlRunPage({
   params,

@@ -5,10 +5,10 @@ import type {
 } from '../../lib/api';
 
 const READINESS_COLOUR: Record<OperationalCheckStatus, string> = {
-  ok: '#047857',
-  degraded: '#b45309',
-  failed: '#b91c1c',
-  unknown: '#6b7280',
+  ok: 'var(--kf-success)',
+  degraded: 'var(--kf-warning)',
+  failed: 'var(--kf-alert)',
+  unknown: 'var(--kf-muted)',
 };
 
 /** Plain words for each status, for a reader who does not know the API's vocabulary. */
@@ -167,15 +167,13 @@ export function ReadinessPanel({
               {label === check.id ? null : (
                 <>
                   {' '}
-                  <code style={{ color: '#64748b', fontSize: '0.75rem' }}>{check.id}</code>
+                  <code className="kf-code">{check.id}</code>
                 </>
               )}
-              <div style={{ color: '#475569', fontSize: '0.85rem' }}>
+              <div className="kf-note">
                 {redacted ? 'Sign in to see what was measured.' : check.detail}
               </div>
-              {measured === undefined ? null : (
-                <div style={{ color: '#64748b', fontSize: '0.78rem' }}>{measured}</div>
-              )}
+              {measured === undefined ? null : <div className="kf-footnote">{measured}</div>}
             </li>
           );
         })}

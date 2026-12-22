@@ -11,20 +11,33 @@
  * event.
  */
 
-import {
-  get,
-  ApiError,
-  parseHistoryView,
-  parseProjectView,
-  type HistoryView,
-  type ProjectView,
-} from '../../../lib/api';
+import { get, parseHistoryView, parseProjectView } from '../../../lib/api';
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import { formatInstant, formatProgress, formatState } from '@kf/ui';
 import { ActionPanel } from './action-panel';
+import { readRecord, recordMetadata } from '../../../lib/record-read';
 import { webCaller } from '../../../lib/session';
 import { Badge } from '../../components/badge';
 import { DigestDisclosure } from '../../components/digest-disclosure';
+
+/**
+ * The project and its history, read once per request for the tab title and the page alike. A
+ * malformed, unknown or withheld id is a 404 — the API answers every "no" as one, whichever it
+ * was — and any other failure is thrown to error.tsx, which repeats nothing a database said
+ * (lib/record-read.ts).
+ */
+const readProject = cache(async (id: string) =>
+  readRecord(id, async () => {
+    const caller = await webCaller(`/projects/${id}`);
+    const encoded = encodeURIComponent(id);
+    const [project, history] = await Promise.all([
+      get(`/projects/${encoded}`, caller, parseProjectView),
+      get(`/objects/${encoded}/history`, caller, parseHistoryView),
+    ]);
+    return { project, history };
+  }),
+);
 
 export async function generateMetadata({
   params,
@@ -32,7 +45,7 @@ export async function generateMetadata({
   readonly params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `Project ${id}` };
+  return recordMetadata('Project', async () => (await readProject(id)).project.title);
 }
 
 export default async function ProjectPage({
@@ -44,36 +57,11 @@ export default async function ProjectPage({
 }) {
   const { id } = await params;
   const { refused } = await searchParams;
-  const caller = await webCaller(`/projects/${id}`);
-
-  let project: ProjectView;
-  let history: HistoryView;
-  try {
-    const encoded = encodeURIComponent(id);
-    [project, history] = await Promise.all([
-      get(`/projects/${encoded}`, caller, parseProjectView),
-      get(`/objects/${encoded}/history`, caller, parseHistoryView),
-    ]);
-  } catch (err: unknown) {
-    // A refusal is a fact about the record and is shown as one. A fault is our problem and
-    // says only that — an error page that echoed a database message would leak table names
-    // to whoever provoked it.
-    const refusal = err instanceof ApiError && err.isRefusal;
-    return (
-      <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-        <h1 style={{ fontSize: '1.25rem' }}>{refusal ? 'Not available' : 'Something failed'}</h1>
-        <p role="alert" aria-live="assertive" className="kf-status kf-status-error">
-          {refusal
-            ? (err as ApiError).message
-            : 'This page could not be loaded. The failure has been logged.'}
-        </p>
-      </main>
-    );
-  }
+  const { project, history } = await readProject(id);
 
   return (
     <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-      <p style={{ color: '#666', margin: 0, fontSize: '0.85rem' }}>
+      <p className="kf-note" style={{ margin: 0 }}>
         {/* The enterprise identifier where one is allocated; §7.1 makes the UUID sufficient
             until then, so the fallback is the real id and not a placeholder. */}
         {project.project_code ?? project.enterprise_id ?? project.id}
@@ -85,19 +73,19 @@ export default async function ProjectPage({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Progress</h2>
       <p style={{ margin: 0 }}>{formatProgress(project.progress)}</p>
-      <p style={{ color: '#666', fontSize: '0.85rem', marginTop: '0.25rem' }}>
+      <p className="kf-note" style={{ marginTop: 'calc(var(--kf-space) * 0.25)' }}>
         Computed from accepted and waived work packages (KF-PROJ-001). Not from spending, not from
         elapsed time, and not from a number anyone typed.
       </p>
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Work packages</h2>
       {project.packages.length === 0 ? (
-        <p style={{ color: '#666' }}>None yet.</p>
+        <p className="kf-muted">None yet.</p>
       ) : (
         <div className="kf-table-scroll" tabIndex={0} aria-label="Work packages table">
           <table aria-label="Work packages" style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead>
-              <tr style={{ textAlign: 'left', borderBottom: '1px solid #ddd' }}>
+              <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--kf-rule)' }}>
                 <th style={{ padding: '0.4rem 0.5rem 0.4rem 0', width: '3rem' }}>#</th>
                 <th style={{ padding: '0.4rem 0.5rem' }}>Package</th>
                 <th style={{ padding: '0.4rem 0.5rem' }}>State</th>
@@ -105,13 +93,11 @@ export default async function ProjectPage({
             </thead>
             <tbody>
               {project.packages.map((p) => (
-                <tr key={p.id} style={{ borderBottom: '1px solid #f0f0f0' }}>
+                <tr key={p.id} style={{ borderBottom: '1px solid var(--kf-rule)' }}>
                   <td style={{ padding: '0.4rem 0.5rem 0.4rem 0' }}>{p.sequence_no}</td>
                   <td style={{ padding: '0.4rem 0.5rem' }}>
                     {p.title}
-                    <div style={{ color: '#666', fontSize: '0.8rem' }}>
-                      {p.acceptance_criterion}
-                    </div>
+                    <div className="kf-footnote">{p.acceptance_criterion}</div>
                   </td>
                   <td style={{ padding: '0.4rem 0.5rem' }}>
                     <Badge state={p.lifecycle_state} />
@@ -139,7 +125,7 @@ export default async function ProjectPage({
       />
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>History</h2>
-      <p style={{ color: '#666', fontSize: '0.85rem', marginTop: 0 }}>
+      <p className="kf-note" style={{ marginTop: 0 }}>
         Every controlled change, in order, with the digest that chains it to the one before.
       </p>
       <div className="kf-table-scroll" tabIndex={0} aria-label="Project history table">
@@ -148,7 +134,7 @@ export default async function ProjectPage({
           style={{ borderCollapse: 'collapse', width: '100%', fontSize: '0.9rem' }}
         >
           <thead>
-            <tr style={{ textAlign: 'left', borderBottom: '1px solid #ddd' }}>
+            <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--kf-rule)' }}>
               <th style={{ padding: '0.4rem 0.5rem 0.4rem 0' }}>When</th>
               <th style={{ padding: '0.4rem 0.5rem' }}>Action</th>
               <th style={{ padding: '0.4rem 0.5rem' }}>Actor</th>
@@ -157,15 +143,13 @@ export default async function ProjectPage({
           </thead>
           <tbody>
             {history.events.map((e) => (
-              <tr key={e.seq} style={{ borderBottom: '1px solid #f0f0f0' }}>
+              <tr key={e.seq} style={{ borderBottom: '1px solid var(--kf-rule)' }}>
                 <td style={{ padding: '0.4rem 0.5rem 0.4rem 0', whiteSpace: 'nowrap' }}>
                   {formatInstant(e.recorded_at)}
                 </td>
                 <td style={{ padding: '0.4rem 0.5rem' }}>
                   {formatState(e.action_type)}
-                  {e.reason === null ? null : (
-                    <div style={{ color: '#666', fontSize: '0.8rem' }}>{e.reason}</div>
-                  )}
+                  {e.reason === null ? null : <div className="kf-footnote">{e.reason}</div>}
                 </td>
                 <td
                   style={{

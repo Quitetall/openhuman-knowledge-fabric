@@ -8,6 +8,7 @@ import {
 import {
   CLASSIFICATIONS,
   classificationWords,
+  DEFAULT_RETURN_TO,
   sanitizeReturnTo,
   type WebSession,
 } from '../../../lib/auth';
@@ -132,7 +133,7 @@ function OrganizationPicker({
         aria-labelledby={headingId}
         data-organization={organization.organizationId}
         data-organization-refused={organization.refused ?? 'unknown'}
-        style={{ border: '1px solid #cbd5e1', borderRadius: '0.5rem', padding: '0.75rem 1rem' }}
+        className="kf-box"
       >
         <h2 id={headingId} style={{ margin: 0, fontSize: '1.05rem' }}>
           {name}
@@ -149,7 +150,7 @@ function OrganizationPicker({
     <section
       aria-labelledby={headingId}
       data-organization={organization.organizationId}
-      style={{ border: '1px solid #cbd5e1', borderRadius: '0.5rem', padding: '0.75rem 1rem' }}
+      className="kf-box"
     >
       <h2 id={headingId} style={{ margin: 0, fontSize: '1.05rem' }}>
         {name}
@@ -157,9 +158,7 @@ function OrganizationPicker({
       <form method="post" action="/auth/context" style={{ display: 'grid', gap: '1rem' }}>
         <input type="hidden" name="next" value={next} />
         <input type="hidden" name="organizationId" value={organization.organizationId} />
-        <fieldset
-          style={{ border: '1px solid #cbd5e1', borderRadius: '0.5rem', padding: '0.75rem 1rem' }}
-        >
+        <fieldset className="kf-box">
           <legend>Acting role</legend>
           <div style={{ display: 'grid', gap: '0.5rem' }}>
             {organization.assignments.map((assignment) => (
@@ -176,9 +175,7 @@ function OrganizationPicker({
                 />
                 <span>
                   <strong>{roleName(assignment.roleId)}</strong>{' '}
-                  <span style={{ color: '#475569', fontSize: '0.85rem' }}>
-                    · {validUntil(assignment.validTo)}
-                  </span>
+                  <span className="kf-note">· {validUntil(assignment.validTo)}</span>
                 </span>
               </label>
             ))}
@@ -203,7 +200,7 @@ function OrganizationPicker({
             ))}
           </select>
         </label>
-        <p style={{ margin: 0, color: '#475569', fontSize: '0.85rem' }}>
+        <p className="kf-note" style={{ margin: 0 }}>
           You may see up to <strong>{classificationWords(organization.clearance)}</strong>. Choosing
           less hides more.
         </p>
@@ -228,7 +225,7 @@ export default async function SelectSessionPage({
   try {
     config = dogfoodConfig();
   } catch {
-    redirect('/documents');
+    redirect(DEFAULT_RETURN_TO);
   }
   const session = await currentWebSession();
   const query = await searchParams;

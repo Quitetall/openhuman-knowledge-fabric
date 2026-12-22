@@ -103,18 +103,18 @@ export default async function DocumentsPage({
                 href={`/documents/${document.id}`}
                 className="kf-document-row"
                 style={{
-                  gap: '1rem',
-                  padding: '1rem 1.1rem',
-                  border: '1px solid #e2e8f0',
+                  gap: 'var(--kf-space)',
+                  padding: 'var(--kf-space) calc(var(--kf-space) * 1.1)',
+                  border: '1px solid var(--kf-rule)',
                   borderRadius: '0.65rem',
                   color: 'inherit',
                   textDecoration: 'none',
-                  background: '#fff',
+                  background: 'var(--kf-surface)',
                 }}
               >
                 <span>
                   <strong>{document.title}</strong>
-                  <span style={{ display: 'block', color: '#64748b', fontSize: '0.85rem' }}>
+                  <span className="kf-note" style={{ display: 'block' }}>
                     {document.documentNumber} · {document.revision} ·{' '}
                     {formatState(document.documentClass)} · {document.parsedBlockCount} Parsed
                     Blocks
@@ -129,16 +129,16 @@ export default async function DocumentsPage({
 
       <section
         style={{
-          marginTop: '3rem',
+          marginTop: 'calc(var(--kf-space) * 3)',
           maxWidth: '52rem',
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--kf-rule)',
           borderRadius: '0.75rem',
-          padding: '1.25rem',
-          background: '#f8fafc',
+          padding: 'calc(var(--kf-space) * 1.25)',
+          background: 'var(--kf-surface)',
         }}
       >
         <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Add a controlled document</h2>
-        <p style={{ marginTop: 0, color: '#475569' }}>
+        <p className="kf-muted" style={{ marginTop: 0 }}>
           For a document with a number and a revision. It starts as a draft; adding it approves
           nothing. For any other file, use <Link href="/add">Add files</Link>.
         </p>

@@ -41,7 +41,7 @@ export function ProjectionDownloads({
           </li>
         ))}
       </ul>
-      <p style={{ color: '#64748b' }}>
+      <p className="kf-muted">
         Each download rechecks the exact immutable storage version, recorded size, SHA-256 digest,
         caller classification, and Basis membership.
       </p>

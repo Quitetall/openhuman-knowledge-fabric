@@ -18,12 +18,12 @@ export default async function AuthErrorPage({
   const { code } = await searchParams;
   return (
     <main style={{ maxWidth: '40rem', margin: '4rem auto', padding: '0 1.5rem' }}>
-      <p style={{ color: '#b91c1c', fontWeight: 700 }}>SIGN-IN REFUSED</p>
+      <p style={{ color: 'var(--kf-alert)', fontWeight: 700 }}>SIGN-IN REFUSED</p>
       <h1>Identity could not be established</h1>
       <p role="alert" aria-live="assertive" className="kf-status kf-status-error">
         {MESSAGES[code ?? ''] ?? 'Login failed closed.'}
       </p>
-      <a href="/auth/login?next=/documents">Start a new login</a>
+      <a href="/auth/login?next=/">Start a new login</a>
     </main>
   );
 }

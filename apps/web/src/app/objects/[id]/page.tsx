@@ -12,6 +12,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import {
   get,
   ApiError,
@@ -25,6 +26,7 @@ import {
   type Caller,
   type ObjectView,
 } from '../../../lib/api';
+import { readRecord, recordMetadata } from '../../../lib/record-read';
 import { webCaller } from '../../../lib/session';
 import { loadObjectView } from './object-view-load';
 import { ObjectViewContent } from './object-view-content';
@@ -51,14 +53,34 @@ async function artifactPanelData(view: ObjectView, caller: Caller): Promise<Arti
     text = {
       kind: 'unavailable',
       artifactId: textId,
+      // Plain words, never the API's own message (SAS §24B).
       reason:
         error instanceof ApiError && error.isRefusal
-          ? error.message
-          : 'the API could not serve it just now.',
+          ? 'you can’t see it.'
+          : 'it couldn’t be loaded just now.',
     };
   }
   return { derivation, text, ...(file === undefined ? {} : { file }) };
 }
+
+/**
+ * The view, read once per request for the tab title and the page alike. A malformed, unknown or
+ * withheld id is a 404; any other failure is thrown to error.tsx (lib/record-read.ts).
+ */
+const readObjectView = cache(async (id: string) =>
+  readRecord(id, async () => {
+    const caller = await webCaller(`/objects/${id}`);
+    // A stale master record is refreshed without a click only when this request is the person's
+    // own navigation (object-view-load.ts); a cross-site link still gets the button.
+    const outcome = await loadObjectView(
+      await headers(),
+      () => get(`/objects/${encodeURIComponent(id)}`, caller, parseObjectView),
+      () => refreshObjectView(id, caller),
+    );
+    if (outcome.kind === 'failed') throw outcome.error;
+    return { caller, outcome };
+  }),
+);
 
 export async function generateMetadata({
   params,
@@ -66,20 +88,15 @@ export async function generateMetadata({
   readonly params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `Object ${id}` };
+  return recordMetadata('Record', async () => {
+    const { outcome } = await readObjectView(id);
+    return outcome.kind === 'view' ? outcome.view.subject.title : undefined;
+  });
 }
 
 export default async function ObjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const caller = await webCaller(`/objects/${id}`);
-
-  // A stale master record is refreshed without a click only when this request is the person's
-  // own navigation (object-view-load.ts); a cross-site link still gets the button.
-  const outcome = await loadObjectView(
-    await headers(),
-    () => get(`/objects/${encodeURIComponent(id)}`, caller, parseObjectView),
-    () => refreshObjectView(id, caller),
-  );
+  const { caller, outcome } = await readObjectView(id);
   if (outcome.kind === 'stale') {
     // Compiling the record is an act recorded as this person, so it happens only when they
     // ask: this request did not come from them, and a GET is what any site can send them to.
@@ -98,20 +115,6 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
         <form action={refresh}>
           <button type="submit">Refresh my master record and view this object</button>
         </form>
-      </main>
-    );
-  }
-  if (outcome.kind === 'failed') {
-    const err = outcome.error;
-    const refusal = err instanceof ApiError && err.isRefusal;
-    return (
-      <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-        <h1 style={{ fontSize: '1.25rem' }}>{refusal ? 'Not available' : 'Something failed'}</h1>
-        <p role="alert" aria-live="assertive" className="kf-status kf-status-error">
-          {refusal
-            ? (err as ApiError).message
-            : 'This page could not be loaded. The failure has been logged.'}
-        </p>
       </main>
     );
   }

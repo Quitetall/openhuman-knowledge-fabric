@@ -4,6 +4,7 @@ import {
   CONTEXT_HINT_COOKIE,
   CONTEXT_HINT_LIFETIME_SECONDS,
   decideContext,
+  DEFAULT_RETURN_TO,
   ID_TOKEN_HINT_COOKIE,
   IDENTITY_LABEL_COOKIE,
   identityLabel,
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     config = dogfoodConfig();
   } catch {
-    return NextResponse.redirect(publicUrl(request, '/documents'));
+    return NextResponse.redirect(publicUrl(request, DEFAULT_RETURN_TO));
   }
   const transaction = await openOidcTransaction(
     request.cookies.get(OIDC_TRANSACTION_COOKIE)?.value,

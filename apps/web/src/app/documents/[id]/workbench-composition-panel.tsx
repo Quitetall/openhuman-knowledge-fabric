@@ -16,7 +16,7 @@ export function CompositionPanel({ workspace }: { readonly workspace: DocumentWo
       <h2>Composition DAG</h2>
       <dl>
         <div>
-          <dt style={{ color: '#64748b', fontSize: '0.78rem' }}>Root revision</dt>
+          <dt className="kf-footnote">Root revision</dt>
           <dd style={{ margin: '0 0 0.75rem', overflowWrap: 'anywhere' }}>
             {workspace.composition.rootRevisionId || 'not a composition root'}
           </dd>
@@ -38,7 +38,7 @@ export function CompositionPanel({ workspace }: { readonly workspace: DocumentWo
             </thead>
             <tbody>
               {workspace.composition.nodes.map((node) => (
-                <tr key={node.revisionId} style={{ borderTop: '1px solid #e2e8f0' }}>
+                <tr key={node.revisionId} style={{ borderTop: '1px solid var(--kf-rule)' }}>
                   <td style={{ overflowWrap: 'anywhere' }}>{node.revisionId}</td>
                   <td>{node.title}</td>
                   <td style={{ overflowWrap: 'anywhere' }}>{node.stableKey}</td>
@@ -61,7 +61,9 @@ export function CompositionPanel({ workspace }: { readonly workspace: DocumentWo
           {workspace.composition.inputs.map((input) => (
             <li key={`${input.compositionRevisionId}:${input.ordinal}`}>
               <strong>{formatState(input.role)}</strong> {input.targetTitle ?? input.targetId}{' '}
-              <small style={{ color: '#64748b', overflowWrap: 'anywhere' }}>{input.targetId}</small>
+              <small className="kf-muted" style={{ overflowWrap: 'anywhere' }}>
+                {input.targetId}
+              </small>
               {input.contentDigest === null ? null : (
                 <span>
                   {' '}

@@ -8,6 +8,7 @@ import {
   loadWebIdentityConfig,
   openIdentityLabel,
   openWebSession,
+  DEFAULT_RETURN_TO,
   sanitizeReturnTo,
   SESSION_COOKIE,
   type DogfoodIdentityConfig,
@@ -60,7 +61,7 @@ export async function establishedCaller(): Promise<Caller | undefined> {
 }
 
 /** Resolve request identity. Dogfood never falls back to fixed headers. */
-export async function webCaller(returnTo = '/documents'): Promise<Caller> {
+export async function webCaller(returnTo = DEFAULT_RETURN_TO): Promise<Caller> {
   const config = loadWebIdentityConfig();
   if (config.profile === 'development') return developmentCaller();
   const session = await currentWebSession();

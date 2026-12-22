@@ -52,7 +52,7 @@ export function AgentChat({
         {/* The empty-conversation hint is for the dock, which has no introduction of its own.
             On /agent the page's lede says the same thing, and said twice it read as a glitch. */}
         {shown.entries.length === 0 && compact ? (
-          <li style={{ color: '#475569' }}>
+          <li className="kf-muted">
             Ask about anything you can read, or say “record that …” to draft a record for one click.
           </li>
         ) : null}
@@ -153,10 +153,7 @@ function CitationLink({
       <Link href={href}>
         [{citation.n}] {citation.title}
       </Link>{' '}
-      <span
-        data-classification={citation.classification}
-        style={{ fontSize: '0.8rem', color: '#475569' }}
-      >
+      <span data-classification={citation.classification} className="kf-footnote">
         ({citation.classification})
       </span>
     </>
@@ -178,10 +175,10 @@ export function Answer({
     <article
       className="kf-agent-answer"
       style={{
-        borderLeft: '3px solid #94a3b8',
+        borderLeft: '3px solid var(--kf-rule-strong)',
         paddingLeft: '0.75rem',
         display: 'grid',
-        gap: '0.4rem',
+        gap: 'calc(var(--kf-space) * 0.4)',
       }}
     >
       {entry.text !== null ? (
@@ -200,13 +197,16 @@ export function Answer({
         </p>
       )}
       <p
-        style={{ margin: 0, fontSize: '0.9rem', color: '#334155' }}
+        style={{ margin: 0, fontSize: 'var(--kf-size-small)', color: 'var(--kf-info)' }}
         data-backend={entry.backend?.kind ?? 'none'}
       >
         {answeredBy(entry.backend)}
       </p>
       {entry.guide === null ? null : (
-        <p style={{ margin: 0, fontSize: '0.9rem', color: '#334155' }} data-testid="guided">
+        <p
+          style={{ margin: 0, fontSize: 'var(--kf-size-small)', color: 'var(--kf-info)' }}
+          data-testid="guided"
+        >
           <strong>Guided by:</strong> <Link href="/start-here">your Start Here</Link> (digest{' '}
           {entry.guide.digest.slice(0, 12)}). The guide explains and helps you submit evidence; it
           never credits or accepts anything.
@@ -239,7 +239,10 @@ export function Answer({
         </details>
       ) : null}
       {searchSaysWithheld ? null : (
-        <p style={{ margin: 0, fontSize: '0.9rem', color: '#334155' }} data-testid="withheld">
+        <p
+          style={{ margin: 0, fontSize: 'var(--kf-size-small)', color: 'var(--kf-info)' }}
+          data-testid="withheld"
+        >
           <strong>Withheld:</strong> {entry.withheldCount}{' '}
           {entry.withheldCount === 1 ? 'matching record' : 'matching records'} your grants do not
           reach.
@@ -281,18 +284,18 @@ function DraftForm({
       aria-label={`Draft: ${entry.title}`}
       className="kf-agent-draft"
       style={{
-        border: '1px solid #cbd5e1',
+        border: '1px solid var(--kf-rule)',
         borderRadius: '0.5rem',
-        padding: '0.75rem',
+        padding: 'calc(var(--kf-space) * 0.75)',
         display: 'grid',
-        gap: '0.6rem',
+        gap: 'calc(var(--kf-space) * 0.6)',
         minWidth: 0,
       }}
     >
       <p style={{ margin: 0 }}>
         <strong>Draft — {entry.title}</strong>
         <br />
-        <span style={{ fontSize: '0.9rem', color: '#475569' }}>
+        <span className="kf-note">
           {entry.description}{' '}
           {entry.filledBy === null
             ? 'Filled from your words as typed.'
@@ -343,7 +346,9 @@ function DraftForm({
             />
           )}
           {field.problem === undefined ? null : (
-            <span style={{ color: '#9a3412', fontSize: '0.85rem' }}>{field.problem}</span>
+            <span style={{ color: 'var(--kf-warning)', fontSize: 'var(--kf-size-small)' }}>
+              {field.problem}
+            </span>
           )}
         </label>
       ))}

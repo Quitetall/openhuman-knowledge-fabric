@@ -37,7 +37,7 @@ export function LineageSection({
             {references.map(([role, ref], index) => (
               <tr
                 key={`${role}-${ref.authorityId}-${index}`}
-                style={{ borderTop: '1px solid #e2e8f0' }}
+                style={{ borderTop: '1px solid var(--kf-rule)' }}
               >
                 <td>{role}</td>
                 <td>{ref.authorityId}</td>

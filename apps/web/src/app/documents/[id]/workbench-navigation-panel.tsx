@@ -10,7 +10,7 @@ function LinkList({ links }: { readonly links: readonly WorkspaceNavigationLink[
         <li key={link.id}>
           <strong>{formatState(link.relationType)}</strong> {link.direction}{' '}
           <a href={recordHref(link.peerObjectType, link.peerObjectId)}>{link.peerTitle}</a>{' '}
-          <small style={{ color: '#64748b' }}>
+          <small className="kf-muted">
             {link.peerObjectType} · {link.peerObjectId}
           </small>
         </li>
@@ -43,7 +43,7 @@ export function NavigationPanel({ workspace }: { readonly workspace: DocumentWor
           {workspace.navigation.adr.map((adr) => (
             <li key={`${adr.decisionId}:${adr.topicKey ?? ''}`}>
               <strong>{adr.title}</strong>{' '}
-              <small style={{ color: '#64748b' }}>
+              <small className="kf-muted">
                 {formatState(adr.lifecycleState)} · {adr.latestProgressKind ?? 'no progress'} ·{' '}
                 {adr.topicKey ?? 'no topic'}
               </small>
@@ -59,7 +59,7 @@ export function NavigationPanel({ workspace }: { readonly workspace: DocumentWor
           {workspace.navigation.topics.map((topic) => (
             <li key={`${topic.decisionId}:${topic.topicKey}`}>
               <strong>{topic.topicKey}</strong> {topic.title}{' '}
-              <small style={{ color: '#64748b' }}>{formatState(topic.lifecycleState)}</small>
+              <small className="kf-muted">{formatState(topic.lifecycleState)}</small>
             </li>
           ))}
         </ul>
