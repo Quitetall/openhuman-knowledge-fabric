@@ -10,8 +10,7 @@ export function DigestDisclosure({
   return (
     <details style={{ display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere' }}>
       <summary style={{ cursor: 'pointer' }}>
-        <code>{shortDigest(digest)}</code>{' '}
-        <span style={{ color: '#64748b', fontSize: '0.8rem' }}>Show exact {label}</span>
+        <code>{shortDigest(digest)}</code> <span className="kf-footnote">Show exact {label}</span>
       </summary>
       <code style={{ display: 'block', marginTop: '0.25rem', overflowWrap: 'anywhere' }}>
         {digest}

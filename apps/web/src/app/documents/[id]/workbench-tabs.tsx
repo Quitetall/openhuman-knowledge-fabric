@@ -33,9 +33,9 @@ export function WorkbenchTabs({
       aria-orientation="horizontal"
       style={{
         display: 'flex',
-        gap: '0.35rem',
+        gap: 'calc(var(--kf-space) * 0.35)',
         flexWrap: 'wrap',
-        borderBottom: '1px solid #cbd5e1',
+        borderBottom: '1px solid var(--kf-rule)',
       }}
     >
       {WORKBENCH_TABS.map((name, index) => (
@@ -54,9 +54,10 @@ export function WorkbenchTabs({
           onKeyDown={(event) => handleKeyDown(event, index)}
           style={{
             border: 0,
-            borderBottom: activeTab === name ? '3px solid #0f766e' : '3px solid transparent',
-            background: activeTab === name ? '#f0fdfa' : 'transparent',
-            padding: '0.65rem 0.75rem',
+            borderBottom:
+              activeTab === name ? '3px solid var(--kf-accent)' : '3px solid transparent',
+            background: activeTab === name ? 'var(--kf-accent-soft)' : 'transparent',
+            padding: 'calc(var(--kf-space) * 0.65) calc(var(--kf-space) * 0.75)',
             cursor: 'pointer',
             fontWeight: activeTab === name ? 700 : 400,
           }}

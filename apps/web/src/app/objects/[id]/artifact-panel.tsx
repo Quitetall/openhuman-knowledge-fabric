@@ -69,22 +69,22 @@ export function ArtifactPanel({
         File
       </h2>
       {file === undefined ? (
-        <p style={{ color: '#666' }}>No retained file version is visible for this artifact.</p>
+        <p className="kf-muted">No retained file version is visible for this artifact.</p>
       ) : (
         <dl
           style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.25rem 1rem' }}
         >
-          <dt style={{ color: '#666', fontSize: '0.85rem' }}>Media type</dt>
+          <dt className="kf-note">Media type</dt>
           <dd style={{ margin: 0 }}>
             <code>{file.mediaType}</code>
           </dd>
-          <dt style={{ color: '#666', fontSize: '0.85rem' }}>Size</dt>
+          <dt className="kf-note">Size</dt>
           <dd style={{ margin: 0 }}>{formatSize(file.sizeBytes)}</dd>
-          <dt style={{ color: '#666', fontSize: '0.85rem' }}>SHA-256</dt>
+          <dt className="kf-note">SHA-256</dt>
           <dd style={{ margin: 0 }}>
             <code title={file.sha256}>{file.sha256.slice(0, 16)}…</code>
           </dd>
-          <dt style={{ color: '#666', fontSize: '0.85rem' }}>Revision</dt>
+          <dt className="kf-note">Revision</dt>
           <dd style={{ margin: 0 }}>
             {file.revisionLabel === null ? 'as received' : <code>{file.revisionLabel}</code>} ·
             version {file.versionNo}
@@ -163,11 +163,11 @@ export function ArtifactPanel({
                   overflowWrap: 'anywhere',
                   maxHeight: '40rem',
                   overflowY: 'auto',
-                  padding: '0.75rem',
-                  border: '1px solid #cbd5e1',
+                  padding: 'calc(var(--kf-space) * 0.75)',
+                  border: '1px solid var(--kf-rule)',
                   borderRadius: '0.5rem',
-                  background: '#f8fafc',
-                  fontSize: '0.85rem',
+                  background: 'var(--kf-surface)',
+                  fontSize: 'var(--kf-size-small)',
                 }}
               >
                 {text.text}

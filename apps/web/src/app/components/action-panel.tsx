@@ -42,9 +42,7 @@ export async function ActionPanel({
     );
   }
   if (available.actions.length === 0) {
-    return (
-      <p style={{ color: '#666' }}>No lifecycle action is available from {formatState(state)}.</p>
-    );
+    return <p className="kf-muted">No lifecycle action is available from {formatState(state)}.</p>;
   }
 
   async function perform(formData: FormData): Promise<void> {
@@ -92,9 +90,9 @@ export async function ActionPanel({
             key={action.actionType}
             action={perform}
             style={{
-              border: '1px solid #e5e7eb',
+              border: '1px solid var(--kf-rule)',
               borderRadius: '0.6rem',
-              padding: '0.75rem',
+              padding: 'calc(var(--kf-space) * 0.75)',
             }}
           >
             <fieldset
@@ -136,9 +134,7 @@ export async function ActionPanel({
                     ))}
                   </select>
                 ) : (
-                  <span style={{ color: '#64748b' }}>
-                    → {formatState(action.toStates[0] ?? '')}
-                  </span>
+                  <span className="kf-muted">→ {formatState(action.toStates[0] ?? '')}</span>
                 )}
                 {action.reasonRequired ? (
                   <input
@@ -156,7 +152,10 @@ export async function ActionPanel({
               </div>
             </fieldset>
             {blocked ? (
-              <p id={explanationId} style={{ color: '#92400e', margin: '0.65rem 0 0' }}>
+              <p
+                id={explanationId}
+                style={{ color: 'var(--kf-warning)', margin: 'calc(var(--kf-space) * 0.65) 0 0' }}
+              >
                 Unavailable here: this action requires a human authority workflow that the workbench
                 cannot perform.
               </p>
