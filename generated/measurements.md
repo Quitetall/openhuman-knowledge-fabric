@@ -24,7 +24,7 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | foreign-key references | 586 | `references` clauses in migration up-sections |
 | check constraints | 893 | `check (` clauses in migration up-sections |
 | group roles | 12 | distinct `NOLOGIN` roles created in migration up-sections |
-| workspace packages | 35 | 27 libraries under `packages/`, 8 executables under `apps/` |
+| workspace packages | 36 | 28 libraries under `packages/`, 8 executables under `apps/` |
 | systemd services | 23 | `*.service` units under `deploy/systemd/`, the `kf-alert@` template counted once |
 | systemd timers | 12 | `*.timer` units under `deploy/systemd/` |
 | action types | 193 | declared in `ontology/action-types.yaml` |
@@ -32,7 +32,7 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
 | decision records | 43 | atoms under `docs/decisions/atoms/` — 35 accepted, 6 proposed, 2 superseded |
 | architecture requirements | 207 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 403 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| test files | 404 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 

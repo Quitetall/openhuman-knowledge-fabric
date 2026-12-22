@@ -841,6 +841,8 @@ importers:
         specifier: ^24.13.3
         version: 24.13.3
 
+  packages/work-post: {}
+
 packages:
 
   '@anthropic-ai/sdk@0.131.0':
