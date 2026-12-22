@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionContexts } from '../../../lib/api';
 import {
   CONTEXT_HINT_COOKIE,
+  DEFAULT_RETURN_TO,
   ID_TOKEN_HINT_COOKIE,
   IDENTITY_LABEL_COOKIE,
   identityLabel,
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     config = dogfoodConfig();
   } catch {
-    return NextResponse.redirect(publicUrl(request, '/documents'), 303);
+    return NextResponse.redirect(publicUrl(request, DEFAULT_RETURN_TO), 303);
   }
   if (request.headers.get('origin') !== publicOrigin(request)) {
     return NextResponse.json({ error: 'cross_origin_context_selection_refused' }, { status: 403 });
@@ -91,7 +92,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     config.sessionKey,
   );
   if (session === undefined) {
-    return NextResponse.redirect(publicUrl(request, '/auth/login?next=/documents'), 303);
+    return NextResponse.redirect(
+      publicUrl(request, `/auth/login?next=${encodeURIComponent(DEFAULT_RETURN_TO)}`),
+      303,
+    );
   }
   const form = new URLSearchParams(body);
   const next = sanitizeReturnTo(
