@@ -204,19 +204,31 @@ export async function itemDetail(
       );
 }
 
-/** An item's id from `KEY-N`, if row security shows it. */
-export async function itemIdByRef(
+export interface ItemStateRow extends Record<string, unknown> {
+  readonly id: string;
+  readonly state: WorkItemState;
+  readonly resolution: WorkItemResolution | null;
+  /** The item a duplicate close named, as `KEY-N`. */
+  readonly duplicate_ref: string | null;
+}
+
+/** An item's id and how it stands, from `KEY-N`, if row security shows it. */
+export async function itemStateByRef(
   tx: Tx,
   key: string,
   number: number,
-): Promise<string | undefined> {
-  const row = await tx.maybeOne<{ id: string }>(
-    `select /* work-items.ref */ i.id
-       from work.work_item i join work.work_list l on l.id = i.list_id
+): Promise<ItemStateRow | undefined> {
+  return tx.maybeOne<ItemStateRow>(
+    `select /* work-items.ref */ i.id, o.lifecycle_state as state, i.resolution,
+            case when d.id is null then null else dl.key || '-' || d.number end as duplicate_ref
+       from work.work_item i
+       join work.work_list l on l.id = i.list_id
+       join core.object o on o.id = i.id
+       left join work.work_item d on d.id = i.duplicate_of
+       left join work.work_list dl on dl.id = d.list_id
       where l.key = $1 and i.number = $2`,
     [key, number],
   );
-  return row?.id;
 }
 
 export interface HistoryRow extends Record<string, unknown> {

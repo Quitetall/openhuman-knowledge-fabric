@@ -9,7 +9,12 @@
  *
  * A finding is never lost over a name. An `@name` that matches nobody, or several people, leaves
  * the item unassigned and the line ok, with a warning that says so; only an update line whose one
- * operation is that assignment is refused, because it would do nothing. Every act is
+ * operation is that assignment is refused, because it would do nothing.
+ *
+ * Saying again what is already so costs nothing. Closing an item already closed the same way
+ * (`fixed` on a fixed item, `dup SOMA-2` on a duplicate of SOMA-2) or reopening an open one is ok
+ * and records no outcome act: `SOMA-4 already closed (fixed)`. Closing a closed item another way
+ * is refused with how to reopen it first, as the act would refuse it. Every act is
  * the caller's own — a person's, or their agent's under a delegated token (ADR 0035), whose
  * participation the database records from the attestation the caller carries.
  */
@@ -32,7 +37,7 @@ import {
 import type { Caller } from '../actions/contracts.js';
 import { actionRejectionBody } from '../actions/errors.js';
 import { resolvePerson, type KnownPerson, type Resolution } from './people.js';
-import { itemIdByRef, visiblePeople } from './queries.js';
+import { itemStateByRef, visiblePeople, type ItemStateRow } from './queries.js';
 
 export interface PostDependencies {
   readonly pool: Pool;
@@ -113,6 +118,53 @@ function outcomeSummary(op: Op, ref: string): string {
     default:
       return `Updated ${ref}`;
   }
+}
+
+/** How a closed item stands, in words: `fixed`, `won't fix`, `duplicate of SOMA-2`, `withdrawn`. */
+function closedAs(item: ItemStateRow): string {
+  switch (item.resolution) {
+    case 'fixed':
+      return 'fixed';
+    case 'wont_fix':
+      return "won't fix";
+    case 'duplicate':
+      return `duplicate of ${item.duplicate_ref ?? 'another item'}`;
+    case 'withdrawn':
+      return 'withdrawn';
+    default:
+      return 'closed';
+  }
+}
+
+/** How a close op would leave the item, in the same words. */
+function closingAs(op: Op): string {
+  switch (op.op) {
+    case 'wontfix':
+      return "won't fix";
+    case 'dup':
+      return `duplicate of ${refText(op.ref)}`;
+    case 'withdraw':
+      return 'withdrawn';
+    default:
+      return 'fixed';
+  }
+}
+
+/**
+ * When the outcome is already so, what to answer instead of acting: `SOMA-4 already closed
+ * (fixed)` or `SOMA-4 already open`. Undefined when the outcome has work to do. A close of a
+ * closed item another way is refused here, with how to reopen it.
+ */
+function alreadySo(op: Op, item: ItemStateRow, ref: string): string | undefined {
+  if (op.op === 'reopen') return item.state === 'open' ? `${ref} already open` : undefined;
+  if (item.state !== 'closed') return undefined;
+  const now = closedAs(item);
+  const asked = closingAs(op);
+  if (now === asked) return `${ref} already closed (${now})`;
+  throw new LineRefused(
+    `${ref} is already closed (${now}); to close it as ${asked}, reopen it first with ` +
+      `${ref} reopen: <reason>.`,
+  );
 }
 
 const OUTCOMES: ReadonlySet<Op['op']> = new Set([
@@ -257,29 +309,35 @@ export async function applyPost(
         }
       }
       const decided = outcome;
+      let already: string | undefined;
       await inOneTransaction(async (tx) => {
         await bindPrincipal(tx, caller);
         // Not found and not granted read alike, or a line would tell which items exist.
-        const itemId = await itemIdByRef(tx, line.ref.listKey!, line.ref.number);
-        if (itemId === undefined || !(await readGranted(tx, caller, itemId))) {
+        const item = await itemStateByRef(tx, line.ref.listKey!, line.ref.number);
+        if (item === undefined || !(await readGranted(tx, caller, item.id))) {
           throw new LineRefused(`No item ${ref} is visible to you.`);
         }
+        already = decided === undefined ? undefined : alreadySo(decided, item, ref);
         return [
           ...(Object.keys(payload).length === 0
             ? []
-            : [{ actionType: 'update_work_item', targetIds: [itemId], payload }]),
-          ...(decided === undefined ? [] : [outcomeAct(decided, itemId)]),
+            : [{ actionType: 'update_work_item', targetIds: [item.id], payload }]),
+          ...(decided === undefined || already !== undefined ? [] : [outcomeAct(decided, item.id)]),
         ];
       });
       if (Object.keys(payload).length > 0) counts.updated += 1;
-      if (decided?.op === 'reopen') counts.reopened += 1;
-      else if (decided !== undefined) counts.closed += 1;
+      const acted = already === undefined ? decided : undefined;
+      if (acted?.op === 'reopen') counts.reopened += 1;
+      else if (acted !== undefined) counts.closed += 1;
+      const fields = parts.length === 0 ? '' : ` · ${parts.join(', ')}`;
       const summary =
-        decided !== undefined
-          ? `${outcomeSummary(decided, ref)}${parts.length === 0 ? '' : ` · ${parts.join(', ')}`}`
-          : parts.length === 1 && parts[0] === 'noted'
-            ? `Noted ${ref}`
-            : `Updated ${ref} · ${parts.join(', ')}`;
+        already !== undefined
+          ? `${already}${fields}`
+          : decided !== undefined
+            ? `${outcomeSummary(decided, ref)}${fields}`
+            : parts.length === 1 && parts[0] === 'noted'
+              ? `Noted ${ref}`
+              : `Updated ${ref} · ${parts.join(', ')}`;
       results.push({ line: line.line, ok: true, ref, summary, warnings });
     } catch (error: unknown) {
       counts.failed += 1;

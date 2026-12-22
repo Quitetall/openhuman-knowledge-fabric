@@ -12,6 +12,8 @@
  *   - `changedSince` returns only what changed after a cursor, and the cursor moves;
  *   - `@name`: exact username, exact display name, unique prefix, ambiguous, unknown, `@me`;
  *   - a name nobody matches never loses a finding: a new item is filed unassigned, with a warning;
+ *   - closing what is already closed the same way, or reopening what is open, is ok and records
+ *     nothing; closing it another way is refused with how to reopen it;
  *   - a mixed post: good lines apply and bad lines fail with the act's plain sentence;
  *   - an update line that notes and closes is two acts, and a refused close rolls its update back;
  *   - reads record no act;
@@ -564,5 +566,51 @@ describe('fewer steps: what the live test of 15 agents cost', () => {
     });
     const detail = await get<WorkItemDetail>(sophie, '/work-items/FAST-1');
     expect(detail.body.evidence).toBe('MEASURED: 0 V on pin 3');
+  });
+
+  it('closing what is already closed the same way is ok and records nothing; another way is refused', async () => {
+    // FAST-1 is category A and Sophie filed it, so Paul closes it.
+    const first = await post(
+      paul,
+      'FAST',
+      'FAST-1 fixed: MEASURED: 3.3 V on pin 3 after rework\nFAST-3 dup FAST-2',
+    );
+    expect(first.body.results.map((r) => (r.ok ? r.summary : r.error))).toEqual([
+      'Closed FAST-1 as fixed',
+      'Closed FAST-3 as duplicate of FAST-2',
+    ]);
+    const before = await actCount();
+    const { body } = await post(
+      paul,
+      'FAST',
+      [
+        'FAST-1 fixed: MEASURED: 3.3 V again',
+        'FAST-1 close: re-checked on the bench',
+        'FAST-3 dup FAST-2',
+        'FAST-1 wontfix: not worth the rework',
+        'FAST-3 dup FAST-1',
+        'FAST-2 reopen: still seen on board 3',
+        'FAST-2 cat C reopen: still seen on board 3',
+        'FAST-1 cat B wontfix: not worth the rework',
+      ].join('\n'),
+    );
+    expect(body.results.map((r) => (r.ok ? `ok ${r.summary}` : `FAIL ${r.error}`))).toEqual([
+      'ok FAST-1 already closed (fixed)',
+      'ok FAST-1 already closed (fixed)',
+      'ok FAST-3 already closed (duplicate of FAST-2)',
+      "FAIL FAST-1 is already closed (fixed); to close it as won't fix, reopen it first with FAST-1 reopen: <reason>.",
+      'FAIL FAST-3 is already closed (duplicate of FAST-2); to close it as duplicate of FAST-1, reopen it first with FAST-3 reopen: <reason>.',
+      'ok FAST-2 already open',
+      'ok FAST-2 already open · category C',
+      "FAIL FAST-1 is already closed (fixed); to close it as won't fix, reopen it first with FAST-1 reopen: <reason>.",
+    ]);
+    expect(body).toMatchObject({ updated: 1, closed: 0, reopened: 0, failed: 3 });
+    // One act: FAST-2's category. A refused line takes its category change with it.
+    expect((await actCount()) - before).toBe(1);
+    expect((await get<WorkItemDetail>(paul, '/work-items/FAST-1')).body).toMatchObject({
+      category: 'A',
+      resolution: 'fixed',
+      closingEvidence: 'MEASURED: 3.3 V on pin 3 after rework',
+    });
   });
 });
