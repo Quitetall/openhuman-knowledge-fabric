@@ -31,7 +31,7 @@ export default async function MlRunsPage({
 
   return (
     <main style={{ maxWidth: '48rem', margin: '3rem auto', padding: '0 1.5rem' }}>
-      <p style={{ color: '#64748b', fontSize: '0.8rem', letterSpacing: '0.04em' }}>
+      <p className="kf-footnote" style={{ letterSpacing: '0.04em' }}>
         PRIVACY-MINIMAL ML REGISTRY
       </p>
       <h1>Open training run</h1>

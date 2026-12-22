@@ -13,11 +13,31 @@
   --kf-ink: #1e2a33;
   --kf-muted: #5a6670;
   --kf-rule: #d3d9dc;
+  /* A rule meant to be seen: the bar beside a quotation. */
+  --kf-rule-strong: #94a3b8;
   --kf-ground: #f3f5f4;
   --kf-surface: #ffffff;
   --kf-accent: #1d5c4f;
   --kf-accent-soft: #e3eeea;
+  /* The keyboard focus ring on form controls and buttons. */
+  --kf-focus: #0f766e;
+  /* A form control: a white well with a slate edge; in dark, a well below the ground. */
+  --kf-control-bg: #ffffff;
+  --kf-control-fg: #0f172a;
+  --kf-control-border: #64748b;
+  /* Status. Each strong colour is text, both on its -soft ground and on the page; a -soft colour
+     is only ever a ground. design-tokens.test.ts holds every pair to WCAG AA, in both schemes. */
+  --kf-success: #065f46;
+  --kf-success-soft: #ecfdf5;
+  --kf-warning: #9a3412;
+  --kf-warning-soft: #fff7ed;
+  --kf-info: #334155;
+  --kf-info-soft: #f1f5f9;
   --kf-alert: #8f2b20;
+  --kf-alert-soft: #fef2f2;
+  /* A record in a final state: accepted, rejected, closed. */
+  --kf-terminal: #4338ca;
+  --kf-shadow: 0 6px 20px rgb(0 0 0 / 12%);
   --kf-serif:
     'Iowan Old Style', 'Charter', 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
   --kf-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -54,11 +74,25 @@ html[data-density='compact'] {
     --kf-ink: #dde4e8;
     --kf-muted: #9aa7b0;
     --kf-rule: #34414a;
+    --kf-rule-strong: #5b6a74;
     --kf-ground: #161d22;
     --kf-surface: #1d262c;
     --kf-accent: #7fc3b0;
     --kf-accent-soft: #23342f;
+    --kf-focus: #6fd6c0;
+    --kf-control-bg: #11171b;
+    --kf-control-fg: #e6ecef;
+    --kf-control-border: #7a8893;
+    --kf-success: #86d6ad;
+    --kf-success-soft: #18302a;
+    --kf-warning: #f2b479;
+    --kf-warning-soft: #3a2a1b;
+    --kf-info: #c9d3da;
+    --kf-info-soft: #232e36;
     --kf-alert: #f0a196;
+    --kf-alert-soft: #3c2320;
+    --kf-terminal: #a9b4f5;
+    --kf-shadow: 0 6px 20px rgb(0 0 0 / 45%);
   }
 }
 
@@ -105,10 +139,10 @@ textarea {
   width: 100%;
   min-width: 0;
   padding: 0.55rem 0.65rem;
-  border: 1px solid #64748b;
+  border: 1px solid var(--kf-control-border);
   border-radius: 0.4rem;
-  background: #fff;
-  color: #0f172a;
+  background: var(--kf-control-bg);
+  color: var(--kf-control-fg);
 }
 
 .kf-button {
@@ -140,7 +174,7 @@ textarea {
 
 .kf-control:focus-visible,
 .kf-button:focus-visible {
-  outline: 3px solid #0f766e;
+  outline: 3px solid var(--kf-focus);
   outline-offset: 2px;
 }
 
@@ -150,23 +184,23 @@ textarea {
 }
 
 .kf-status-error {
-  background: #fef2f2;
-  color: #991b1b;
+  background: var(--kf-alert-soft);
+  color: var(--kf-alert);
 }
 
 .kf-status-warning {
-  background: #fff7ed;
-  color: #9a3412;
+  background: var(--kf-warning-soft);
+  color: var(--kf-warning);
 }
 
 .kf-status-success {
-  background: #ecfdf5;
-  color: #065f46;
+  background: var(--kf-success-soft);
+  color: var(--kf-success);
 }
 
 .kf-status-neutral {
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--kf-info-soft);
+  color: var(--kf-info);
 }
 
 .kf-action-controls {
@@ -241,11 +275,11 @@ pre {
 .kf-verification {
   margin: 0.25rem 0 0;
   font-size: 0.8rem;
-  color: #475569;
+  color: var(--kf-muted);
 }
 
 .kf-verification.unverified {
-  color: #991b1b;
+  color: var(--kf-alert);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -354,7 +388,7 @@ pre {
   border: 1px solid var(--kf-rule);
   border-radius: 0.5rem;
   background: var(--kf-surface);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  box-shadow: var(--kf-shadow);
 }
 
 .kf-more-list > a {
@@ -414,7 +448,7 @@ pre {
   border: 1px solid var(--kf-rule);
   border-radius: 0.5rem;
   background: var(--kf-surface);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  box-shadow: var(--kf-shadow);
 }
 
 .kf-identity-note {
@@ -515,6 +549,47 @@ pre {
 .kf-footnote {
   font-size: var(--kf-size-meta);
   color: var(--kf-muted);
+}
+
+/* A secondary line in a page's own markup: a detail under an item, a label in a definition list. */
+.kf-note {
+  font-size: var(--kf-size-small);
+  color: var(--kf-muted);
+}
+
+/* A ruled box around one group of choices. */
+.kf-box {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.5rem;
+  padding: calc(var(--kf-space) * 0.75) var(--kf-space);
+}
+
+/* A record's lifecycle state (components/badge.tsx): an outlined pill in its state's tone. The
+   word inside carries the state; the tone only repeats it. */
+.kf-badge {
+  display: inline-block;
+  line-height: 1.4;
+  padding: 0.125em 0.625em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: var(--kf-size-meta);
+  white-space: nowrap;
+}
+
+.kf-badge-draft {
+  color: var(--kf-muted);
+}
+
+.kf-badge-active {
+  color: var(--kf-success);
+}
+
+.kf-badge-awaiting {
+  color: var(--kf-warning);
+}
+
+.kf-badge-terminal {
+  color: var(--kf-terminal);
 }
 
 .kf-signin {

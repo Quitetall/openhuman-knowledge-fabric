@@ -41,7 +41,7 @@ export function MetricsSections({
               </thead>
               <tbody>
                 {metrics.events.map((event) => (
-                  <tr key={event.sequence} style={{ borderTop: '1px solid #e2e8f0' }}>
+                  <tr key={event.sequence} style={{ borderTop: '1px solid var(--kf-rule)' }}>
                     <td>{event.sequence}</td>
                     <td>{event.metricId}</td>
                     <td>{metricValue(event)}</td>
@@ -81,7 +81,7 @@ export function MetricsSections({
               </thead>
               <tbody>
                 {segments.items.map((segment) => (
-                  <tr key={segment.ordinal} style={{ borderTop: '1px solid #e2e8f0' }}>
+                  <tr key={segment.ordinal} style={{ borderTop: '1px solid var(--kf-rule)' }}>
                     <td>{segment.ordinal}</td>
                     <td>{segment.reference.authorityId}</td>
                     <td>

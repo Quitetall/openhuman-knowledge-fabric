@@ -61,7 +61,7 @@ export default async function ProjectPage({
 
   return (
     <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-      <p style={{ color: '#666', margin: 0, fontSize: '0.85rem' }}>
+      <p className="kf-note" style={{ margin: 0 }}>
         {/* The enterprise identifier where one is allocated; §7.1 makes the UUID sufficient
             until then, so the fallback is the real id and not a placeholder. */}
         {project.project_code ?? project.enterprise_id ?? project.id}
@@ -73,19 +73,19 @@ export default async function ProjectPage({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Progress</h2>
       <p style={{ margin: 0 }}>{formatProgress(project.progress)}</p>
-      <p style={{ color: '#666', fontSize: '0.85rem', marginTop: '0.25rem' }}>
+      <p className="kf-note" style={{ marginTop: 'calc(var(--kf-space) * 0.25)' }}>
         Computed from accepted and waived work packages (KF-PROJ-001). Not from spending, not from
         elapsed time, and not from a number anyone typed.
       </p>
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Work packages</h2>
       {project.packages.length === 0 ? (
-        <p style={{ color: '#666' }}>None yet.</p>
+        <p className="kf-muted">None yet.</p>
       ) : (
         <div className="kf-table-scroll" tabIndex={0} aria-label="Work packages table">
           <table aria-label="Work packages" style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead>
-              <tr style={{ textAlign: 'left', borderBottom: '1px solid #ddd' }}>
+              <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--kf-rule)' }}>
                 <th style={{ padding: '0.4rem 0.5rem 0.4rem 0', width: '3rem' }}>#</th>
                 <th style={{ padding: '0.4rem 0.5rem' }}>Package</th>
                 <th style={{ padding: '0.4rem 0.5rem' }}>State</th>
@@ -93,13 +93,11 @@ export default async function ProjectPage({
             </thead>
             <tbody>
               {project.packages.map((p) => (
-                <tr key={p.id} style={{ borderBottom: '1px solid #f0f0f0' }}>
+                <tr key={p.id} style={{ borderBottom: '1px solid var(--kf-rule)' }}>
                   <td style={{ padding: '0.4rem 0.5rem 0.4rem 0' }}>{p.sequence_no}</td>
                   <td style={{ padding: '0.4rem 0.5rem' }}>
                     {p.title}
-                    <div style={{ color: '#666', fontSize: '0.8rem' }}>
-                      {p.acceptance_criterion}
-                    </div>
+                    <div className="kf-footnote">{p.acceptance_criterion}</div>
                   </td>
                   <td style={{ padding: '0.4rem 0.5rem' }}>
                     <Badge state={p.lifecycle_state} />
@@ -127,7 +125,7 @@ export default async function ProjectPage({
       />
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>History</h2>
-      <p style={{ color: '#666', fontSize: '0.85rem', marginTop: 0 }}>
+      <p className="kf-note" style={{ marginTop: 0 }}>
         Every controlled change, in order, with the digest that chains it to the one before.
       </p>
       <div className="kf-table-scroll" tabIndex={0} aria-label="Project history table">
@@ -136,7 +134,7 @@ export default async function ProjectPage({
           style={{ borderCollapse: 'collapse', width: '100%', fontSize: '0.9rem' }}
         >
           <thead>
-            <tr style={{ textAlign: 'left', borderBottom: '1px solid #ddd' }}>
+            <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--kf-rule)' }}>
               <th style={{ padding: '0.4rem 0.5rem 0.4rem 0' }}>When</th>
               <th style={{ padding: '0.4rem 0.5rem' }}>Action</th>
               <th style={{ padding: '0.4rem 0.5rem' }}>Actor</th>
@@ -145,15 +143,13 @@ export default async function ProjectPage({
           </thead>
           <tbody>
             {history.events.map((e) => (
-              <tr key={e.seq} style={{ borderBottom: '1px solid #f0f0f0' }}>
+              <tr key={e.seq} style={{ borderBottom: '1px solid var(--kf-rule)' }}>
                 <td style={{ padding: '0.4rem 0.5rem 0.4rem 0', whiteSpace: 'nowrap' }}>
                   {formatInstant(e.recorded_at)}
                 </td>
                 <td style={{ padding: '0.4rem 0.5rem' }}>
                   {formatState(e.action_type)}
-                  {e.reason === null ? null : (
-                    <div style={{ color: '#666', fontSize: '0.8rem' }}>{e.reason}</div>
-                  )}
+                  {e.reason === null ? null : <div className="kf-footnote">{e.reason}</div>}
                 </td>
                 <td
                   style={{

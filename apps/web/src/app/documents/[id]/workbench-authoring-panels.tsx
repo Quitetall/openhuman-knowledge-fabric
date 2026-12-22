@@ -155,7 +155,7 @@ export function ProposalPanel({
             {submission.status === 'pending' ? 'Recording proposal…' : 'Record proposal'}
           </button>
         </fieldset>
-        <p id="proposal-boundary" style={{ color: '#64748b' }}>
+        <p id="proposal-boundary" className="kf-muted">
           Raw-text editing remains unavailable: this workbench cannot create an immutable artifact
           version or Holder. Supply an already-recorded exact Holder operation. Recording creates
           only a proposal; it does not apply, approve, publish, or allocate an enterprise
@@ -186,7 +186,13 @@ export function PublicationPanel({
   return (
     <div style={{ maxWidth: '52rem' }}>
       <h2>Website publication preview</h2>
-      <div style={{ border: '1px solid #cbd5e1', padding: '1rem', background: '#fff' }}>
+      <div
+        style={{
+          border: '1px solid var(--kf-rule)',
+          padding: 'var(--kf-space)',
+          background: 'var(--kf-surface)',
+        }}
+      >
         <strong>{document.title}</strong>
         <p>
           {document.documentNumber} · {document.revision} · {formatState(document.lifecycleState)}
@@ -203,7 +209,7 @@ export function PublicationPanel({
       <button type="button" disabled className="kf-button" style={{ marginTop: '1rem' }}>
         Publish — human authority and endpoint required
       </button>
-      <p style={{ color: '#64748b' }}>
+      <p className="kf-muted">
         Preview is non-authoritative. Only approved public revisions may become signed publication
         bundles. This page performs no signing or approval. The read-only public bundle projection
         can serve an existing signed bundle only after its receipt, public/effective state,

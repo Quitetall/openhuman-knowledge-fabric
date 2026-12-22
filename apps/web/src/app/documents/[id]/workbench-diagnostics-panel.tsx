@@ -21,11 +21,23 @@ export function DiagnosticsPanel({
         <strong>Measured conversion losses:</strong> {document.conversionLoss.length}
       </p>
       {document.projectionContract === null ? (
-        <p style={{ padding: '0.75rem', background: '#fff7ed', color: '#9a3412' }}>
+        <p
+          style={{
+            padding: 'calc(var(--kf-space) * 0.75)',
+            background: 'var(--kf-warning-soft)',
+            color: 'var(--kf-warning)',
+          }}
+        >
           No measured parser projection contract is recorded.
         </p>
       ) : document.conversionLoss.length === 0 ? (
-        <p style={{ padding: '0.75rem', background: '#ecfdf5', color: '#166534' }}>
+        <p
+          style={{
+            padding: 'calc(var(--kf-space) * 0.75)',
+            background: 'var(--kf-success-soft)',
+            color: 'var(--kf-success)',
+          }}
+        >
           Parser reported no loss under {document.projectionContract}.
         </p>
       ) : (

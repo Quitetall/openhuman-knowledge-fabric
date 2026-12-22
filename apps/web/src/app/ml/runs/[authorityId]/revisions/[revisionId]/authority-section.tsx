@@ -29,7 +29,7 @@ export function AuthoritySection({
 }) {
   return (
     <section style={{ marginTop: '2rem' }} className="kf-responsive-grid">
-      <div style={{ border: '1px solid #cbd5e1', padding: '1rem' }}>
+      <div style={{ border: '1px solid var(--kf-rule)', padding: 'var(--kf-space)' }}>
         <h2 style={{ marginTop: 0 }}>Run seal</h2>
         {seal === null ? (
           <p>Unsealed. Metrics remain provisional.</p>
@@ -46,7 +46,7 @@ export function AuthoritySection({
           </dl>
         )}
       </div>
-      <div style={{ border: '1px solid #cbd5e1', padding: '1rem' }}>
+      <div style={{ border: '1px solid var(--kf-rule)', padding: 'var(--kf-space)' }}>
         <h2 style={{ marginTop: 0 }}>Promotion authority</h2>
         {promotions.receipts.length === 0 ? (
           <p>
@@ -108,7 +108,7 @@ export function AuthoritySection({
             ))}
           </ul>
         )}
-        <p style={{ color: '#64748b', fontSize: '0.85rem' }}>
+        <p className="kf-note">
           Recorded means this receipt is visible. A caller-scoped projection does not claim it is
           the current alias winner.
         </p>
