@@ -1537,3 +1537,398 @@ pre {
     transform: rotate(360deg);
   }
 }
+
+/* ── Work items: lists, the board, an item (KF-ADR-0044) ────────────────────────────────────────
+   The board is where a team spends its time, so it is dense and calm: rows set tight, one rule
+   between them, the category told by its letter and its border, a closed item set quieter with
+   its resolution as a word. Everything wraps at phone width; nothing pushes the page sideways. */
+
+.kf-work-crumb {
+  margin: 0 0 0.25rem;
+  font-size: var(--kf-size-small);
+  color: var(--kf-muted);
+}
+
+.kf-work-key,
+.kf-work-ref {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.kf-work-head .kf-title {
+  margin-bottom: 0.15em;
+}
+
+.kf-work-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  margin: 0 0 var(--kf-space);
+  font-size: var(--kf-size-small);
+  color: var(--kf-muted);
+}
+
+/* The quick-add box: one text box that grows with what is typed, the Post button beside a hint. */
+.kf-quick-add {
+  margin: 0 0 var(--kf-space);
+}
+
+.kf-quick-add-form {
+  display: grid;
+  gap: calc(var(--kf-space) * 0.5);
+  max-width: 52rem;
+}
+
+.kf-quick-add-label {
+  font-size: var(--kf-size-small);
+  font-weight: 600;
+}
+
+.kf-quick-add-text {
+  min-height: 3.2em;
+  max-height: 40vh;
+  resize: vertical;
+  field-sizing: content;
+  line-height: var(--kf-leading-list);
+}
+
+.kf-quick-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+}
+
+.kf-quick-add-help > summary,
+.kf-quick-add-note {
+  margin: 0;
+}
+
+/* The grammar's own text: wrapped, so a phone reads it without scrolling sideways. */
+.kf-grammar {
+  margin: 0.4rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--kf-rule-strong);
+  background: var(--kf-surface);
+  font-size: var(--kf-size-meta);
+  line-height: var(--kf-leading-list);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A phone's return key starts a line, so the keyboard hint is for keyboards only. */
+@media (pointer: coarse) {
+  .kf-keyboard-only {
+    display: none;
+  }
+}
+
+/* What a post did: a line per line written, done or not applied, by glyph and word as well. */
+.kf-post-results {
+  margin-top: calc(var(--kf-space) * 0.6);
+  max-width: 52rem;
+}
+
+.kf-post-summary {
+  margin: 0 0 0.25rem;
+  font-size: var(--kf-size-small);
+}
+
+.kf-post-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--kf-size-small);
+  line-height: var(--kf-leading-list);
+}
+
+.kf-post-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+  padding: 0.15rem 0;
+}
+
+.kf-post-glyph {
+  font-weight: 700;
+}
+
+.kf-post-done .kf-post-glyph {
+  color: var(--kf-success);
+}
+
+.kf-post-failed {
+  color: var(--kf-alert);
+}
+
+.kf-post-input {
+  color: var(--kf-ink);
+  font-family: var(--kf-sans);
+}
+
+/* The filter chips: plain links, the chosen ones filled and ticked. */
+.kf-work-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: calc(var(--kf-space) * 0.75) 0 calc(var(--kf-space) * 0.4);
+}
+
+.kf-work-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  padding: 0.15rem 0.75rem;
+  border: 1px solid var(--kf-control-border);
+  border-radius: 999px;
+  color: var(--kf-ink);
+  font-size: var(--kf-size-small);
+  text-decoration: none;
+}
+
+.kf-work-chip:hover {
+  background: var(--kf-accent-soft);
+}
+
+.kf-work-chip[aria-current='true'] {
+  border-color: var(--kf-accent);
+  background: var(--kf-accent-soft);
+  color: var(--kf-accent);
+  font-weight: 600;
+}
+
+.kf-work-chip-clear {
+  margin-left: 0.25rem;
+  font-size: var(--kf-size-small);
+}
+
+/* The rows: `SOMA-3 · A · title · assignee · last change · time`. */
+.kf-work-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  line-height: var(--kf-leading-list);
+}
+
+.kf-work-row {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: calc(var(--kf-space) * 0.45) 0;
+  border-bottom: 1px solid var(--kf-rule);
+}
+
+.kf-work-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.5rem;
+  min-width: 0;
+}
+
+.kf-work-title {
+  min-width: 0;
+  color: var(--kf-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.kf-work-title:hover {
+  text-decoration: underline;
+}
+
+.kf-work-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+  min-width: 0;
+  font-size: var(--kf-size-meta);
+  color: var(--kf-muted);
+}
+
+.kf-work-meta > * + *::before {
+  content: '· ';
+}
+
+.kf-work-assignee {
+  color: var(--kf-ink);
+}
+
+/* A closed item: quieter, and its resolution a word in an outlined pill. */
+.kf-work-row-closed .kf-work-title,
+.kf-work-row-closed .kf-work-ref,
+.kf-work-row-closed .kf-work-assignee {
+  color: var(--kf-muted);
+  font-weight: 400;
+}
+
+.kf-work-resolution {
+  padding: 0 0.45em;
+  border: 1px solid var(--kf-rule-strong);
+  border-radius: 999px;
+  color: var(--kf-muted);
+  font-size: var(--kf-size-meta);
+  white-space: nowrap;
+}
+
+/* A category: its letter in a chip, the border differing by category (A heavy, B solid, C dashed)
+   so it reads without colour; the colour repeats it. */
+.kf-cat {
+  display: inline-block;
+  min-width: 1.45em;
+  padding: 0 0.3em;
+  border-radius: 0.25rem;
+  font-size: var(--kf-size-meta);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.kf-cat-a {
+  border: 2px solid var(--kf-alert);
+  color: var(--kf-alert);
+}
+
+.kf-cat-b {
+  border: 1px solid var(--kf-warning);
+  color: var(--kf-warning);
+}
+
+.kf-cat-c {
+  border: 1px dashed var(--kf-info);
+  color: var(--kf-info);
+}
+
+.kf-work-row-closed .kf-cat {
+  border-color: var(--kf-rule-strong);
+  color: var(--kf-muted);
+}
+
+/* The work lists page and the New list form. */
+.kf-work-lists .kf-record-meta {
+  grid-column: 1 / -1;
+}
+
+.kf-new-list {
+  display: grid;
+  gap: calc(var(--kf-space) * 0.6);
+  max-width: 40rem;
+}
+
+.kf-new-list-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: calc(var(--kf-space) * 0.6);
+}
+
+@media (max-width: 30rem) {
+  .kf-new-list-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An item page's gestures: small forms, one beside another where there is room. */
+.kf-work-people {
+  margin: 0;
+  font-size: var(--kf-size-small);
+  color: var(--kf-muted);
+}
+
+.kf-work-prose {
+  max-width: var(--kf-measure);
+  font-family: var(--kf-serif);
+  line-height: var(--kf-leading-prose);
+  white-space: pre-line;
+}
+
+.kf-work-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--kf-space);
+  align-items: start;
+}
+
+.kf-work-form {
+  display: grid;
+  gap: calc(var(--kf-space) * 0.5);
+  min-width: 0;
+  margin: 0;
+}
+
+.kf-work-form-title {
+  margin: 0;
+  font-size: var(--kf-size-h3);
+  font-weight: 600;
+}
+
+.kf-work-field {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: var(--kf-size-small);
+}
+
+.kf-work-form-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.kf-work-form-inline > .kf-work-field {
+  flex: 1 1 12rem;
+}
+
+.kf-work-refused {
+  margin: 0;
+  font-size: var(--kf-size-small);
+}
+
+/* Close asks for the one field its resolution needs. The chosen option decides which, by :has(),
+   so it holds without script; script adds `required` to that field and to no other. */
+.kf-close-form:has(option[value='fixed']:checked) [data-for]:not([data-for~='fixed']),
+.kf-close-form:has(option[value='wont_fix']:checked) [data-for]:not([data-for~='wont_fix']),
+.kf-close-form:has(option[value='duplicate']:checked) [data-for]:not([data-for~='duplicate']),
+.kf-close-form:has(option[value='withdrawn']:checked) [data-for]:not([data-for~='withdrawn']) {
+  display: none;
+}
+
+/* The report, set for reading, and its text for copying by hand. */
+.kf-work-report-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: var(--kf-space);
+}
+
+.kf-report h2 {
+  margin-top: var(--kf-gap);
+}
+
+.kf-report-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  line-height: var(--kf-leading-list);
+}
+
+.kf-report-list > li {
+  padding: calc(var(--kf-space) * 0.3) 0;
+}
+
+.kf-report-line {
+  display: block;
+  color: var(--kf-muted);
+  font-size: var(--kf-size-small);
+}
+
+.kf-report-text {
+  font-size: var(--kf-size-meta);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

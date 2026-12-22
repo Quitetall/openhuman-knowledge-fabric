@@ -1,6 +1,8 @@
 import { getNeedsYou } from '../../lib/api/needs-you';
+import { workForNeedsYou } from '../../lib/api/work-waiting';
 import { webCaller } from '../../lib/session';
 import { NeedsYouPanel } from '../needs-you/needs-you-panel';
+import { workWaitingTotal } from '../needs-you/work-sections';
 
 /**
  * THE NEEDS-YOU SLOT, filled. KF-WAR-0004 (M2) supplies the panel and its data — what an agent
@@ -14,9 +16,14 @@ import { NeedsYouPanel } from '../needs-you/needs-you-panel';
  * gesture returns to the dashboard (`returnTo="/"`), whose page shows the outcome.
  */
 export async function NeedsYouSlot(): Promise<React.ReactNode> {
-  const data = await getNeedsYou(await webCaller('/'));
+  const caller = await webCaller('/');
+  const [data, work] = await Promise.all([getNeedsYou(caller), workForNeedsYou(caller)]);
   const waiting =
-    data.toVerify.total + data.awaitingOthers.total + data.proposals.total + data.toCredit.total;
+    data.toVerify.total +
+    data.awaitingOthers.total +
+    data.proposals.total +
+    data.toCredit.total +
+    workWaitingTotal(work);
   if (waiting === 0) return null;
   return (
     <section className="kf-panel" aria-labelledby="p-needs_you">
@@ -28,7 +35,7 @@ export async function NeedsYouSlot(): Promise<React.ReactNode> {
           {waiting === 1 ? 'One item waits on you.' : `${String(waiting)} items wait on you.`}
         </p>
       </header>
-      <NeedsYouPanel data={data} returnTo="/" headingLevel={3} />
+      <NeedsYouPanel data={data} work={work} returnTo="/" headingLevel={3} />
     </section>
   );
 }

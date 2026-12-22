@@ -48,6 +48,33 @@ describe('acts', () => {
   });
 });
 
+describe('how a work item was closed', () => {
+  it('names each resolution @kf/work-control declares, and no other', () => {
+    const source = readFileSync(
+      new URL('../../../../packages/work-control/src/internal/work-items.ts', import.meta.url),
+      'utf8',
+    );
+    const declared = /const RESOLUTIONS: readonly WorkItemResolution\[\] = \[([^\]]*)\]/.exec(
+      source,
+    );
+    expect(declared, 'RESOLUTIONS in work-items.ts').not.toBeNull();
+    const codes = [...declared![1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
+    expect(codes.length).toBe(4);
+    expect([...VOCABULARY_CODES.resolution].sort()).toEqual([...codes].sort());
+  });
+
+  it('writes each as the word a person uses, never the code', () => {
+    expect(plainLabel('resolution', 'fixed')).toBe('Fixed');
+    expect(plainLabel('resolution', 'wont_fix')).toBe('Won’t fix');
+    expect(plainLabel('resolution', 'duplicate')).toBe('Duplicate');
+    expect(plainLabel('resolution', 'withdrawn')).toBe('Withdrawn');
+    expect(plainLabel('kind', 'work_item')).toBe('Work item');
+    expect(plainLabel('kind', 'work_list')).toBe('Work list');
+    expect(plainLabel('state', 'open')).toBe('Open');
+    expect(plainLabel('state', 'closed')).toBe('Closed');
+  });
+});
+
 describe('a code with no entry falls back to its humanized form', () => {
   it('humanizes an unknown kind, state and act instead of failing or showing the code', () => {
     expect(plainLabel('kind', 'calibration_certificate')).toBe('Calibration certificate');

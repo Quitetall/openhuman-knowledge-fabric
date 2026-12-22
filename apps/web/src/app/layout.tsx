@@ -88,6 +88,7 @@ async function Masthead({ density }: { readonly density: Density }) {
           <NavLink href="/">Home</NavLink>
           <NavLink href="/agent">Ask</NavLink>
           <NavLink href="/search">Search</NavLink>
+          <NavLink href="/work">Work</NavLink>
           <NavLink href="/add">Add files</NavLink>
           <NavLink href="/capture">Quick note</NavLink>
           <Link href="/needs-you" className="kf-nav-link">
