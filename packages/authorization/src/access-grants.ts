@@ -215,6 +215,8 @@ interface CoverageRow extends Record<string, unknown> {
   readonly source: string;
   readonly source_id: string;
   readonly scope_object_id: string;
+  /** The object the row covers: its scope, or an item of the work list that is its scope. */
+  readonly covers: string;
   readonly classification_ceiling: string | null;
   readonly reason: string;
   readonly role_path: readonly string[] | null;
@@ -232,6 +234,15 @@ const CLASSIFICATION_RANK: Readonly<Record<string, number>> = {
  * assignment the person currently holds. Read under the caller's RLS context: a grant on an
  * object the caller cannot see is not returned, which is the right answer for a resolver
  * that only narrows.
+ *
+ * A READ GRANT ON A WORK LIST COVERS ITS ITEMS (KF-ADR-0044). The grant is returned once for the
+ * list and once more for each item of it the caller can see, keyed by that item, with the grant's
+ * own source, ceiling and scope (the list): one sharing step lets a team read a restricted list
+ * the way a channel invite does, and an explanation names the list's grant as what reached the
+ * item. Nothing else is transitive. Only `read` is widened: `act` authority stays at the scope it
+ * names, as `org.act_grant_reaches` decides it. The view `org.effective_access_grant` is
+ * unchanged, and the master-record currency that reads it learns of a list grant's items from
+ * `work.work_list_grant_names_items` (20261222100000).
  */
 export async function enumerateAccessCoverage(
   tx: Tx,
@@ -240,27 +251,38 @@ export async function enumerateAccessCoverage(
   capability: AccessCapability = 'read',
 ): Promise<AccessCoverage> {
   const rows = await tx.query<CoverageRow>(
-    `select /* access-grants.coverage */
-            g.source, g.source_id, g.scope_object_id, g.classification_ceiling, g.reason,
-            g.role_path
-       from org.effective_access_grant g
-      where g.organization_id = $2
-        and g.capability = $3
-        -- Secure-object capabilities are read grants on EXTERNAL references (scope_object_id
-        -- is null, scope_external_ref is set). They never cover a core.object, so they are
-        -- deliberately outside this coverage; they are still listed by the view.
-        and g.scope_object_id is not null
-        and g.valid_from <= now()
-        and (g.valid_to is null or g.valid_to > now())
-        and (
-          (g.principal_kind = 'person' and g.principal_id = $1)
-          or (g.principal_kind = 'role_assignment' and exists (
-                select 1 from org.role_assignment ra
-                 where ra.id = g.principal_id and ra.subject_id = $1
-                   and ra.valid_from <= now()
-                   and (ra.valid_to is null or ra.valid_to > now())))
-        )
-      order by g.source, g.source_id`,
+    `with reaching as (
+       select g.source, g.source_id, g.scope_object_id, g.classification_ceiling, g.reason,
+              g.role_path
+         from org.effective_access_grant g
+        where g.organization_id = $2
+          and g.capability = $3
+          -- Secure-object capabilities are read grants on EXTERNAL references (scope_object_id
+          -- is null, scope_external_ref is set). They never cover a core.object, so they are
+          -- deliberately outside this coverage; they are still listed by the view.
+          and g.scope_object_id is not null
+          and g.valid_from <= now()
+          and (g.valid_to is null or g.valid_to > now())
+          and (
+            (g.principal_kind = 'person' and g.principal_id = $1)
+            or (g.principal_kind = 'role_assignment' and exists (
+                  select 1 from org.role_assignment ra
+                   where ra.id = g.principal_id and ra.subject_id = $1
+                     and ra.valid_from <= now()
+                     and (ra.valid_to is null or ra.valid_to > now())))
+          )
+     )
+     select /* access-grants.coverage */
+            r.source, r.source_id, r.scope_object_id, r.scope_object_id as covers,
+            r.classification_ceiling, r.reason, r.role_path
+       from reaching r
+     union all
+     select r.source, r.source_id, r.scope_object_id, item.id,
+            r.classification_ceiling, r.reason, r.role_path
+       from reaching r
+       join work.work_item item on item.list_id = r.scope_object_id
+      where $3 = 'read'
+      order by 1, 2, 4`,
     [personId, organizationId, capability],
   );
   const organizationWide: AccessGrantRef[] = [];
@@ -277,7 +299,7 @@ export async function enumerateAccessCoverage(
     if (row.scope_object_id === organizationId) {
       organizationWide.push(ref);
     } else {
-      byObject.set(row.scope_object_id, [...(byObject.get(row.scope_object_id) ?? []), ref]);
+      byObject.set(row.covers, [...(byObject.get(row.covers) ?? []), ref]);
     }
   }
   return { organizationWide, byObject };

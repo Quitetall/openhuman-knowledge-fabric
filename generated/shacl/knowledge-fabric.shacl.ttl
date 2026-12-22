@@ -1,6 +1,6 @@
 # GENERATED from ontology/ — do not edit.
 # ontology_version: 1.2.0-draft.1
-# source_digest: cdc61d864209415f0a56e84672f8060a37406800228aaf42fa22106acf2c33a0
+# source_digest: cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db
 
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
@@ -133,3 +133,7 @@ kf:QualificationRecordShape a sh:NodeShape ;
   sh:property [ sh:path kf:person_id ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
   sh:property [ sh:path kf:pack_id ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
   sh:property [ sh:path kf:contact_person_id ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] .
+
+kf:WorkItemShape a sh:NodeShape ;
+  sh:targetClass kf:work_item ;
+  sh:property [ sh:path kf:list_id ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] .

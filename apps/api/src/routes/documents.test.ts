@@ -54,6 +54,7 @@ function databaseBoundary(
               source: 'role_assignment',
               source_id: 'fake-assignment',
               scope_object_id: ORGANIZATION_ID,
+              covers: ORGANIZATION_ID,
               classification_ceiling: null,
               reason: 'role performer',
             },

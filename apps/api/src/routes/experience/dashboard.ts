@@ -79,7 +79,14 @@ export const WORK_TYPES = [
   'acceptance_record',
   'invoice',
   'warrant',
+  'work_item',
 ] as const;
+
+/**
+ * States with a way onward that are not work in flight. A work item's machine has no terminal
+ * state, because a closed item can always be reopened (KF-ADR-0044); closed, it is done until it is.
+ */
+export const AT_REST: readonly (readonly [string, string])[] = [['work_item', 'closed']];
 
 const OVERVIEW_STATEMENTS_PER_SECTION = 5;
 const LIST_LIMIT = 12;
@@ -327,6 +334,7 @@ export async function readDashboard(
     limit: LIST_LIMIT,
     types: WORK_TYPES,
     inFlight: true,
+    atRest: AT_REST,
   });
   const recent = await grantedRecords(tx, coverage, {
     organizationId: reader.organizationId,

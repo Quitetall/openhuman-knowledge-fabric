@@ -1315,3 +1315,66 @@ object_types:
           required: true,
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
         }
+
+  # KF-ADR-0044: work items. A work list is a team's channel for findings: a short key that every
+  # item's reference starts with (`SOMA-12`), a title, and which categories need an independent
+  # close. It takes the envelope's classification; `public` (the default its create act gives) is
+  # the lowest classification inside the organization, readable by every member with no sharing
+  # step (ADR 0027), and a grant on a restricted list covers its items. `next_number` is the
+  # number the next item filed into it receives.
+  - id: work_list
+    title: Work list
+    authority_domain: project
+    enterprise_namespace: null
+    first_class: true
+    state_machine: null
+    states: [active]
+    fields:
+      - { name: key, type: string, required: true, pattern: '^[A-Z][A-Z0-9]{1,9}$' }
+      - { name: independent_close, type: array<enum>, required: true, values: [A, B, C] }
+      - { name: next_number, type: integer, required: true, minimum: 1 }
+
+  # KF-ADR-0044: one finding on a work list. Numbered per list (1, 2, 3, assigned when it is
+  # opened), so a person names it `KEY-N` and never a UUID. Open or closed, and a closed item can
+  # always be reopened: there is no terminal state. Its classification is its list's. A close
+  # records how (`resolution`) and what someone else can re-check (`closing_evidence`); a
+  # withdrawal records why (`closing_reason`); a duplicate names the item it repeats, in the same
+  # list. Who filed it is the envelope's `created_by`.
+  - id: work_item
+    title: Work item
+    authority_domain: project
+    enterprise_namespace: null
+    first_class: true
+    state_machine: work_item
+    states: [open, closed]
+    fields:
+      - {
+          name: list_id,
+          type: uuid,
+          required: true,
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        }
+      - { name: number, type: integer, required: true, minimum: 1 }
+      - { name: body, type: string, max_length: 20000 }
+      - { name: category, type: enum, required: true, values: [A, B, C] }
+      - { name: location, type: string, max_length: 500 }
+      - {
+          name: assignee_id,
+          type: uuid,
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        }
+      - { name: evidence, type: string, max_length: 4000 }
+      - { name: resolution, type: enum, values: [fixed, duplicate, withdrawn, wont_fix] }
+      - { name: closing_evidence, type: string, max_length: 4000 }
+      - { name: closing_reason, type: string, max_length: 4000 }
+      - {
+          name: duplicate_of,
+          type: uuid,
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        }
+      - {
+          name: closed_by,
+          type: uuid,
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        }
+      - { name: closed_at, type: timestamp }

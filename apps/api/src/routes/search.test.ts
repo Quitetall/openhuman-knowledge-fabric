@@ -84,6 +84,7 @@ function searchPool() {
             source: 'role_assignment',
             source_id: 'fake-assignment',
             scope_object_id: ORGANIZATION_A,
+            covers: ORGANIZATION_A,
             classification_ceiling: null,
             reason: 'role performer',
           },

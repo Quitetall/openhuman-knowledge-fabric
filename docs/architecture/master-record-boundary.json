@@ -172,7 +172,9 @@
     "org.qualification_record",
     "org.qualification_evidence_submission",
     "org.qualification_credit",
-    "org.invitation"
+    "org.invitation",
+    "work.work_list",
+    "work.work_item"
   ],
   "derivedTables": ["search.document", "retrieval.band_version", "retrieval.embed_pending"],
   "liveExternalTables": [],

@@ -65,6 +65,9 @@ const CREATED_BY: Readonly<Record<string, readonly string[]>> = {
   // ADR 0038: a pack is drafted (and approved by another act); a record is assigned.
   qualification_pack: ['draft_qualification_pack'],
   qualification_record: ['assign_qualification'],
+  // KF-ADR-0044: a person creates a list; anyone who reads it files items on it.
+  work_list: ['create_work_list'],
+  work_item: ['open_work_item'],
   // KF-SAS-RQ-142, draft.8: the work-control records that had none.
   engagement: ['record_engagement'],
   milestone: ['plan_milestone'],

@@ -84,6 +84,11 @@ export interface GrantedRecordQuery {
   readonly exclude?: readonly string[];
   /** Only records whose current state has a declared way onward: work still in flight. */
   readonly inFlight?: boolean;
+  /**
+   * With `inFlight`: (type, state) pairs that have a way onward and are still not in flight — a
+   * closed work item can be reopened, and is done until it is (KF-ADR-0044).
+   */
+  readonly atRest?: readonly (readonly [string, string])[];
 }
 
 /**
@@ -117,6 +122,16 @@ export async function grantedRecords(
       `exists (select 1 from registry.state_transition t
                 where t.object_type = o.object_type and t.from_state = o.lifecycle_state)`,
     );
+    if (query.atRest !== undefined && query.atRest.length > 0) {
+      values.push(query.atRest.map(([type]) => type));
+      const types = `$${String(values.length)}`;
+      values.push(query.atRest.map(([, state]) => state));
+      const states = `$${String(values.length)}`;
+      filters.push(
+        `not exists (select 1 from unnest(${types}::text[], ${states}::text[]) as r(t, s)
+                      where r.t = o.object_type and r.s = o.lifecycle_state)`,
+      );
+    }
   }
   const where = filters.length === 0 ? '' : ` and ${filters.join(' and ')}`;
   const limit = `$${String(values.length + 1)}`;

@@ -68,6 +68,8 @@ relation_types:
           work_order_amendment,
           warrant,
           observation,
+          work_list,
+          work_item,
         ],
     }
   - {
