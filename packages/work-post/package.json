@@ -1,0 +1,19 @@
+{
+  "name": "@kf/work-post",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Parser for the work-item post grammar shared by the CLI, MCP tools and web quick-add",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  }
+}
