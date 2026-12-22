@@ -163,6 +163,8 @@ describe('restricted content never reaches a provider (OBL-001)', () => {
     );
     expect(answer.status).toBe('refused');
     expect(answer.refusal?.rule).toBe('KF-ROUTE-004');
+    // The code is kept beside the sentence, not in it: a person reads words (SAS §24B).
+    expect(answer.refusal?.message).not.toMatch(/KF-/);
     expect(recorder.bytes()).not.toContain('Halberd');
     expect(recorder.sent).toHaveLength(0);
     // It still says what it found, to the reader, on the host.
@@ -188,6 +190,11 @@ describe('restricted content never reaches a provider (OBL-001)', () => {
       { question: 'what is the target?' },
     );
     expect(answer.refusal?.rule).toBe('KF-CHAT-001');
+    expect(answer.refusal?.message).toBe(
+      'LAMU on this host couldn’t answer just now. Nothing was sent anywhere else.',
+    );
+    // The backend's own reason is kept, as a note.
+    expect(answer.notes).toContain('LAMU on this host: LAMU did not answer on this host');
     expect(recorder.sent).toHaveLength(0);
   });
 
@@ -344,6 +351,14 @@ describe('each guard, falsified: the comparison lowered by one rank', () => {
     expect('backend' in real && real.backend.kind).toBe('on_host');
     expect('backend' in falsified && falsified.backend.kind).toBe('provider');
   });
+
+  it('with no model at all, refuses as KF-ROUTE-005 and says so in words', () => {
+    const decision = chooseBackend(['internal'], 'internal', {});
+    expect('refused' in decision && decision.refused).toBe('KF-ROUTE-005');
+    expect('refused' in decision && decision.message).toBe(
+      'No model is set up to write answers here. The records found are listed below.',
+    );
+  });
 });
 
 describe('every answer cites and counts what was withheld (OBL-002)', () => {
@@ -376,6 +391,7 @@ describe('every answer cites and counts what was withheld (OBL-002)', () => {
     );
     expect(answer.status).toBe('refused');
     expect(answer.refusal?.rule).toBe('KF-CHAT-002');
+    expect(answer.refusal?.message).not.toMatch(/KF-/);
     expect(answer.text).toBeNull();
 
     host.reply = 'The record 01999999-0000-7000-8000-000000000999 says so [1].';
@@ -390,7 +406,7 @@ describe('every answer cites and counts what was withheld (OBL-002)', () => {
     expect(planted.refusal?.rule).toBe('KF-CHAT-002');
   });
 
-  it('says so when semantic ranking was unavailable (KF-SAS-RQ-216)', async () => {
+  it('says so, in words, when semantic ranking was unavailable (KF-SAS-RQ-216)', async () => {
     const base = fabricOver([], 'internal');
     const fabric: FabricClient = {
       ...base,
@@ -411,7 +427,26 @@ describe('every answer cites and counts what was withheld (OBL-002)', () => {
       { question: 'q' },
     );
     expect(answer.semanticRanking).toBe(false);
-    expect(answer.notes.join(' ')).toMatch(/Semantic ranking was unavailable/);
+    expect(answer.notes.join(' ')).toMatch(/Search by meaning wasn’t available/);
+    expect(answer.notes.join(' ')).not.toMatch(/KF-/);
+  });
+
+  it('searches the question’s words, and counts what that search withheld', async () => {
+    const base = fabricOver([record(1, 'internal')], 'internal', 3);
+    const searched: string[] = [];
+    const fabric: FabricClient = {
+      ...base,
+      async call(method, path, options) {
+        if (path === '/search') searched.push(options?.query?.['q'] ?? '');
+        return base.call(method, path, options);
+      },
+    };
+    const answer = await answerTurn(
+      { fabric, backends: { onHost: new Host() }, sealKey: KEY },
+      { question: 'What is the status of the AV-3000 programme?' },
+    );
+    expect(searched).toEqual(['AV-3000 programme']);
+    expect(answer.withheldCount).toBe(3);
   });
 
   it('checkCitations reports unknown numbers and ids', () => {

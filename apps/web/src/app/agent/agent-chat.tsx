@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { answeredBy } from '../../lib/agent/answers-setting';
 import { useActionState } from 'react';
 import { chat } from './actions';
+import { SearchFallbackView } from './search-fallback-view';
 import {
   EMPTY_CHAT,
   type AnswerEntry,
@@ -19,6 +20,10 @@ import {
  * shows the backend that produced it, the records it cites (each a link to the record) and how
  * many matching records the reader's grants do not reach. A request to record something shows the
  * act's real form — its own fields, labels and limits — and one button commits it.
+ *
+ * With no written answer to give — no model set up here, or none grounded in the record — the
+ * reply is one plain sentence and the records search finds for the question, as the Search page
+ * shows them (`search-fallback.ts`). Codes and notes are folded under "More about this answer".
  *
  * The conversation lives in this component's state only. Nothing is written to the browser's
  * storage and nothing is kept by the server; a reload starts a new conversation.
@@ -62,7 +67,17 @@ export function AgentChat({
             case 'answer':
               return (
                 <li key={index}>
-                  <Answer entry={entry} />
+                  <Answer entry={entry} headingId={`ask-results-${String(index)}`} />
+                </li>
+              );
+            case 'search':
+              return (
+                <li key={index}>
+                  <SearchFallbackView
+                    fallback={entry.fallback}
+                    reason="no_model"
+                    headingId={`ask-results-${String(index)}`}
+                  />
                 </li>
               );
             case 'draft':
@@ -145,7 +160,17 @@ function CitationLink({
   );
 }
 
-function Answer({ entry }: { readonly entry: AnswerEntry }) {
+export function Answer({
+  entry,
+  headingId,
+}: {
+  readonly entry: AnswerEntry;
+  /** For the search results shown when there is no grounded answer. */
+  readonly headingId: string;
+}) {
+  // The answer states its withheld count once (KF-SAS-RQ-272). When search's results follow and
+  // say it — the API's count for the same words, said as the Search page says it — they state it.
+  const searchSaysWithheld = (entry.search?.results?.withheldCount ?? 0) > 0;
   return (
     <article
       className="kf-agent-answer"
@@ -158,11 +183,16 @@ function Answer({ entry }: { readonly entry: AnswerEntry }) {
     >
       {entry.text !== null ? (
         <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{entry.text}</p>
-      ) : entry.status === 'nothing_found' ? (
+      ) : entry.status === 'nothing_found' && entry.search === undefined ? (
         <p style={{ margin: 0 }}>Nothing you can read answers this.</p>
       ) : null}
       {entry.refusal === undefined ? null : (
-        <p role="alert" className="kf-status kf-status-warning" style={{ margin: 0 }}>
+        <p
+          role="alert"
+          className="kf-status kf-status-warning"
+          style={{ margin: 0 }}
+          data-refusal={entry.refusal.rule}
+        >
           {entry.refusal.message}
         </p>
       )}
@@ -208,19 +238,30 @@ function Answer({ entry }: { readonly entry: AnswerEntry }) {
           </ul>
         </details>
       ) : null}
-      <p
-        style={{ margin: 0, fontSize: 'var(--kf-size-small)', color: 'var(--kf-info)' }}
-        data-testid="withheld"
-      >
-        <strong>Withheld:</strong> {entry.withheldCount}{' '}
-        {entry.withheldCount === 1 ? 'matching record' : 'matching records'} your grants do not
-        reach.
-      </p>
-      {entry.notes.map((note, index) => (
-        <p key={index} className="kf-note" style={{ margin: 0 }}>
-          {note}
+      {searchSaysWithheld ? null : (
+        <p
+          style={{ margin: 0, fontSize: 'var(--kf-size-small)', color: 'var(--kf-info)' }}
+          data-testid="withheld"
+        >
+          <strong>Withheld:</strong> {entry.withheldCount}{' '}
+          {entry.withheldCount === 1 ? 'matching record' : 'matching records'} your grants do not
+          reach.
         </p>
-      ))}
+      )}
+      {entry.search === undefined ? null : (
+        <SearchFallbackView fallback={entry.search} reason="no_answer" headingId={headingId} />
+      )}
+      {entry.notes.length === 0 && entry.refusal === undefined ? null : (
+        <details className="kf-explainer">
+          <summary>More about this answer</summary>
+          <ul>
+            {entry.notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+            {entry.refusal === undefined ? null : <li>Code: {entry.refusal.rule}</li>}
+          </ul>
+        </details>
+      )}
     </article>
   );
 }

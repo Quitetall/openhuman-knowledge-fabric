@@ -6,6 +6,8 @@
  * reload. It always searches; when this deployment has a model, "Ask" also answers from the record
  * through the same machinery as `/agent` (`agent/answer.ts`), citing what it used and saying how
  * many matching records the person may not see. Without a model it says so and shows the search.
+ * A question asked searches its words (`searchWords`), as `/agent` does, because a sentence's
+ * framing words can sink every match; words typed to search are searched as typed.
  *
  * The panels, their order and their contents are the API's answer for this reader
  * (`GET /dashboard`). This page renders them in the declared layout order and drops any panel the
@@ -23,7 +25,7 @@ import { getSearchResults, type SearchResponse } from '../lib/api';
 import type { DashboardPanel } from '../lib/api/experience';
 import { backendsFor, loadAgentConfig } from '../lib/agent/config';
 import { currentWebSession, webCaller } from '../lib/session';
-import { providerCeiling } from '@kf/agent';
+import { providerCeiling, searchWords } from '@kf/agent';
 import { dashboardFor } from './components/dashboard/load';
 import {
   ListPanel,
@@ -152,9 +154,10 @@ export default async function Home({
       : `/?${new URLSearchParams({ q: question, mode, ...(meaning ? {} : { meaning: 'off' }) }).toString()}`;
   const caller = await webCaller(returnTo);
   const canAsk = answeringModelConfigured();
+  const words = mode === 'ask' ? searchWords(question) : question;
   const [dashboard, results, asked] = await Promise.all([
     dashboardFor(caller),
-    question === '' ? Promise.resolve(undefined) : searchFor(caller, question),
+    question === '' ? Promise.resolve(undefined) : searchFor(caller, words),
     question === '' || mode !== 'ask' ? Promise.resolve(undefined) : ask(question, returnTo),
   ]);
   // The outcome of a Needs-you gesture, which returns here (`returnTo="/"`).
@@ -180,7 +183,7 @@ export default async function Home({
               Search isn’t working right now. Try again in a minute.
             </p>
           ) : (
-            <SearchPreview response={results} query={question} meaning={meaning} />
+            <SearchPreview response={results} query={words} meaning={meaning} />
           )}
         </div>
       )}

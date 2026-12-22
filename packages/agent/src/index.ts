@@ -2,6 +2,7 @@
  * @kf/agent — the in-app agent (ADR 0040 decisions 7 and 8; SAS §24B; KF-WAR-0006).
  *
  *   answerTurn        one chat turn: retrieve, route by classification, answer, cite, count
+ *   searchWords       a question as search words: the question less the words that only ask it
  *   draftFromRequest  the real form for one act from M2's closed list, filled
  *   submitDraft       the person's one gesture: submitted unverified, or proposed into Needs you
  *   chooseBackend     the router; ProviderBackend the egress guard every provider call passes
@@ -56,6 +57,7 @@ export {
 export { chooseBackend, type Backends, type RouteDecision } from './router.js';
 export { checkCitations, renderMessages, renderSources, SYSTEM_PROMPT } from './prompt.js';
 export { sealTurn, verifiedClassification, verifiedHistory, type CarriedTurn } from './seal.js';
+export { searchWords } from './search-words.js';
 export { record, refusalCode, refusalRule, type ApiAnswer, type FabricClient } from './fabric.js';
 export {
   answerTurn,

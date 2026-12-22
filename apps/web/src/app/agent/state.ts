@@ -7,6 +7,8 @@
  * be lowered.
  */
 
+import type { SearchResponse } from '../../lib/api';
+
 export interface ChatCitation {
   readonly n: number;
   readonly recordId: string;
@@ -17,6 +19,22 @@ export interface ChatCitation {
 export interface QuestionEntry {
   readonly kind: 'question';
   readonly text: string;
+}
+
+/**
+ * What search found for a question no model answered (`search-fallback.ts`): the words searched,
+ * and the Search page's answer for them, cut to what the chat shows. `null` when search failed.
+ */
+export interface SearchFallback {
+  /** The question less the words that only ask it (`searchWords`); the Search link's query. */
+  readonly words: string;
+  readonly results: SearchResponse | null;
+}
+
+/** A question asked where no model is set up to answer: search's records for it instead. */
+export interface SearchEntry {
+  readonly kind: 'search';
+  readonly fallback: SearchFallback;
 }
 
 export interface AnswerEntry {
@@ -34,6 +52,8 @@ export interface AnswerEntry {
   /** The Start Here the answer was guided by, while the person's qualification is open. */
   readonly guide: { readonly recordId: string; readonly digest: string } | null;
   readonly seal: string;
+  /** Present when the model gave no grounded answer: search's records for the question. */
+  readonly search?: SearchFallback;
 }
 
 export interface DraftFieldView {
@@ -73,7 +93,7 @@ export interface OutcomeEntry {
   readonly recordIds?: readonly string[];
 }
 
-export type ChatEntry = QuestionEntry | AnswerEntry | DraftEntry | OutcomeEntry;
+export type ChatEntry = QuestionEntry | AnswerEntry | SearchEntry | DraftEntry | OutcomeEntry;
 
 export interface ChatState {
   readonly entries: readonly ChatEntry[];

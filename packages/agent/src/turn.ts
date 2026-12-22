@@ -2,10 +2,12 @@
  * One chat turn: retrieve under the reader's grants, route by classification, answer, cite, count
  * what was withheld (ADR 0040 decision 7; KF-SAS-RQ-115, RQ-216, RQ-222, RQ-250, RQ-271, RQ-272).
  *
- *   1. `GET /search` for the question: the fused ranking's titles, whether semantic ranking was
+ *   1. `GET /search` for the question's search words (`searchWords`: the question less the words
+ *      that only make it a question): the fused ranking's titles, whether semantic ranking was
  *      available (RQ-216), and `withheldCount` — how many matching records within the reader's
  *      ceiling no grant of theirs reaches (ADR 0037, RQ-222). The count the answer shows is that
- *      number, the one the search page shows for the same query.
+ *      number, the one the search page shows for the same words — the words the web application
+ *      searches when there is no answer to show (`apps/web/src/app/agent/search-fallback.ts`).
  *   2. `POST /context-source/retrieve`, then `POST /context-source/read` for each reference: the
  *      reader's agent_context, re-checked against current authority on every call, each read
  *      recorded as a disclosure by the API (RQ-250). A missing or stale master record is compiled
@@ -42,6 +44,7 @@ import { guideItem, guideSystem, readGuide } from './guide.js';
 import { checkCitations, SYSTEM_PROMPT } from './prompt.js';
 import { chooseBackend, type Backends } from './router.js';
 import { sealTurn, verifiedHistory, type CarriedTurn } from './seal.js';
+import { searchWords } from './search-words.js';
 
 /** How many records one turn reads at most. */
 export const DEFAULT_CONTEXT_LIMIT = 8;
@@ -184,9 +187,10 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
   const notes: string[] = [];
   const history = verifiedHistory(deps.sealKey, (input.history ?? []).slice(-MAX_HISTORY_TURNS));
 
-  // 1. Search: titles, the semantic ranking's availability, and what was withheld.
+  // 1. Search: titles, the semantic ranking's availability, and what was withheld. The search is
+  // for the question's words; the context source below is given the question whole.
   const search = await deps.fabric.call('GET', '/search', {
-    query: { q: question, limit: String(limit) },
+    query: { q: searchWords(question), limit: String(limit) },
   });
   const searchBody = search.status === 200 ? record(search.body) : undefined;
   const withheldCount =
@@ -254,11 +258,9 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
     if (stale && (await compile())) continue;
     break;
   }
+  // Said in words; the rule it keeps (KF-SAS-RQ-216) is the API's withholding ledger, not this.
   if (!semanticRanking) {
-    notes.push(
-      'Semantic ranking was unavailable, so no record was found by meaning for this answer ' +
-        '(KF-SAS-RQ-216).',
-    );
+    notes.push('Search by meaning wasn’t available, so only records holding your words were used.');
   }
   if (unreadable > 0) {
     notes.push(
@@ -361,14 +363,16 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
     }
     if (error instanceof BackendUnavailable) {
       // Never another backend instead: a provider is not a fallback for the host (RQ-271), and
-      // a second provider attempt is not what the person was told would answer.
+      // a second provider attempt is not what the person was told would answer. The backend's
+      // own reason is a note, folded away from the sentence a person reads.
+      notes.push(`${error.backend}: ${error.message}`);
       return finish({
         status: 'refused',
         text: null,
         backend: { kind: decision.backend.kind, name: decision.backend.name },
         refusal: {
           rule: 'KF-CHAT-001',
-          message: `KF-CHAT-001: ${error.backend} could not answer: ${error.message}. Nothing was sent elsewhere.`,
+          message: `${error.backend} couldn’t answer just now. Nothing was sent anywhere else.`,
         },
         citations: [],
       });
@@ -386,8 +390,8 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
       refusal: {
         rule: 'KF-CHAT-002',
         message:
-          'KF-CHAT-002: the answer cited a source that was not given to it for this turn, so it is ' +
-          'not shown. The records actually read are listed below.',
+          'The written answer pointed to a record it wasn’t given, so it isn’t shown. The ' +
+          'records actually read are listed below.',
       },
       citations: [],
     });

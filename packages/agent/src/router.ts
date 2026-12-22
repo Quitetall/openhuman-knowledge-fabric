@@ -9,6 +9,8 @@
  *   - above it: LAMU on the host, and only LAMU. With no on-host model, the turn is REFUSED
  *     (KF-ROUTE-004). There is no fallback to a provider, by design and by test.
  *
+ * A refusal's `message` is said to the person in words; its code is `refused`, kept beside it.
+ *
  * The router chooses; `ProviderBackend` re-checks at the point of egress, so the router is not the
  * only thing between a restricted record and a provider.
  */
@@ -75,16 +77,14 @@ export function chooseBackend(
       refused: 'KF-ROUTE-004',
       classification,
       message:
-        `KF-ROUTE-004: this turn carries ${classification ?? 'controlled'} content, which is ` +
-        'answered only by a model on this host, and none is running. It is not sent to a ' +
-        'provider instead (KF-SAS-RQ-271). The records found are listed below.',
+        `This question touches ${classification ?? 'controlled'} records, which only a model ` +
+        'on this computer may read, and none is running here. They were not sent anywhere ' +
+        'else. The records found are listed below.',
     };
   }
   return {
     refused: 'KF-ROUTE-005',
     classification,
-    message:
-      'KF-ROUTE-005: no model is configured to answer here (no on-host model and no provider). ' +
-      'The records found are listed below.',
+    message: 'No model is set up to write answers here. The records found are listed below.',
   };
 }
