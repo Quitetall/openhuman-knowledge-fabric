@@ -38,7 +38,8 @@ import { liveVerifications, projectionMembersOf } from './master-record-projecti
  * other reading. History and available actions are facets, read from the audit chain and the
  * state machines by the same queries `/objects/:id/history` and
  * `/objects/:id/available-actions` use — they are not corpus members, so they are not
- * projected. Every object type gets this page with no per-type code.
+ * projected. Each history event also names its actor as the reader may read them
+ * (`withActorNames`). Every object type gets this page with no per-type code.
  *
  * WHY TWO ROUTES. The GET used to compile a stale claim itself. Compiling is an act, recorded
  * as the reader, and a GET is what a link is: the web page behind it is reachable by a
@@ -177,9 +178,10 @@ async function serveObjectView(
     }
     if (result === 'stale') return answer(409, { error: 'master_record_stale' });
 
-    const history = await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [
-      request.params.id,
-    ]);
+    const history = await withActorNames(
+      tx,
+      await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [request.params.id]),
+    );
     const subject = result.sections[0]?.members[0];
     const transitions =
       subject === undefined
@@ -212,6 +214,41 @@ async function serveObjectView(
   });
   for (const [name, value] of Object.entries(outcome.headers ?? {})) reply.header(name, value);
   return reply.code(outcome.status).send(outcome.body);
+}
+
+/**
+ * Each history event with `actor_name`: the title of the actor's own record, read under the
+ * reader's row security, or null where the reader may not read that record.
+ *
+ * The web page writes history as sentences ("Audrey Lescure identified it") and shows no
+ * identifier unless asked (SAS §24B). The name is read in the transaction that already holds the
+ * reader's context, so it discloses nothing the reader could not open themselves: an actor whose
+ * record is above the reader's ceiling or in another organization stays unnamed. One query for the
+ * distinct actors, not one per event. The audit chain's own columns are unchanged, and
+ * `/objects/:id/history` does not carry the name.
+ */
+async function withActorNames(
+  tx: Tx,
+  events: readonly Record<string, unknown>[],
+): Promise<readonly Record<string, unknown>[]> {
+  const actors = [
+    ...new Set(
+      events.map((event) => event['actor_id']).filter((id): id is string => typeof id === 'string'),
+    ),
+  ];
+  const rows =
+    actors.length === 0
+      ? []
+      : await tx.query<{ id: string; title: string | null }>(
+          `select /* object-view.actor-names */ id, title
+             from core.object where id = any($1::uuid[])`,
+          [actors],
+        );
+  const names = new Map(rows.map((row) => [row.id, row.title]));
+  return events.map((event) => ({
+    ...event,
+    actor_name: names.get(String(event['actor_id'])) ?? null,
+  }));
 }
 
 type CurrentClaim = Extract<ClaimCurrency, { current: true }>;

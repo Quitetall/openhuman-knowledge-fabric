@@ -370,11 +370,17 @@ describe('corpus projections over a real master record', () => {
       const person = await app.inject({ method: 'GET', url: `/objects/${fixtures.performerId}` });
       expect(person.statusCode, person.body).toBe(200);
       const personView = person.json() as {
-        facets: { history: { events: readonly { action_type: string }[] } };
+        facets: {
+          history: { events: readonly { action_type: string; actor_name: string | null }[] };
+        };
       };
-      expect(
-        personView.facets.history.events.some((e) => e.action_type === 'compile_master_record'),
-      ).toBe(true);
+      const compiled = personView.facets.history.events.find(
+        (e) => e.action_type === 'compile_master_record',
+      );
+      expect(compiled).toBeDefined();
+      // Each event names its actor as the reader may read them: here the reader is the actor,
+      // and the name is their own record's title, so the page never has to show their id.
+      expect(compiled?.actor_name).toBe('Performer');
       expect(response.headers['x-kf-projection-digest']).toBe(body.result.projectionDigest);
 
       // An object outside the reader's corpus reads as not found — never as "exists elsewhere".
