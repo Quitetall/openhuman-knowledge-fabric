@@ -156,3 +156,30 @@ manifests was REPORTED, and removed.
 """
 regexes = ['''key":\s?"(?:dsid_[0-9a-f]{32}|DR[0-9]{4}-qa_[0-9]{10}|f[0-9a-f]{16})"''']
 regexTarget = "match"
+
+[[allowlists]]
+description = """
+The bearer-token fixture in `apps/api/src/work-items/cli.test.ts`, line 10 at commit 55b43fce
+(pull request #59). Three base64url parts that decode to `{"alg":"RS256"}`, `{"sub":"x"}` and
+`sig`: a JWT header, a one-letter subject, and the word "sig" where a signature goes. Nothing
+issued it and nothing verifies it. The test writes it to a token file and checks that the CLI
+sends it as `Bearer` and never copies it into its config, against stubbed routes. The
+generic-api-key rule reported it on the name TOKEN plus base64 entropy, and because the scan
+covers every branch, that one commit turned every open pull request red.
+
+The test now builds the same token at runtime from those three values, so the literal is in no
+later commit; this block exists only because 55b43fce is pushed and still holds it. Pinned to
+that one literal, quotes included and dots escaped: no wildcard, no `paths`. A token with any
+other header, payload or signature does not match, and neither does this one with anything
+added inside the quotes.
+
+Validated on 2026-12-22 with gitleaks 8.30.1, the version CI pins: full history over every ref
+(`--log-opts=--all`, 755 commits) went from 1 finding to 0. In a scratch commit outside the
+repository, each assigned to the same `const TOKEN =`: a random real-shaped JWT (RS256 header
+with a `kid`, a payload with `sub`, `iat` and `exp`, a 256-byte signature) was REPORTED (rule
+jwt), this fixture with one character added was REPORTED (generic-api-key), and the fixture
+itself was not, though it was without this block. Same result from `gitleaks dir`. The plants
+were removed.
+"""
+regexes = [''''eyJhbGciOiJSUzI1NiJ9\.eyJzdWIiOiJ4In0\.c2ln'''']
+regexTarget = "match"

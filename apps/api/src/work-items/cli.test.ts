@@ -7,7 +7,12 @@ import { configPath, readConfig, writeConfig } from './config.js';
 
 const ORG = '0193f1a2-0000-7000-8000-00000000000a';
 const OTHER_ORG = '0193f1a2-0000-7000-8000-00000000000b';
-const TOKEN = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln';
+// A made-up bearer token: {"alg":"RS256"}.{"sub":"x"}.sig, base64url-encoded at runtime. Built
+// here rather than written as a literal because a JWT-shaped literal is what gitleaks'
+// generic-api-key rule reports (.gitleaks.toml records the one that was).
+const b64url = (part: string | object) =>
+  Buffer.from(typeof part === 'string' ? part : JSON.stringify(part)).toString('base64url');
+const TOKEN = [b64url({ alg: 'RS256' }), b64url({ sub: 'x' }), b64url('sig')].join('.');
 
 describe('parsing', () => {
   const parse = (top: 'items' | 'item' | 'lists', ...argv: string[]) =>
