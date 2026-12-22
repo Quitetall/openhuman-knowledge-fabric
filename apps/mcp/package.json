@@ -16,6 +16,7 @@
   "dependencies": {
     "@kf/agent": "workspace:*",
     "@kf/domain": "workspace:*",
+    "@kf/work-post": "workspace:*",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "4.6.6"

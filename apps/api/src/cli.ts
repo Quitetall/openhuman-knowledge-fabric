@@ -3,6 +3,7 @@
  *
  *   ingest                  records go in (dispatched acts, OIDC identity)
  *   note                    one observation, one gesture (over the API, as that person)
+ *   items | item | lists    a team's findings, a line each (over the API, as that person)
  *   master-record           a person's reading comes out (over the API, as that person)
  *   overview                the development control record, from the specification
  *   bootstrap-organization  the first organization and its first person (bootstrap tier)
@@ -36,6 +37,7 @@ import { revokeIdentityUsage } from './admin/revoke-identity.js';
 import { runIngestCommand, usage as ingestUsage } from './ingest/cli.js';
 import { masterRecordUsage, runMasterRecordCommand } from './master-record/cli.js';
 import { noteUsage, runNoteCommand } from './note/cli.js';
+import { processIo, runWorkCommand, workItemsUsage } from './work-items/cli.js';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { findRoot, overviewUsage, runOverviewCommand } from './overview/cli.js';
@@ -47,12 +49,15 @@ function allUsage(): string {
   return [
     'kf <command> [options]',
     '',
-    '  ingest | note | master-record | overview | bootstrap-organization | grant-authority |',
-    '  retire-organization | revoke-identity | declare-agent | define-role | invite | workspace',
+    '  ingest | note | items | item | lists | master-record | overview | bootstrap-organization |',
+    '  grant-authority | retire-organization | revoke-identity | declare-agent | define-role |',
+    '  invite | workspace',
     '',
     ingestUsage(),
     '',
     noteUsage(),
+    '',
+    workItemsUsage(),
     '',
     masterRecordUsage(),
     '',
@@ -85,6 +90,11 @@ switch (command) {
     break;
   case 'note':
     process.exitCode = await runNoteCommand(rest);
+    break;
+  case 'items':
+  case 'item':
+  case 'lists':
+    process.exitCode = await runWorkCommand(command, rest, processIo());
     break;
   case 'master-record':
     process.exitCode = await runMasterRecordCommand(rest);

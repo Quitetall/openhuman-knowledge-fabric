@@ -195,6 +195,96 @@ describe('new items', () => {
   });
 });
 
+describe('a name of several words', () => {
+  // The live test lost three findings to `@Pauline Besson`: "Besson" was read as stray text.
+  const openCases: [string, Record<string, unknown>][] = [
+    [
+      'A U55 supply reversed @Pauline Besson at: U55',
+      { title: 'U55 supply reversed', category: 'A', assignee: 'Pauline Besson', location: 'U55' },
+    ],
+    [
+      'B Fan header @Pauline Besson ev: photo 4',
+      { title: 'Fan header', category: 'B', assignee: 'Pauline Besson', evidence: 'photo 4' },
+    ],
+    [
+      'B Fan header @Pauline Besson',
+      { title: 'Fan header', category: 'B', assignee: 'Pauline Besson' },
+    ],
+    ['Fan header @Anne  Marie de Vries.', { title: 'Fan header', assignee: 'Anne Marie de Vries' }],
+    [
+      'Fan header at: rack 2 @Pauline Besson ev: x',
+      { title: 'Fan header', location: 'rack 2', assignee: 'Pauline Besson', evidence: 'x' },
+    ],
+  ];
+  it.each(openCases)('new item: %s', (text, expected) => {
+    const { line: _l, raw: _r, kind, ...fields } = open(text);
+    expect(kind).toBe('open');
+    expect(fields).toEqual(expected);
+  });
+
+  const updateCases: [string, Op[]][] = [
+    [
+      'SOMA-3 @Pauline Besson at: U55',
+      [
+        { op: 'assign', person: 'Pauline Besson' },
+        { op: 'location', text: 'U55' },
+      ],
+    ],
+    [
+      'SOMA-3 @Pauline Besson note: please check',
+      [
+        { op: 'assign', person: 'Pauline Besson' },
+        { op: 'note', text: 'please check' },
+      ],
+    ],
+    // A verb ends the name with or without its colon, as an update line reads verbs.
+    [
+      'SOMA-3 @Pauline Besson close tested on the bench',
+      [
+        { op: 'assign', person: 'Pauline Besson' },
+        { op: 'close', evidence: 'tested on the bench' },
+      ],
+    ],
+    [
+      'SOMA-3 @Pauline Besson cat A',
+      [
+        { op: 'assign', person: 'Pauline Besson' },
+        { op: 'category', category: 'A' },
+      ],
+    ],
+    [
+      'SOMA-3 @Pauline Besson dup 2',
+      [
+        { op: 'assign', person: 'Pauline Besson' },
+        { op: 'dup', ref: { listKey: 'SOMA', number: 2 } },
+      ],
+    ],
+    ['SOMA-3 @Pauline Besson', [{ op: 'assign', person: 'Pauline Besson' }]],
+  ];
+  it.each(updateCases)('update: %s', (text, expected) => {
+    expect(ops(text)).toEqual(expected);
+  });
+
+  it('@me stays one word, so stray text after it is still an error', () => {
+    expect(errorOf('Loose @me connector')).toMatch(/^The text "connector" comes after @me/);
+    expect(ops('SOMA-3 @me note: x')).toEqual([
+      { op: 'assign', person: 'me' },
+      { op: 'note', text: 'x' },
+    ]);
+  });
+
+  it('refuses a name of more than 4 words', () => {
+    expect(errorOf('Fan header @Anne Marie de Vries Jansen')).toBe(
+      '"@Anne Marie de Vries Jansen" is more than 4 words for a name. Put at:, ev: or a verb after the name.',
+    );
+    expect(errorOf('SOMA-3 @one two three four five six seven')).toBe(
+      '"@one two three four five …" is more than 4 words for a name. Put at:, ev: or a verb after the name.',
+    );
+    // Four is fine.
+    expect(open('Fan header @Anne Marie de Vries').assignee).toBe('Anne Marie de Vries');
+  });
+});
+
 describe('titles that look like grammar', () => {
   const cases: [string, string, Record<string, unknown>?][] = [
     ['Mail to a@b.com bounces', 'Mail to a@b.com bounces'],
@@ -414,6 +504,8 @@ describe('formatOperation', () => {
     'SOMA-3 reopen: came back',
     'SOMA-3 cat A @me at: bench note: needs a part',
     'SOMA-3 ev: photo',
+    'B Fan header @Pauline Besson at: U55 ev: photo',
+    'SOMA-3 @Pauline Besson cat A note: check it',
   ];
   it.each(canonical)('round-trips %s', (text) => {
     const p = one(text);
@@ -453,6 +545,15 @@ describe('HELP_TEXT', () => {
     ]) {
       expect(HELP_TEXT).toContain(word);
     }
+  });
+  it('says a name may be several words, with an example that parses', () => {
+    const line = HELP_TEXT.split('\n').find((l) => l.includes('@Pauline Besson'));
+    expect(line).toBeDefined();
+    const example = /\(([^)]*@Pauline Besson[^)]*)\)/.exec(line!)![1]!;
+    expect(one(`SOMA-3 ${example}`)).toMatchObject({
+      kind: 'update',
+      ops: [{ op: 'assign', person: 'Pauline Besson' }, { op: 'location' }],
+    });
   });
   it('its own example parses', () => {
     const example = HELP_TEXT.split('\n')

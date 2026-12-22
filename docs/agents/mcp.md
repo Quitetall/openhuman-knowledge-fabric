@@ -24,6 +24,19 @@ outcomes and refusal codes only.
 | `draft_act`        | The form a person would fill for one act, filled; writes nothing (RQ-266)                        |
 | `submit_act`       | Writes one act from the closed list (below)                                                      |
 | `list_needs_you`   | What waits on the person: records to verify, their agents' submissions, proposals                |
+| `items`            | A work list, a line per item; `full: true` adds location, evidence, close, latest (ADR 0044)     |
+| `item`             | One work item (`KEY-N`): its fields and its history as sentences                                 |
+| `items_post`       | Many work-item operations in one call, in the post grammar: file, assign, note, close, reopen    |
+| `items_report`     | A work list's status, written for a newcomer (markdown)                                          |
+
+The four work-item tools answer in the same short lines `kf items` prints, not JSON: an agent pays
+for every token it reads. `items_post` sends its lines to `POST /work-lists/:key/post`, which applies
+each as its own act (`open_work_item`, `update_work_item`, `close_work_item`, `reopen_work_item`,
+all on `AGENT_ACTS`): the person's act with the agent's participation. Its answer ends with the
+list after the post in one line (`SOMA: 12 open (A 4 · B 6 · C 2) · 3 closed`), so no `items` call
+is needed just to see where the list stands. Its description
+carries the grammar (`HELP_TEXT` in `@kf/work-post`), so the tool list alone teaches it. None needs
+`KF_ACTING_ROLE`: the work-item routes use the person's only assignment, as capture does.
 
 ### What an agent can write
 
@@ -39,6 +52,10 @@ so anything else is refused before a request is sent (KF-SAS-RQ-020).
   a requirement of the person's own qualification record (the database refuses anyone else's,
   KF-QUAL-031). A reviewer decides from Needs you. Crediting and accepting are on no agent's list,
   and the database refuses an agent that tries (KF-QUAL-011).
+- **Submitted, through `items_post`** — `open_work_item`, `update_work_item`, `close_work_item`,
+  `reopen_work_item` (ADR 0044): the person's act with the agent's participation, unverified like
+  any other. `create_work_list` is not on the list: a person creates a list, and the database
+  refuses an agent that tries (KF-WORK-001).
 - **Proposed** — `promote_observation`, `accept_decision`, `reject_decision` (institutional, ADR
   0016 `requires: act`): recorded as a proposal and **not performed**. It waits in the person's
   Needs you; only they perform it, on their own token, with every check run at that moment.
