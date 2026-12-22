@@ -8,7 +8,9 @@ import { ObjectViewContent } from './object-view-content.js';
 
 /**
  * The Object View page says which records nobody has checked (KF-SAS-RQ-229): the subject and
- * each related record, with the master record renderer's words and class.
+ * each related record, by the chip search and the dashboard use (state-chip.tsx) — a dashed open
+ * ring and the word, so the state reads by form and not by colour alone — carrying the master
+ * record renderer's words.
  */
 
 const SUBJECT = '01a00000-0000-7000-8000-000000000001';
@@ -43,32 +45,36 @@ function body(subjectVerification: unknown, relatedVerification: unknown) {
       ],
       edges: [{ sourceId: SUBJECT, targetId: RELATED, relationType: 'supersedes' }],
     },
-    facets: { history: { events: [] }, availableActions: [] },
+    facets: { history: { events: [] as unknown[] }, availableActions: [] as unknown[] },
   };
 }
 
 const render = (value: unknown) =>
   renderToStaticMarkup(createElement(ObjectViewContent, { view: parseObjectView(value) }));
 
+const UNVERIFIED_CHIP = 'class="kf-chip kf-chip-unverified"';
+
 describe('Object View verification', () => {
-  it('shows an unverified subject as UNVERIFIED, with the master record class', () => {
+  it('shows an unverified subject by the dashed-ring chip, carrying the master record’s words', () => {
     const html = render(body({ verified: false, label: UNVERIFIED_LABEL }, verified));
-    expect(html).toContain(
-      `<p class="kf-verification unverified" data-verified="false">${UNVERIFIED_LABEL}</p>`,
+    const header = html.slice(0, html.indexOf('</header>'));
+    expect(header).toContain(
+      `<span class="kf-chip kf-chip-unverified" title="${UNVERIFIED_LABEL}" data-state="unverified">` +
+        '<span aria-hidden="true" class="kf-chip-glyph">○</span>unverified</span>',
     );
-    expect(html).toContain('verified reviewed individually by reviewer');
+    expect(html).toContain('title="verified reviewed individually by reviewer');
   });
 
   it('labels an unverified related record beside its link', () => {
     const html = render(body(verified, { verified: false, label: UNVERIFIED_LABEL }));
     const related = html.slice(html.indexOf(`/objects/${RELATED}`));
-    expect(related).toContain(`class="kf-verification unverified"`);
-    expect(html.match(/class="kf-verification unverified"/g)).toHaveLength(1);
+    expect(related).toContain(UNVERIFIED_CHIP);
+    expect(html.match(/class="kf-chip kf-chip-unverified"/g)).toHaveLength(1);
   });
 
   it('fails closed: a member with no verification, or a claim without its facts, is unverified', () => {
     const html = render(body(undefined, { verified: true, label: 'verified trust me' }));
-    expect(html.match(/class="kf-verification unverified"/g)).toHaveLength(2);
+    expect(html.match(/class="kf-chip kf-chip-unverified"/g)).toHaveLength(2);
     expect(html).not.toContain('trust me');
   });
 
@@ -132,5 +138,120 @@ describe('Object View overview wording', () => {
       expect(technical).toContain(raw);
     }
     expect(technical).toContain('content.artifact_version.created_by');
+  });
+});
+
+describe('Object View reads as a document', () => {
+  const AUDREY = '01a00000-0000-7000-8000-0000000000d1';
+  const ADMIN = '01a00000-0000-7000-8000-0000000000d2';
+  const GRANT = '01a00000-0000-7000-8000-0000000000d3';
+  function riskView() {
+    const value = body({ verified: false, label: UNVERIFIED_LABEL }, verified);
+    const subject = value.result.sections[0]!.members[0]! as Record<string, unknown>;
+    subject['objectType'] = 'risk';
+    subject['classification'] = 'confidential';
+    subject['lifecycleState'] = 'identified';
+    subject['title'] = 'Pénalités de retard Aeronord sur l’AV-3000';
+    const row = { id: SUBJECT, risk_kind: 'business', severity: 'high', object_type: 'risk' };
+    subject['content'] = {
+      'core.object': { id: SUBJECT, object_type: 'risk' },
+      'engineering.risk': row,
+      'engineering.risk.id': [row],
+      'org.access_grant.scope_object_id': [
+        { id: GRANT, capability: 'read', principal_kind: 'person', scope_object_id: SUBJECT },
+      ],
+    };
+    value.facets.history.events = [
+      {
+        seq: '41',
+        action_type: 'identify_risk',
+        actor_id: AUDREY,
+        actor_name: 'Audrey Lescure',
+        recorded_at: '2026-12-22T06:08:00.551Z',
+        reason: 'Late-delivery penalties (AERO-02)',
+      },
+      {
+        seq: '42',
+        action_type: 'grant_access',
+        actor_id: ADMIN,
+        recorded_at: '2026-12-22T06:08:00.585Z',
+        reason: null,
+      },
+    ];
+    return value;
+  }
+  /** The page above Technical details: what a person reads without asking for more. */
+  const readable = (html: string) => html.slice(0, html.indexOf('data-overview="technical"'));
+  const technicalDetails = (html: string) =>
+    html.slice(html.indexOf('data-overview="technical"'), html.indexOf('</details>'));
+
+  it('heads the page with the title, then kind and state in words, then the verification chip', () => {
+    const html = render(riskView());
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    const title = header.indexOf('Pénalités de retard Aeronord');
+    const standing = header.indexOf('Risk · Identified · Confidential');
+    const chip = header.indexOf(UNVERIFIED_CHIP);
+    expect(title).toBeGreaterThan(-1);
+    expect(standing).toBeGreaterThan(title);
+    expect(chip).toBeGreaterThan(standing);
+  });
+
+  it('writes history as sentences, with the instant kept in <time dateTime>', () => {
+    const html = render(riskView());
+    expect(readable(html)).toContain(
+      'Audrey Lescure identified it · <time dateTime="2026-12-22T06:08:00.551Z">22 Dec 2026, 06:08 UTC</time>',
+    );
+    // An actor the API could not name to this reader is "Someone", never their id.
+    expect(readable(html)).toContain('Someone granted access · <time');
+  });
+
+  it('shows each field once and keeps every code, id, grant and digest out of the readable page', () => {
+    const html = render(riskView());
+    const page = readable(html);
+    expect(page.match(/>Severity</g)).toHaveLength(1);
+    expect(page.match(/>Risk kind</g)).toHaveLength(1);
+    for (const raw of [
+      'identify_risk',
+      'grant_access',
+      'engineering.risk',
+      'access_grant',
+      'Capability',
+      'Principal kind',
+      SUBJECT,
+      AUDREY,
+      ADMIN,
+      GRANT,
+      'p'.repeat(64),
+      'c'.repeat(64),
+      'Projection',
+    ]) {
+      expect(page, raw).not.toContain(raw);
+    }
+  });
+
+  it('puts them all under one closed Technical details at the bottom', () => {
+    const html = render(riskView());
+    expect(html.match(/<details/g)).toHaveLength(1);
+    expect(html).toContain(
+      '<details class="kf-explainer kf-doc-section" data-overview="technical">',
+    );
+    expect(html.indexOf('</details>')).toBe(html.lastIndexOf('</details>'));
+    expect(html.slice(html.indexOf('</details>'))).toBe('</details></main>');
+    const technical = technicalDetails(html);
+    for (const raw of [
+      'identify_risk',
+      'grant_access',
+      AUDREY,
+      ADMIN,
+      GRANT,
+      'org.access_grant.scope_object_id[0].capability',
+      '2026-12-22T06:08:00.551Z',
+      `Projection <code>${'p'.repeat(64)}</code> over corpus`,
+      'c'.repeat(64),
+    ]) {
+      expect(technical, raw).toContain(raw);
+    }
+    // The record's own row, repeated by the payload under `engineering.risk.id`, is not repeated.
+    expect(technical).not.toContain('engineering.risk.id');
   });
 });

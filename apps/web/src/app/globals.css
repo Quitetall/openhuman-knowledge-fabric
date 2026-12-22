@@ -836,7 +836,34 @@ pre {
   margin: 0 0 calc(var(--kf-space) * 0.5);
 }
 
+/* A record's fields (the Object View): label beside value, stacked at phone width. */
+.kf-fields {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: calc(var(--kf-space) * 0.35) calc(var(--kf-space) * 1.25);
+  margin: 0 0 var(--kf-space);
+  line-height: var(--kf-leading-list);
+}
+
+.kf-fields dt {
+  color: var(--kf-muted);
+  font-size: var(--kf-size-small);
+}
+
+.kf-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 30rem) {
+  .kf-fields {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .kf-fields dd {
+    margin-bottom: calc(var(--kf-space) * 0.5);
+  }
   .kf-record {
     grid-template-columns: minmax(0, 1fr);
   }
