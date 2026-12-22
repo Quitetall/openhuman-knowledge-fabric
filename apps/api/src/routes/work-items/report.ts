@@ -15,7 +15,7 @@ import {
   type WorkPerson,
 } from '@kf/work-post';
 import type { ReportRow } from './queries.js';
-import { oneLine } from './sentences.js';
+import { actClause, oneLine } from './sentences.js';
 
 /** A note in the report is one line, cut here. */
 const NOTE_CHARS = 280;
@@ -55,12 +55,23 @@ export function buildReport(
         assignee: person(r.assignee_id, r.assignee_name),
         evidence: r.evidence,
         latest:
-          r.note === null || r.note_at === null
+          r.note_act === null || r.note_at === null
             ? null
             : {
                 at: new Date(r.note_at).toISOString(),
                 actor: person(r.note_actor_id, r.note_actor_name),
-                text: truncate(oneLine(r.note), NOTE_CHARS),
+                text: truncate(
+                  actClause({
+                    actionType: r.note_act,
+                    actorName: r.note_actor_name,
+                    parameters: r.note_parameters ?? {},
+                    reason: r.note_reason,
+                    agent: r.note_agent,
+                    assigneeName: r.note_assignee_name,
+                    duplicateRef: null,
+                  }),
+                  NOTE_CHARS,
+                ),
               },
       })),
     closedItems: closed

@@ -274,10 +274,18 @@ export interface ReportRow extends Record<string, unknown> {
   readonly note_at: Date | null;
   readonly note_actor_id: string | null;
   readonly note_actor_name: string | null;
-  readonly note: string | null;
+  /** The act behind `latest`: what `actSentence` needs to say it. Null with no such act. */
+  readonly note_act: string | null;
+  readonly note_parameters: Record<string, unknown> | null;
+  readonly note_reason: string | null;
+  readonly note_agent: string | null;
+  readonly note_assignee_name: string | null;
 }
 
-/** Every item of a list with what the report says of it, and an open item's latest note. */
+/**
+ * Every item of a list with what the report says of it, and an open item's latest act that
+ * carries text a reader needs: a note, a reopen reason, a withdraw reason or close evidence.
+ */
 export async function reportRows(tx: Tx, listId: string): Promise<ReportRow[]> {
   return tx.query<ReportRow>(
     `select /* work-items.report */ i.id, i.number, o.title, i.category,
@@ -286,23 +294,32 @@ export async function reportRows(tx: Tx, listId: string): Promise<ReportRow[]> {
             i.assignee_id, ap.display_name as assignee_name,
             i.closed_by as closed_by_id, cp.display_name as closed_by_name,
             n.recorded_at as note_at, n.actor_id as note_actor_id,
-            np.display_name as note_actor_name, n.note
+            np.display_name as note_actor_name, n.action_type as note_act,
+            n.parameters as note_parameters, n.reason as note_reason,
+            n.agent_participation as note_agent, nap.display_name as note_assignee_name
        from work.work_item i
        join core.object o on o.id = i.id
        left join work.work_item dup on dup.id = i.duplicate_of
        left join org.person ap on ap.id = i.assignee_id
        left join org.person cp on cp.id = i.closed_by
        left join lateral (
-         select a.recorded_at, a.actor_id, a.parameters->>'note' as note
+         select a.recorded_at, a.actor_id, a.action_type, a.parameters, a.reason,
+                a.agent_participation
            from core.action a
           where o.lifecycle_state = 'open'
             and a.target_ids @> array[i.id] and a.result_status = 'applied'
-            and a.action_type = 'update_work_item'
-            and nullif(btrim(a.parameters->>'note'), '') is not null
+            and ((a.action_type = 'update_work_item'
+                  and nullif(btrim(a.parameters->>'note'), '') is not null)
+              or (a.action_type = 'reopen_work_item'
+                  and nullif(btrim(a.reason), '') is not null)
+              or (a.action_type = 'close_work_item'
+                  and nullif(btrim(a.parameters->>'evidence'), '') is not null))
           order by a.recorded_at desc, a.id desc
           limit 1
        ) n on true
        left join org.person np on np.id = n.actor_id
+       left join org.person nap on nap.id = case when n.action_type = 'update_work_item'
+                                       then nullif(n.parameters->>'assignee', '')::uuid end
       where i.list_id = $1
       order by i.number`,
     [listId],

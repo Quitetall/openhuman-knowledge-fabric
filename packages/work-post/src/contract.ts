@@ -120,7 +120,11 @@ export interface WorkListReport {
     readonly location: string | null;
     readonly assignee: WorkPerson | null;
     readonly evidence: string | null;
-    /** The latest note, if anyone noted anything. */
+    /**
+     * The latest act that carries text the reader needs (a note, a reopen reason, a withdraw
+     * reason or close evidence), as the history says it without its actor ("reopened it: wrong
+     * pin"); null when none did.
+     */
     readonly latest: {
       readonly at: string;
       readonly actor: WorkPerson | null;

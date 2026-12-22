@@ -30,6 +30,8 @@ import { attestationFor, issueAttestation, withTransaction, type Tx } from '@kf/
 import { createFabricDispatcher, fabricDispatcherOptions } from '@kf/orchestrator';
 import { createControlledObject } from '@kf/record-atoms';
 import { actionRejectionBody } from '../../apps/api/src/routes/actions/errors.js';
+import { reportRows } from '../../apps/api/src/routes/work-items/queries.js';
+import { buildReport } from '../../apps/api/src/routes/work-items/report.js';
 import { runDeclareAgent } from '../../apps/api/src/admin/declare-agent.js';
 import { bindReader, seedFixtures, startHarness, type Fixtures, type Harness } from './harness.js';
 import { enrolPerson } from './people.js';
@@ -244,6 +246,29 @@ describe('a work item moves open ⇄ closed, one act per move', () => {
       ),
     );
     expect(recorded.note).toBe('Asked the vendor.');
+  });
+});
+
+describe('the report’s Latest is the newest act that carries text', () => {
+  it('shows a reopened item its reason, and a later note replaces it', async () => {
+    const { id } = await openItem(member, soma, { title: 'Latest line probe' });
+    const latest = async () => {
+      const rows = await withTransaction(h.adminPool, (tx) => reportRows(tx, soma));
+      const report = buildReport({ key: 'SOMA', title: 'T' }, rows, new Date());
+      return report.openItems.find(
+        (i) => i.ref === `SOMA-${String(rows.find((r) => r.id === id)!.number)}`,
+      )!.latest;
+    };
+    expect(await latest()).toBeNull();
+    await act(member, 'update_work_item', [id], { note: 'first look' });
+    expect((await latest())!.text).toBe('noted: first look');
+    await act(member, 'close_work_item', [id], { evidence: 'MEASURED: fixed' });
+    await act(reviewer(), 'reopen_work_item', [id], {}, 'wrong pin');
+    expect((await latest())!.text).toBe('reopened it: wrong pin');
+    await act(member, 'update_work_item', [id], { category: 'a' });
+    expect((await latest())!.text).toBe('reopened it: wrong pin');
+    await act(member, 'update_work_item', [id], { note: 'pin 3 rechecked' });
+    expect((await latest())!.text).toBe('noted: pin 3 rechecked');
   });
 });
 

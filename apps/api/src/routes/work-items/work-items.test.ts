@@ -148,7 +148,11 @@ describe('the report', () => {
     note_at: null,
     note_actor_id: null,
     note_actor_name: null,
-    note: null,
+    note_act: null,
+    note_parameters: null,
+    note_reason: null,
+    note_agent: null,
+    note_assignee_name: null,
     ...over,
   });
 
@@ -177,7 +181,8 @@ describe('the report', () => {
           note_at: new Date('2026-12-22T13:58:00Z'),
           note_actor_id: 's',
           note_actor_name: 'Sophie Pélissier',
-          note: 'Rev B unchanged',
+          note_act: 'update_work_item',
+          note_parameters: { note: 'Rev B unchanged' },
         }),
         row({ number: 4, category: 'B', title: 'GDTs in series' }),
         row({ number: 2, category: 'C', title: 'Bleed resistor' }),
@@ -198,7 +203,7 @@ describe('the report', () => {
       '## Open',
       '- **SOMA-3** · A · U55 supply reversed — at U55.2 · @Pauline Besson',
       '  Evidence: DATASHEET: p3',
-      '  Latest: Sophie Pélissier, 22 Dec 13:58 — Rev B unchanged',
+      '  Latest: Sophie Pélissier, 22 Dec 13:58 — noted: Rev B unchanged',
       '- **SOMA-4** · B · GDTs in series',
       '- **SOMA-2** · C · Bleed resistor',
       '',
@@ -209,6 +214,35 @@ describe('the report', () => {
       '- SOMA-5 → duplicate of SOMA-4 · SOMA-9 withdrawn: not a defect',
       '',
     ]);
+  });
+
+  it('shows a reopened item its reason, and a note after a reopen wins', () => {
+    const latestOf = (over: Partial<ReportRow>): string[] =>
+      reportMarkdown(
+        buildReport({ key: 'SOMA', title: 'T' }, [row({ number: 4, ...over })], new Date(0)),
+      )
+        .split('\n')
+        .filter((l) => l.startsWith('  Latest:'));
+    expect(
+      latestOf({
+        note_at: new Date('2026-12-22T12:24:00Z'),
+        note_actor_id: 'm',
+        note_actor_name: 'Mathieu Roux',
+        note_act: 'reopen_work_item',
+        note_reason: 'wrong pin',
+      }),
+    ).toEqual(['  Latest: Mathieu Roux, 22 Dec 12:24 — reopened it: wrong pin']);
+    // The query returns the newest text-bearing act, so a note after the reopen is what arrives.
+    expect(
+      latestOf({
+        note_at: new Date('2026-12-22T12:40:00Z'),
+        note_actor_id: 's',
+        note_actor_name: 'Sophie Pélissier',
+        note_act: 'update_work_item',
+        note_parameters: { note: 'pin 3 rechecked' },
+      }),
+    ).toEqual(['  Latest: Sophie Pélissier, 22 Dec 12:40 — noted: pin 3 rechecked']);
+    expect(latestOf({})).toEqual([]);
   });
 
   it('says none for an empty section', () => {

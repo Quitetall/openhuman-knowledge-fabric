@@ -97,7 +97,11 @@ const OTHER_ACTS: Readonly<Record<string, string>> = {
 
 /** "Sophie Pélissier closed it as fixed: Rev B U55.5 on +5V_ISO" */
 export function actSentence(facts: ActFacts): string {
-  const actor = facts.actorName ?? 'Someone';
+  return `${facts.actorName ?? 'Someone'} ${actClause(facts)}`;
+}
+
+/** What an act says without its actor: "closed it as fixed: Rev B U55.5 on +5V_ISO". */
+export function actClause(facts: ActFacts): string {
   let what: string;
   switch (facts.actionType) {
     case 'open_work_item':
@@ -128,7 +132,7 @@ export function actSentence(facts: ActFacts): string {
       what = OTHER_ACTS[facts.actionType] ?? `recorded ${facts.actionType.replace(/_/g, ' ')}`;
   }
   const via = facts.agent === null ? '' : ` (via ${facts.agent})`;
-  return `${actor} ${what}${via}`;
+  return `${what}${via}`;
 }
 
 /** The sentence a list row carries: the last act, cut to `LAST_CHANGE_CHARS`. */
