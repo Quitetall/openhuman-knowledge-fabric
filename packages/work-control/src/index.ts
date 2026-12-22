@@ -31,8 +31,10 @@ export {
   WORK_ITEM_MATERIALIZERS,
   WORK_ITEM_RECEIPTS,
   WORK_LIST_KEY,
+  duplicateChain,
   parseWorkItemRef,
   workItemRef,
+  type DuplicateLink,
   type WorkItemCategory,
   type WorkItemResolution,
 } from './internal/work-items.js';
