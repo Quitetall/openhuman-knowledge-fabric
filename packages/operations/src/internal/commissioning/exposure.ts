@@ -69,6 +69,17 @@ function isLoopback(address: string): boolean {
   return /^127\./.test(address) || address === '::1' || /^::ffff:127\./.test(address);
 }
 
+/**
+ * The IPv4 address an IPv4-mapped IPv6 socket is bound to, or the address unchanged. A socket
+ * on `::ffff:100.127.112.4` accepts exactly what one on `100.127.112.4` accepts: Java binds
+ * that way on a dual-stack host, and Keycloak on kf-vps-1 (2026-12-23) was named as public
+ * although it listened on the tailnet address alone.
+ */
+function unmapped(address: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  return mapped === null ? address : mapped[1]!;
+}
+
 export interface ExposurePolicy {
   /** The private addresses people reach the host through. */
   readonly privateAddresses: readonly string[];
@@ -87,7 +98,7 @@ export function exposedSockets(
   const allowed = new Set(policy.allowed.map((a) => a.toLowerCase()));
   return sockets.filter((socket) => {
     if (isLoopback(socket.address)) return false;
-    if (privateAddresses.has(socket.address)) return false;
+    if (privateAddresses.has(unmapped(socket.address).toLowerCase())) return false;
     if (
       socket.device !== null &&
       (socket.device === 'lo' || socket.device === policy.privateInterface)
