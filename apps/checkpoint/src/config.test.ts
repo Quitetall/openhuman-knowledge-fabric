@@ -95,6 +95,30 @@ describe('the external anchor', () => {
     expect(missingAnchor(base, anchor)).toBeUndefined();
     expect(() => anchorConfig({ ...base, CHECKPOINT_S3_SECRET_ACCESS_KEY: 'inline' })).toThrow();
   });
+
+  // kf-vps-1, 2026-12-23: B2 refused `If-None-Match: *` with NotImplemented on the first run.
+  it('writes create-only by default, and check-then-write only when told to', () => {
+    const directory = trustDirectory({});
+    const secret = join(directory, 'secret');
+    writeFileSync(secret, 'anchor-secret\n', { mode: 0o600 });
+    const base = {
+      NODE_ENV: 'production',
+      CHECKPOINT_S3_ENDPOINT: 'https://s3.us-east-005.backblazeb2.com',
+      CHECKPOINT_S3_ACCESS_KEY_ID: 'kf-checkpoint',
+      CHECKPOINT_S3_SECRET_ACCESS_KEY_FILE: secret,
+    };
+    expect(anchorConfig(base)?.conditionalCreate).toBe(true);
+    expect(
+      anchorConfig({ ...base, CHECKPOINT_S3_CONDITIONAL_CREATE: 'true' })?.conditionalCreate,
+    ).toBe(true);
+    expect(
+      anchorConfig({ ...base, CHECKPOINT_S3_CONDITIONAL_CREATE: 'false' })?.conditionalCreate,
+    ).toBe(false);
+    // A typo must not silently pick either behaviour.
+    expect(() => anchorConfig({ ...base, CHECKPOINT_S3_CONDITIONAL_CREATE: 'no' })).toThrow(
+      /must be true or false/,
+    );
+  });
 });
 
 describe('the shipped signer uses these refusals', () => {

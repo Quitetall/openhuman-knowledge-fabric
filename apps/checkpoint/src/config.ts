@@ -89,6 +89,14 @@ export interface AnchorConfig {
   readonly accessKeyId: string;
   readonly secretAccessKey: string;
   readonly bucket: string;
+  /**
+   * `CHECKPOINT_S3_CONDITIONAL_CREATE=false` writes the anchor with check-then-write instead of
+   * `If-None-Match: *`. Backblaze B2 answers that header with NotImplemented ("A header you
+   * provided implies functionality that is not implemented"), so on B2 every run signed into
+   * the database, failed the anchor write, and paged. The checkpoint key is content-addressed
+   * by its sequence, so a racing second writer could only write the same signed bytes.
+   */
+  readonly conditionalCreate: boolean;
 }
 
 /**
@@ -113,7 +121,16 @@ export function anchorConfig(env: Env): AnchorConfig | undefined {
       allowInline: !isProduction(env),
     }),
     bucket: env['CHECKPOINT_S3_BUCKET'] ?? 'kf-audit',
+    conditionalCreate: conditionalCreate(env['CHECKPOINT_S3_CONDITIONAL_CREATE']),
   };
+}
+
+function conditionalCreate(value: string | undefined): boolean {
+  if (value === undefined || value === '' || value === 'true') return true;
+  if (value === 'false') return false;
+  throw new Error(
+    `CHECKPOINT_S3_CONDITIONAL_CREATE must be true or false, not ${JSON.stringify(value)}`,
+  );
 }
 
 /**
