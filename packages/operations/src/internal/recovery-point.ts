@@ -7,7 +7,8 @@ import type { Tx } from '@kf/database';
  * Without continuous archiving the newest recoverable moment is the newest backup, so the
  * recovery point is that backup's age. With it, a base backup plus the WAL archived since
  * recovers to the last archived segment, and the recovery point is how long ago the oldest
- * UNARCHIVED write happened — zero on a quiet server whose current segment holds nothing.
+ * UNARCHIVED write happened — zero on a quiet server whose current segment holds nothing, and
+ * at most archive_timeout while the only open segment is the one after the last archived.
  *
  * The archive is only counted when every link of that chain is recorded or measured here:
  * the objective requires it, archive_mode is on, its last attempt succeeded, and a base
@@ -29,6 +30,10 @@ export interface ArchiveState {
   readonly lastFailedAt: Date | null;
   /** Bytes of WAL written past the end of the last archived segment; null when not computable. */
   readonly unarchivedBytes: number | null;
+  /** wal_segment_size, in bytes. */
+  readonly segmentBytes: number;
+  /** archive_timeout, in seconds; 0 when it is off. */
+  readonly archiveTimeoutSeconds: number;
 }
 
 export interface RecoveryPointInput {
@@ -74,10 +79,27 @@ export function recoveryPoint(input: RecoveryPointInput): RecoveryPoint {
   // Nothing written past the last archived segment: everything committed is in the archive.
   // Otherwise the oldest unarchived write is no older than the last successful archive, which
   // is the conservative reading (it ignores the few seconds an upload takes).
+  const sinceArchive = Math.max(
+    0,
+    Math.floor((input.now.getTime() - archive.lastArchivedAt.getTime()) / 1000),
+  );
+  // A quiet server is never empty past its last segment: checkpoint and standby-snapshot
+  // records keep landing there, and PostgreSQL does not close a segment for them. It does close
+  // one for any other record — every commit — once archive_timeout has passed since the last
+  // switch (checkpointer.c, CheckArchiveTimeout). So while the open segment is the one right
+  // after the last archived, with nothing closed waiting, no commit in it is older than
+  // archive_timeout. Without this, the reading above grew by a minute a minute on an idle host
+  // and failed the objective with nothing at risk (kf-vps-1, 2026-12-23: "684 minutes").
+  const onlyOpenSegment =
+    archive.unarchivedBytes !== null &&
+    archive.unarchivedBytes < archive.segmentBytes &&
+    archive.archiveTimeoutSeconds > 0;
   const archiveAge =
     archive.unarchivedBytes === 0
       ? 0
-      : Math.max(0, Math.floor((input.now.getTime() - archive.lastArchivedAt.getTime()) / 1000));
+      : onlyOpenSegment
+        ? Math.min(sinceArchive, archive.archiveTimeoutSeconds)
+        : sinceArchive;
   return archiveAge < input.backupAgeSeconds
     ? { ageSeconds: archiveAge, basis: 'archive' }
     : byBackup;
@@ -90,6 +112,8 @@ export async function archiveState(tx: Tx): Promise<ArchiveState> {
     last_archived: Date | null;
     last_failed: Date | null;
     unarchived: string | null;
+    segment_bytes: string;
+    archive_timeout_seconds: string;
   }>(
     // A plain segment name is TTTTTTTT LLLLLLLL SSSSSSSS: timeline, then the log and segment
     // numbers whose product with the segment size is its start LSN. A .backup, .history or
@@ -103,7 +127,9 @@ export async function archiveState(tx: Tx): Promise<ArchiveState> {
                   ('x' || substr(a.last_archived_wal, 9, 8))::bit(32)::bigint * 4294967296
                   + (('x' || substr(a.last_archived_wal, 17, 8))::bit(32)::bigint + 1) * s.seg
                 )::numeric))::text
-            end as unarchived
+            end as unarchived,
+            s.seg::text as segment_bytes,
+            (select setting from pg_settings where name = 'archive_timeout') as archive_timeout_seconds
        from pg_stat_archiver a
       cross join (select setting::bigint as seg from pg_settings
                    where name = 'wal_segment_size') s`,
@@ -113,6 +139,8 @@ export async function archiveState(tx: Tx): Promise<ArchiveState> {
     lastArchivedAt: row.last_archived,
     lastFailedAt: row.last_failed,
     unarchivedBytes: row.unarchived === null ? null : Number(row.unarchived),
+    segmentBytes: Number(row.segment_bytes),
+    archiveTimeoutSeconds: Number(row.archive_timeout_seconds),
   };
 }
 

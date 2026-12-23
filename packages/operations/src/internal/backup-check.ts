@@ -243,4 +243,6 @@ const NO_ARCHIVE = {
   lastArchivedAt: null,
   lastFailedAt: null,
   unarchivedBytes: null,
+  segmentBytes: 16 * 1024 * 1024,
+  archiveTimeoutSeconds: 0,
 } as const;

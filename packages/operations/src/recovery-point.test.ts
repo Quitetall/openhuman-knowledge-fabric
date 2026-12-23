@@ -21,6 +21,8 @@ const healthy: RecoveryPointInput = {
     lastArchivedAt: minutesAgo(4),
     lastFailedAt: null,
     unarchivedBytes: 8192,
+    segmentBytes: 16 * 1024 * 1024,
+    archiveTimeoutSeconds: 300,
   },
   offsiteBaseBackupAgeSeconds: 9 * 3600,
   now,
@@ -39,9 +41,47 @@ describe('recoveryPoint', () => {
     expect(recoveryPoint(quiet)).toEqual({ ageSeconds: 0, basis: 'archive' });
   });
 
+  // kf-vps-1, 2026-12-23: idle since its last segment closed, a few hundred bytes of
+  // checkpoint and standby records in the open one, and the check failed at 684 minutes.
+  it('bounds a quiet server by archive_timeout while only the open segment is unarchived', () => {
+    const idle = {
+      ...healthy,
+      archive: { ...healthy.archive, lastArchivedAt: minutesAgo(300), unarchivedBytes: 272 },
+    };
+    expect(recoveryPoint(idle)).toEqual({ ageSeconds: 300, basis: 'archive' });
+  });
+
+  it('is not bounded once a closed segment is waiting to be archived', () => {
+    const waiting = {
+      ...healthy,
+      archive: {
+        ...healthy.archive,
+        lastArchivedAt: minutesAgo(300),
+        unarchivedBytes: 16 * 1024 * 1024 + 272,
+      },
+    };
+    expect(recoveryPoint(waiting)).toEqual({ ageSeconds: 18_000, basis: 'archive' });
+  });
+
+  it('is not bounded when archive_timeout is off', () => {
+    const untimed = {
+      ...healthy,
+      archive: {
+        ...healthy.archive,
+        lastArchivedAt: minutesAgo(300),
+        unarchivedBytes: 272,
+        archiveTimeoutSeconds: 0,
+      },
+    };
+    expect(recoveryPoint(untimed)).toEqual({ ageSeconds: 18_000, basis: 'archive' });
+  });
+
   it('reads an unknown unarchived amount conservatively, from the last archive', () => {
-    const unknown = { ...healthy, archive: { ...healthy.archive, unarchivedBytes: null } };
-    expect(recoveryPoint(unknown)).toEqual({ ageSeconds: 240, basis: 'archive' });
+    const unknown = {
+      ...healthy,
+      archive: { ...healthy.archive, lastArchivedAt: minutesAgo(300), unarchivedBytes: null },
+    };
+    expect(recoveryPoint(unknown)).toEqual({ ageSeconds: 18_000, basis: 'archive' });
   });
 
   it('uses the backup alone when the objective does not require PITR', () => {
