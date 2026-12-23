@@ -312,3 +312,37 @@ describe('boot order and clean stops (KF-WAR-0001 rehearsal)', () => {
     expect(web.get('Service')?.get('SuccessExitStatus') ?? []).toContain('143');
   });
 });
+
+describe('a start cannot race its own credentials', () => {
+  it('no unit with credentials and ExecStartPost= is Type=simple', () => {
+    // Under Type=simple, PID 1 runs ExecStartPost= at once, while the main process is still
+    // setting up its credentials directory; systemd 257 warns of exactly this combination. On
+    // kf-vps-1 (2026-12-22) kf-objects.service failed its start with 243/CREDENTIALS, ready.sh
+    // waited its full 120 s on a binary that never ran, and OnFailure= paged the owner.
+    // Type=exec holds ExecStartPost= until the main binary has been executed.
+    const credentialKeys = [
+      'LoadCredential',
+      'LoadCredentialEncrypted',
+      'SetCredential',
+      'SetCredentialEncrypted',
+      'ImportCredential',
+    ];
+    const offenders: string[] = [];
+    let seen = 0;
+    for (const unit of units('.service')) {
+      const service = unit.sections.get('Service');
+      if (service === undefined) continue;
+      const credentials = credentialKeys.some((key) => (service.get(key) ?? []).length > 0);
+      const post = (service.get('ExecStartPost') ?? []).length > 0;
+      if (!credentials || !post) continue;
+      seen += 1;
+      const type = (service.get('Type') ?? ['simple']).at(-1);
+      if (type === 'simple') offenders.push(unit.name);
+    }
+    expect(
+      seen,
+      'no unit combines credentials and ExecStartPost=: the check is vacuous',
+    ).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+});
