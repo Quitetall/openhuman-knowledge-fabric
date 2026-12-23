@@ -1197,6 +1197,24 @@ describe('public exposure', () => {
     ]);
   });
 
+  // kf-vps-1, 2026-12-23: Keycloak (Java) bound the tailnet address in IPv4-mapped form.
+  it('clears a private IPv4 address in IPv4-mapped form, and only a private one', async () => {
+    const { exposedSockets, parseSocketList } =
+      await import('./internal/commissioning/exposure.js');
+    const { sockets } = parseSocketList(
+      [
+        'tcp LISTEN 0 50 [::ffff:100.101.102.103]:8444 *:*',
+        'tcp LISTEN 0 50 [::FFFF:100.101.102.103]:8445 *:*',
+        'tcp LISTEN 0 50 [::ffff:203.0.113.7]:8444 *:*',
+        'tcp LISTEN 0 50 [::ffff:0.0.0.0]:8446 *:*',
+      ].join('\n'),
+    );
+    expect(exposedSockets(sockets, policy).map((s) => `${s.protocol} ${s.raw}`)).toEqual([
+      'tcp [::ffff:203.0.113.7]:8444',
+      'tcp [::ffff:0.0.0.0]:8446',
+    ]);
+  });
+
   it('finds a listener planted on 0.0.0.0, with the real ss, and not one on loopback', async () => {
     const { publicExposure } = await import('./internal/commissioning/exposure.js');
     const planted = createServer();
