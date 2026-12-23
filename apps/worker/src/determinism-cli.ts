@@ -28,6 +28,22 @@ export function determinismLimit(argv: readonly string[]): number {
   return limit;
 }
 
+/**
+ * The outcome on a host with no Liminal setting. Such a host compiles nothing through Liminal,
+ * so it records no compilation run, and a re-run with nothing to re-run passes and says so
+ * (kf-vps-1, 2026-12-23: the weekly timer otherwise failed and paged on a host that had never
+ * compiled). Recorded successes it cannot re-run are a different matter: refused, by count.
+ */
+export function withoutCompiler(recorded: number): string {
+  if (recorded === 0) {
+    return 'compiler determinism: no Liminal compiler is configured on this host, and no recorded compilation to re-run';
+  }
+  throw new Error(
+    `document compilation is not configured on this host (no LIMINAL_* setting), so ` +
+      `${String(recorded)} recorded compilation(s) cannot be re-run`,
+  );
+}
+
 async function main(): Promise<void> {
   const limit = determinismLimit(process.argv.slice(2));
   const connectionString = workerDatabaseUrl();
@@ -35,15 +51,18 @@ async function main(): Promise<void> {
   const pool = createPool({ connectionString, maxConnections: 2 });
   try {
     const environment = await compilerEnvironment(pool);
-    if (environment === undefined) {
-      throw new Error('document compilation is not configured on this host (no LIMINAL_* setting)');
-    }
     const sampled = await withTransaction(pool, (tx) =>
       tx.query<{ request_action_id: string }>(
         'select request_action_id from content.compilation_determinism_sample($1)',
         [limit],
       ),
     );
+    if (environment === undefined) {
+      process.stdout.write(
+        `${JSON.stringify({ level: 'info', msg: withoutCompiler(sampled.length), findings: [] })}\n`,
+      );
+      return;
+    }
     const report = await rerunRecordedCompilations({
       ...environment,
       actionIds: sampled.map((row) => row.request_action_id),
