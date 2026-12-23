@@ -37,11 +37,20 @@ if [ "${#TIMERS[@]}" -eq 0 ]; then
   exit 1
 fi
 
-# systemd prints `@<epoch>` with --timestamp=unix, and nothing for an event that never happened.
+# systemd prints nothing for an event that never happened. With --timestamp=unix it prints
+# `@<epoch>` for ActiveEnterTimestamp, but systemd 257 (Debian 13) still prints LastTriggerUSec
+# as a calendar time in the caller's zone, `Wed 2026-12-23 03:33:17 UTC`; the query below runs
+# with TZ=UTC so that zone is always UTC. Read as `@<epoch>`-only, every timer that had fired
+# looked as if it never had, and readiness failed on a healthy host (kf-vps-1, 2026-12-23).
+# Any other form fails loudly rather than reading as "never fired".
 epoch_of() {
   local value="$1"
   if [[ "$value" =~ ^@([0-9]+)$ ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
+  elif [[ "$value" =~ ^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\ ([0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2})\ UTC$ ]]; then
+    date -u -d "${BASH_REMATCH[2]}" +%s
+  elif [ -n "$value" ]; then
+    printf 'unreadable'
   fi
 }
 
@@ -66,9 +75,14 @@ for timer in "${TIMERS[@]}"; do
       LastTriggerUSec) last="$(epoch_of "$value")" ;;
       ActiveEnterTimestamp) since="$(epoch_of "$value")" ;;
     esac
-  done < <(systemctl show "$timer" --timestamp=unix \
+  done < <(TZ=UTC LC_ALL=C systemctl show "$timer" --timestamp=unix \
     --property=ActiveState,LastTriggerUSec,ActiveEnterTimestamp)
 
+  if [ "$last" = unreadable ] || [ "$since" = unreadable ]; then
+    echo "FAIL $timer: systemd reported a time in a form this check cannot read" >&2
+    failures=$((failures + 1))
+    continue
+  fi
   if [ "$state" != active ]; then
     echo "FAIL $timer: ${state:-unknown}, so its service is not being scheduled at all" >&2
     failures=$((failures + 1))
