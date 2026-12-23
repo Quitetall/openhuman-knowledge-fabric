@@ -8,7 +8,11 @@ StartLimitBurst=5
 OnFailure=kf-alert@%n.service
 
 [Service]
-Type=simple
+# exec, not simple: the service manager starts ExecStartPost= only once the store's binary has
+# been executed. Under simple it starts it at once, and both set up the credentials directory
+# at the same moment; on kf-vps-1 (systemd 257) that race failed the store's start with
+# 243/CREDENTIALS, and ready.sh then waited its full 120 s on a process that never ran.
+Type=exec
 # Its own identity, which owns the store's data and nothing else. Every byte and every filer
 # record is under /var/lib/kf-objects, which is what a backup or a restore of the store copies.
 User=kf-objects
