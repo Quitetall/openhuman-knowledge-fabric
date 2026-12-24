@@ -10,6 +10,9 @@
  *   - the voice note's record plays the recording in the page;
  *   - neither page scrolls sideways.
  *
+ * The capturer is a group director (`KF_RECORD_MEDIA_PERSONA`, default antoine.morel), who can
+ * read the internal records a capture makes.
+ *
  * Opt-in only (`KF_RECORD_MEDIA_LIVE=1`), like veracier-live.test.mjs: it needs a stack with the
  * Véracier sample loaded and the persona passwords on this machine. Passwords are read from the
  * personas file and typed into Keycloak's form; they are never logged or put in an assertion
@@ -30,7 +33,10 @@ const LIVE = process.env.KF_RECORD_MEDIA_LIVE === '1';
 const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
-const PERSONA = process.env.KF_VERACIER_CAPTURE_PERSONA ?? 'youssef.amrani';
+// A group director: reading organization-wide up to restricted covers the internal records a
+// capture makes. An entity-scoped person reads only `public` organization-wide, so the records
+// they capture are not theirs to open (reported; a question for the access model, not this page).
+const PERSONA = process.env.KF_RECORD_MEDIA_PERSONA ?? 'antoine.morel';
 const STEP_TIMEOUT = 30_000;
 
 function password(username) {

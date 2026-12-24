@@ -202,7 +202,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 
 `record-media` (mocked) and `record-media-live` (`KF_RECORD_MEDIA_LIVE=1`, the Véracier sample
 loaded) check that a photo shows and a voice note plays on its record at phone width; the live one
-records them from `/capture` as `youssef.amrani`.
+records them from `/capture` as `antoine.morel`.
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
