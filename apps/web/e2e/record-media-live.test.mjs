@@ -103,6 +103,24 @@ async function noSidewaysScroll(page, what) {
   assert.ok(overflow.scroll <= overflow.client, `${what} scrolls sideways`);
 }
 
+/** Wait for what a page should show; when it doesn't, say what the page showed instead. */
+async function shows(page, locator, what, timeout = 60_000) {
+  try {
+    await locator.waitFor({ timeout });
+  } catch (error) {
+    const path = new URL(page.url()).pathname;
+    const text = (
+      await page
+        .locator('body')
+        .innerText()
+        .catch(() => '')
+    ).replace(/\s+/g, ' ');
+    throw new Error(`${what} did not appear on ${path}; the page said: ${text.slice(0, 600)}`, {
+      cause: error,
+    });
+  }
+}
+
 test(
   'live: a phone capture’s photo is shown and its voice note plays on their records',
   {
@@ -137,7 +155,7 @@ test(
       await page.getByRole('button', { name: 'Stop recording' }).click();
       await page.locator('audio').waitFor();
       await page.getByRole('button', { name: 'Record observation' }).click();
-      await page.locator('[data-observation]').waitFor({ timeout: 60_000 });
+      await shows(page, page.locator('[data-observation]'), 'the recorded observation');
 
       const photoHref = await page.locator('[data-attached="photo"] a').getAttribute('href');
       const voiceHref = await page.locator('[data-attached="voice"] a').getAttribute('href');
@@ -146,7 +164,7 @@ test(
 
       await page.goto(`${WEB}${photoHref}`);
       const img = page.locator('[data-media-preview="photo"] img');
-      await img.waitFor({ timeout: 60_000 });
+      await shows(page, img, 'the photo');
       await page.waitForFunction(
         () => document.querySelector('[data-media-preview="photo"] img')?.complete === true,
       );
@@ -175,7 +193,7 @@ test(
 
       await page.goto(`${WEB}${voiceHref}`);
       const audio = page.locator('[data-media-preview="voice"] audio');
-      await audio.waitFor({ timeout: 60_000 });
+      await shows(page, audio, 'the voice note’s player');
       const played = await audio.evaluate(
         (element) =>
           new Promise((resolve, reject) => {
