@@ -60,8 +60,25 @@ function memoryStore(): ConnectionStore & {
   const connections = new Map<string, Connection>();
   const delegations = new Map<string, Delegation>();
   let chain = Promise.resolve();
+  let locked = false;
+  // A transaction, as PostgreSQL gives one: what `work` changed is kept only if it resolves, and
+  // undone if it throws. Without this the store forgave an update thrown away by a rollback.
+  const transaction =
+    <T>(work: () => Promise<T>) =>
+    async (): Promise<T> => {
+      const before = { connections: new Map(connections), delegations: new Map(delegations) };
+      try {
+        return await work();
+      } catch (error: unknown) {
+        connections.clear();
+        for (const [k, v] of before.connections) connections.set(k, v);
+        delegations.clear();
+        for (const [k, v] of before.delegations) delegations.set(k, v);
+        throw error;
+      }
+    };
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const run = chain.then(work);
+    const run = chain.then(transaction(work));
     chain = run.then(
       () => undefined,
       () => undefined,
@@ -98,14 +115,16 @@ function memoryStore(): ConnectionStore & {
     withDelegation: (id, work) =>
       serial(() => work(delegations.get(id)!, (change) => patch(id, change))),
     listFor: (subject) =>
-      Promise.resolve(
-        [...connections.values()]
-          .filter((c) => c.subject === subject)
-          .map((connection) => ({
-            connection,
-            delegation: delegations.get(connection.delegationId)!,
-          })),
-      ),
+      locked
+        ? Promise.reject(new Error('listFor called under the person’s lock'))
+        : Promise.resolve(
+            [...connections.values()]
+              .filter((c) => c.subject === subject)
+              .map((connection) => ({
+                connection,
+                delegation: delegations.get(connection.delegationId)!,
+              })),
+          ),
     forPerson: (subject, agentClientId, work) =>
       serial(() => {
         const live = [...delegations.values()].find(
@@ -154,8 +173,19 @@ function memoryStore(): ConnectionStore & {
                 (c) => c.delegationId === delegationId && c.revokedAt === undefined,
               ).length,
             ),
+          unrevokedConnections: () =>
+            Promise.resolve(
+              [...connections.values()].filter(
+                (c) => c.subject === subject && c.revokedAt === undefined,
+              ).length,
+            ),
         };
-        return work(live, ops);
+        // The person's lock is held: a call back into the store here would need a second pool
+        // connection, which deadlocks once the pool is exhausted. Refuse it, as that pool would.
+        locked = true;
+        return work(live, ops).finally(() => {
+          locked = false;
+        });
       }),
   };
 }
@@ -429,6 +459,21 @@ describe('the broker', () => {
     expect(r.identity.state.refreshes).toBe(refreshes);
   });
 
+  it('records the end when the provider answers for somebody else, and ends that grant', async () => {
+    const { token } = await r.manager.create(PERSON, request());
+    r.identity.state.subject = 'somebody-else';
+    r.clock.now += 300_000; // past the cached access token: the next request refreshes
+    const refusal = await r.broker.resolve(`Bearer ${token}`).catch((e: unknown) => e);
+    expect((refusal as ConnectionRefused).code).toBe('connection_expired');
+    const row = [...r.store.delegations.values()][0]!;
+    // Committed, not rolled back with the refusal: the next request does not ask again.
+    expect(row.endReason).toBe('expired');
+    expect(r.identity.state.ended).toHaveLength(1);
+    const refreshes = r.identity.state.refreshes;
+    await r.broker.resolve(`Bearer ${token}`).catch(() => undefined);
+    expect(r.identity.state.refreshes).toBe(refreshes);
+  });
+
   it('gives one answer for an unknown id and a wrong secret', async () => {
     const { token } = await r.manager.create(PERSON, request());
     const parsed = parseConnectionToken(token)!;
@@ -506,6 +551,17 @@ describe('an assistant never exceeds its person', () => {
     expect((refusal as ManageRefused).status).toBe(502);
     expect((refusal as ManageRefused).message).toMatch(/sign out, sign in again/);
     expect(r.store.connections.size).toBe(0);
+  });
+
+  it('ends the redeemed grant whatever fails after it, the store included', async () => {
+    const r2 = rig();
+    r2.store.forPerson = () => Promise.reject(new Error('the database went away'));
+    await expect(r2.manager.create(PERSON, request())).rejects.toThrow('the database went away');
+    expect(r2.identity.state.ended).toHaveLength(1);
+    const r4 = rig();
+    r4.store.forPerson = () => Promise.reject(new Error('the database went away'));
+    await expect(r4.manager.renew(PERSON, request())).rejects.toThrow('the database went away');
+    expect(r4.identity.state.ended).toHaveLength(1);
   });
 
   it('lets nobody list or revoke another person’s connection', async () => {
@@ -620,6 +676,7 @@ describe('the hosted MCP endpoint', () => {
       person: { subjectOf: () => Promise.reject(new NotAPerson('none')) },
       perConnection: tokenBuckets({ burst: 5, perMinute: 60, now: () => r.clock.now }),
       failedPerAddress: tokenBuckets({ burst: 3, perMinute: 1, now: () => r.clock.now }),
+      managePerSubject: tokenBuckets({ burst: 4, perMinute: 1, now: () => r.clock.now }),
       log: (entry) => logs.push(entry),
       fetchImpl: fakeApi,
       httpPort: 0,
@@ -789,6 +846,66 @@ describe('the hosted MCP endpoint', () => {
     }
     expect(seen.slice(0, 5).every((s) => s === 200)).toBe(true);
     expect(seen.slice(5)).toEqual([429, 429]);
+  });
+
+  it('survives a request target that no URL parser accepts, on both listeners', async () => {
+    // `new URL('//', base)` throws, and Node's HTTP parser hands such a target to the listener;
+    // thrown there, it was an uncaught exception that took the process down.
+    const { connect } = await import('node:net');
+    const raw = (port: number, line: string) =>
+      new Promise<string>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write(
+            `${line}\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`,
+          );
+        });
+        let answer = '';
+        socket.on('data', (chunk: Buffer) => (answer += chunk.toString('latin1')));
+        socket.on('end', () => resolve(answer.split('\r\n', 1)[0] ?? ''));
+        socket.on('error', reject);
+      });
+    const mcpPort = (servers.mcp.address() as AddressInfo).port;
+    const managePort = (servers.manage.address() as AddressInfo).port;
+    for (const target of ['//', '//a@b', '//[']) {
+      expect(await raw(mcpPort, `POST ${target} HTTP/1.1`)).toMatch(/^HTTP\/1\.1 404 /);
+      expect(await raw(managePort, `GET ${target}connections HTTP/1.1`)).toMatch(
+        /^HTTP\/1\.1 404 /,
+      );
+    }
+    // And both still answer the next request.
+    expect((await fetch(base, { method: 'POST' })).status).toBe(401);
+    expect((await fetch(`http://127.0.0.1:${String(managePort)}/connections`)).status).toBe(401);
+  });
+
+  it('limits a person’s management calls', async () => {
+    const own = await startHosted({
+      apiUrl: new URL('http://127.0.0.1:9/'),
+      publicHostname: 'kf.example.test',
+      broker: r.broker,
+      manager: r.manager,
+      person: {
+        subjectOf: (t) =>
+          t === 'person-token' ? Promise.resolve(PERSON) : Promise.reject(new NotAPerson('no')),
+      },
+      perConnection: tokenBuckets({ burst: 5, perMinute: 60, now: () => r.clock.now }),
+      failedPerAddress: tokenBuckets({ burst: 3, perMinute: 1, now: () => r.clock.now }),
+      managePerSubject: tokenBuckets({ burst: 4, perMinute: 1, now: () => r.clock.now }),
+      log: (entry) => logs.push(entry),
+      httpPort: 0,
+      managePort: 0,
+    });
+    try {
+      const url = `http://127.0.0.1:${String((own.manage.address() as AddressInfo).port)}/connections`;
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        statuses.push(
+          (await fetch(url, { headers: { authorization: 'Bearer person-token' } })).status,
+        );
+      }
+      expect(statuses).toStrictEqual([200, 200, 200, 200, 429, 429]);
+    } finally {
+      await own.close();
+    }
   });
 
   it('answers only at /mcp, and only for its own host name', async () => {

@@ -112,6 +112,12 @@ export interface PersonOps {
   revoke(id: string, at: Date): Promise<boolean>;
   /** How many of a delegation's connections are not revoked. */
   liveConnections(delegationId: string): Promise<number>;
+  /**
+   * How many of the person's connections are not revoked, whatever their delegation. On the
+   * transaction `forPerson` holds: a second pool connection taken under the person's lock
+   * deadlocks once the pool is exhausted.
+   */
+  unrevokedConnections(): Promise<number>;
 }
 
 interface ConnectionRowDb extends Record<string, unknown> {
@@ -323,6 +329,14 @@ export function pgConnectionStore(pool: Pool): ConnectionStore {
               `select count(*)::int as n from org.agent_connection
                 where delegation_id = $1 and revoked_at is null`,
               [delegationId],
+            );
+            return row.n;
+          },
+          async unrevokedConnections() {
+            const row = await tx.one<{ n: number }>(
+              `select count(*)::int as n from org.agent_connection
+                where subject = $1 and revoked_at is null`,
+              [subject],
             );
             return row.n;
           },

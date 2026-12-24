@@ -82,56 +82,85 @@ export function connectionBroker(options: {
       connection.id,
     );
 
+  /**
+   * A fresh access token for `delegation`, refreshed under its row lock. A refusal that ends the
+   * delegation is RETURNED from the locked callback and thrown only after it commits: thrown
+   * inside, it rolled back the very update that recorded the end, so the next request asked the
+   * provider again with a refresh token it had already refused.
+   */
   async function refreshed(connection: Connection, delegation: Delegation): Promise<string> {
-    return options.store.withDelegation(delegation.id, async (row, update) => {
-      if (row.endedAt !== undefined || row.expiresAt.getTime() <= now()) {
-        if (row.endedAt === undefined) await update({ ended: 'expired' });
-        throw expired(connection, row);
-      }
-      const binding = { delegationId: row.id, subject: row.subject };
-      let refresh: string;
-      try {
-        refresh = options.sealer.open(row.sealed, binding);
-      } catch {
-        // A key that does not open it is a host problem, not the person's: never "expired".
-        throw new ConnectionRefused(
-          'identity_unavailable',
-          'Knowledge Fabric cannot use this connection right now. Ask the person who runs it.',
-          503,
-          connection.id,
-        );
-      }
-      let grant;
-      try {
-        grant = await options.identity.refresh(refresh);
-      } catch (error: unknown) {
-        if (error instanceof GrantRefused && error.kind === 'invalid_grant') {
-          await update({ ended: 'expired' });
-          throw expired(connection, { ...row, endedAt: new Date(now()) });
+    type Outcome =
+      | { readonly token: string; readonly until: number; readonly delegationId: string }
+      | { readonly refusal: ConnectionRefused; readonly endAtProvider?: string };
+    const outcome = await options.store.withDelegation(
+      delegation.id,
+      async (row, update): Promise<Outcome> => {
+        if (row.endedAt !== undefined || row.expiresAt.getTime() <= now()) {
+          if (row.endedAt === undefined) await update({ ended: 'expired' });
+          return { refusal: expired(connection, row) };
         }
-        throw new ConnectionRefused(
-          'identity_unavailable',
-          'Knowledge Fabric’s sign-in service did not answer. Try again in a minute.',
-          503,
-          connection.id,
-        );
+        const binding = { delegationId: row.id, subject: row.subject };
+        let refresh: string;
+        try {
+          refresh = options.sealer.open(row.sealed, binding);
+        } catch {
+          // A key that does not open it is a host problem, not the person's: never "expired".
+          return {
+            refusal: new ConnectionRefused(
+              'identity_unavailable',
+              'Knowledge Fabric cannot use this connection right now. Ask the person who runs it.',
+              503,
+              connection.id,
+            ),
+          };
+        }
+        let grant;
+        try {
+          grant = await options.identity.refresh(refresh);
+        } catch (error: unknown) {
+          if (error instanceof GrantRefused && error.kind === 'invalid_grant') {
+            await update({ ended: 'expired' });
+            return { refusal: expired(connection, { ...row, endedAt: new Date(now()) }) };
+          }
+          return {
+            refusal: new ConnectionRefused(
+              'identity_unavailable',
+              'Knowledge Fabric’s sign-in service did not answer. Try again in a minute.',
+              503,
+              connection.id,
+            ),
+          };
+        }
+        if (grant.subject !== row.subject) {
+          // The provider answered for somebody else: never act on it, and end what it issued.
+          await update({ ended: 'expired' });
+          return {
+            refusal: expired(connection, { ...row, endedAt: new Date(now()) }),
+            endAtProvider: grant.refreshToken,
+          };
+        }
+        await update({
+          sealed: options.sealer.seal(grant.refreshToken, binding),
+          sessionId: grant.sessionId,
+          expiresAt: new Date(now() + grant.refreshExpiresIn * 1000),
+        });
+        return {
+          token: grant.accessToken,
+          until: now() + grant.accessExpiresIn * 1000 - EARLY_MS,
+          delegationId: row.id,
+        };
+      },
+    );
+    // Committed: only now is the outcome real.
+    if ('refusal' in outcome) {
+      cache.delete(delegation.id);
+      if (outcome.endAtProvider !== undefined) {
+        await options.identity.end(outcome.endAtProvider).catch(() => undefined);
       }
-      if (grant.subject !== row.subject) {
-        // The provider answered for somebody else: never act on it.
-        await update({ ended: 'expired' });
-        throw expired(connection, row);
-      }
-      await update({
-        sealed: options.sealer.seal(grant.refreshToken, binding),
-        sessionId: grant.sessionId,
-        expiresAt: new Date(now() + grant.refreshExpiresIn * 1000),
-      });
-      cache.set(row.id, {
-        token: grant.accessToken,
-        until: now() + grant.accessExpiresIn * 1000 - EARLY_MS,
-      });
-      return grant.accessToken;
-    });
+      throw outcome.refusal;
+    }
+    cache.set(outcome.delegationId, { token: outcome.token, until: outcome.until });
+    return outcome.token;
   }
 
   return {

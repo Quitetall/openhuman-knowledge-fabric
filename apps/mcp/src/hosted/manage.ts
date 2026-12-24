@@ -27,7 +27,7 @@ import { newConnectionToken } from './connection-token.js';
 import { GrantRefused, type Grant, type IdentityProvider } from './identity.js';
 import type { Broker } from './broker.js';
 import type { Sealer } from './sealing.js';
-import type { Classification, ConnectionStore, Delegation } from './store.js';
+import type { Classification, ConnectionStore, Delegation, PersonOps } from './store.js';
 
 /** Any letter case; each is stored and compared lowercased, as PostgreSQL prints a uuid. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +45,7 @@ export class ManageRefused extends Error {
   constructor(
     readonly code: string,
     message: string,
-    readonly status: 400 | 403 | 404 | 409 | 502 | 503 = 400,
+    readonly status: 400 | 403 | 404 | 409 | 429 | 502 | 503 = 400,
   ) {
     super(message);
     this.name = 'ManageRefused';
@@ -240,32 +240,27 @@ export function connectionManager(options: {
     return grant;
   }
 
-  /** Make `grant` the person's live delegation, ending the one it replaces at the provider. */
+  /**
+   * Make `grant` the person's live delegation, inside `forPerson`. Returns the new id and, when
+   * the one it replaces lives in another provider session, that session's refresh token: the
+   * caller ends it at the provider once the transaction has committed, never before (a rollback
+   * would leave a live row whose grant is already gone).
+   */
   async function adopt(
     subject: string,
     live: Delegation | undefined,
     grant: Grant,
-    replace: (
-      previous: Delegation | undefined,
-      next: {
-        id: string;
-        subject: string;
-        agentClientId: string;
-        sealed: string;
-        sessionId: string | undefined;
-        expiresAt: Date;
-      },
-    ) => Promise<void>,
-  ): Promise<string> {
+    replace: PersonOps['replace'],
+  ): Promise<{ id: string; endAfterCommit: string | undefined }> {
     const id = randomUUID();
+    let endAfterCommit: string | undefined;
     if (live !== undefined && live.sessionId !== undefined && live.sessionId !== grant.sessionId) {
       // Another provider session: end it, or it lingers until its idle bound with nobody using it.
       // The same session is NOT ended: the new grant lives in it.
       try {
-        const old = options.sealer.open(live.sealed, { delegationId: live.id, subject });
-        await options.identity.end(old);
+        endAfterCommit = options.sealer.open(live.sealed, { delegationId: live.id, subject });
       } catch {
-        // Unopenable or already over: either way it is replaced below.
+        // Unopenable: it is replaced below, and dies at its idle bound.
       }
     }
     await replace(live, {
@@ -276,8 +271,36 @@ export function connectionManager(options: {
       sessionId: grant.sessionId,
       expiresAt: new Date(now() + grant.refreshExpiresIn * 1000),
     });
-    if (live !== undefined) options.broker.forget(live.id);
-    return id;
+    return { id, endAfterCommit };
+  }
+
+  /** End a grant at the provider, best effort: it is over here whatever the provider says. */
+  const endQuietly = (refreshToken: string | undefined): Promise<void> =>
+    refreshToken === undefined
+      ? Promise.resolve()
+      : options.identity.end(refreshToken).catch(() => undefined);
+
+  /**
+   * Run `work` under the person's lock with a grant just redeemed. On ANY failure the grant is
+   * ended at the provider (nothing here holds it any more); on success the session it replaced is.
+   */
+  async function withGrant(
+    subject: string,
+    grant: Grant,
+    work: (
+      live: Delegation | undefined,
+      ops: PersonOps,
+    ) => Promise<{ replaced: Delegation | undefined; endAfterCommit: string | undefined }>,
+  ): Promise<void> {
+    let done;
+    try {
+      done = await options.store.forPerson(subject, options.agentClientId, work);
+    } catch (error: unknown) {
+      await endQuietly(grant.refreshToken);
+      throw error;
+    }
+    if (done.replaced !== undefined) options.broker.forget(done.replaced.id);
+    await endQuietly(done.endAfterCommit);
   }
 
   return {
@@ -293,9 +316,15 @@ export function connectionManager(options: {
         actingRoleId: request.actingRoleId,
         classification: request.classification,
       };
-      const verdict = await options.checkContext(grant.accessToken, context);
+      let verdict: Awaited<ReturnType<ContextCheck>>;
+      try {
+        verdict = await options.checkContext(grant.accessToken, context);
+      } catch (error: unknown) {
+        await endQuietly(grant.refreshToken);
+        throw error;
+      }
       if (verdict !== 'confirmed') {
-        await options.identity.end(grant.refreshToken).catch(() => undefined);
+        await endQuietly(grant.refreshToken);
         throw verdict === 'refused'
           ? new ManageRefused(
               'context_refused',
@@ -309,33 +338,23 @@ export function connectionManager(options: {
             );
       }
       const token = newConnectionToken();
-      await options.store
-        .forPerson(subject, options.agentClientId, async (live, ops) => {
-          const existing = await options.store.listFor(subject);
-          if (
-            existing.filter(({ connection }) => connection.revokedAt === undefined).length >=
-            MAX_LIVE_CONNECTIONS
-          ) {
-            throw new ManageRefused(
-              'too_many_connections',
-              `You already have ${String(MAX_LIVE_CONNECTIONS)} connections. Revoke one you no longer use first.`,
-              409,
-            );
-          }
-          const delegationId = await adopt(subject, live, grant, ops.replace);
-          await ops.add(delegationId, subject, {
-            id: token.id,
-            name: request.name,
-            secretHash: token.secretHash,
-            ...context,
-          });
-        })
-        .catch(async (error: unknown) => {
-          if (error instanceof ManageRefused) {
-            await options.identity.end(grant.refreshToken).catch(() => undefined);
-          }
-          throw error;
+      await withGrant(subject, grant, async (live, ops) => {
+        if ((await ops.unrevokedConnections()) >= MAX_LIVE_CONNECTIONS) {
+          throw new ManageRefused(
+            'too_many_connections',
+            `You already have ${String(MAX_LIVE_CONNECTIONS)} connections. Revoke one you no longer use first.`,
+            409,
+          );
+        }
+        const adopted = await adopt(subject, live, grant, ops.replace);
+        await ops.add(adopted.id, subject, {
+          id: token.id,
+          name: request.name,
+          secretHash: token.secretHash,
+          ...context,
         });
+        return { replaced: live, endAfterCommit: adopted.endAfterCommit };
+      });
       const found = await options.store.find(token.id);
       if (found === undefined) throw new Error('the connection just made cannot be read back');
       return { connection: view(found.connection, found.delegation, now()), token: token.token };
@@ -344,56 +363,54 @@ export function connectionManager(options: {
     async renew(subject, request) {
       const grant = await grantFor(subject, request);
       const expiresAt = new Date(now() + grant.refreshExpiresIn * 1000);
-      await options.store
-        .forPerson(subject, options.agentClientId, async (live, ops) => {
-          // Every connection of theirs that is not revoked follows the new delegation (`replace`),
-          // including one whose delegation had already expired.
-          const rows = await options.store.listFor(subject);
-          const keep = rows.filter(({ connection }) => connection.revokedAt === undefined);
-          if (keep.length === 0) {
-            throw new ManageRefused(
-              'nothing_to_renew',
-              'You have no connection to renew. Make one instead.',
-              404,
-            );
-          }
-          await adopt(subject, live, grant, ops.replace);
-        })
-        .catch(async (error: unknown) => {
-          if (error instanceof ManageRefused) {
-            await options.identity.end(grant.refreshToken).catch(() => undefined);
-          }
-          throw error;
-        });
+      await withGrant(subject, grant, async (live, ops) => {
+        // Every connection of theirs that is not revoked follows the new delegation (`replace`),
+        // including one whose delegation had already expired.
+        if ((await ops.unrevokedConnections()) === 0) {
+          throw new ManageRefused(
+            'nothing_to_renew',
+            'You have no connection to renew. Make one instead.',
+            404,
+          );
+        }
+        const adopted = await adopt(subject, live, grant, ops.replace);
+        return { replaced: live, endAfterCommit: adopted.endAfterCommit };
+      });
       return { expiresAt: expiresAt.toISOString() };
     },
 
     async revoke(subject, given) {
       const id = given.toLowerCase();
       if (!UUID.test(id)) throw new ManageRefused('not_found', 'No such connection of yours.', 404);
-      await options.store.forPerson(subject, options.agentClientId, async (live, ops) => {
-        const done = await ops.revoke(id, new Date(now()));
-        if (!done)
-          throw new ManageRefused(
-            'not_found',
-            'No such connection of yours, or it was already revoked.',
-            404,
-          );
-        if (live !== undefined && (await ops.liveConnections(live.id)) === 0) {
-          // The last one: end the delegation here and at the provider, so nothing remains that
-          // could mint a token for this person.
-          try {
-            await options.identity.end(
-              options.sealer.open(live.sealed, { delegationId: live.id, subject }),
+      const ended = await options.store.forPerson(
+        subject,
+        options.agentClientId,
+        async (live, ops) => {
+          const done = await ops.revoke(id, new Date(now()));
+          if (!done)
+            throw new ManageRefused(
+              'not_found',
+              'No such connection of yours, or it was already revoked.',
+              404,
             );
-          } catch {
-            // The provider unreachable, or the grant already over: it is ended here regardless,
-            // and an offline session nobody holds a token for dies at its idle bound.
-          }
+          if (live === undefined || (await ops.liveConnections(live.id)) > 0) return undefined;
+          // The last one: end the delegation here, and at the provider once this commits, so
+          // nothing remains that could mint a token for this person.
           await ops.update(live.id, { ended: 'revoked' });
-          options.broker.forget(live.id);
+          return live;
+        },
+      );
+      if (ended !== undefined) {
+        options.broker.forget(ended.id);
+        let refresh: string | undefined;
+        try {
+          refresh = options.sealer.open(ended.sealed, { delegationId: ended.id, subject });
+        } catch {
+          // Unopenable: ended here regardless, and an offline session nobody holds a token for
+          // dies at its idle bound.
         }
-      });
+        await endQuietly(refresh);
+      }
     },
   };
 }

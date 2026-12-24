@@ -6211,7 +6211,8 @@ Three facts constrain the design.
    as well, and is never used.
 4. **The hosted server.** `kf-mcp --hosted`, `kf-mcp.service` on the host (its own user, hardened
    like the other units, `EnvironmentFile=/etc/kf/mcp.env`, secrets only as files), loopback port
-   4310 behind nginx's `location = /mcp` (rate-limited per address, buffering off), and a second
+   4310 behind nginx's `location = /mcp` (rate-limited per address, buffering off, passing the
+   exact path `/mcp` whatever form the client sent it in), and a second
    loopback port 4311 that only the web application calls to list, make, renew and revoke a
    person's connections, on the person's own token (azp the web client, no `act`). It accepts
    only its public host name and loopback as `Host`, and only its public origin as `Origin`. It
@@ -6222,13 +6223,23 @@ Three facts constrain the design.
    `WWW-Authenticate: Bearer realm="knowledge-fabric", error="invalid_token"` and a JSON body
    whose `error` is `no_connection_token`, `invalid_connection_token`, `connection_revoked` or
    `connection_expired` and whose `message` names the page to fix it on; an unreachable realm is a 503. Failed attempts are limited per address (burst 10, 10 a minute) and use per connection
-   (burst 60, 240 a minute), on top of nginx's 4 a second. No token, secret or delegated
-   credential is written to any log line; a log line names the connection by id.
+   (burst 60, 240 a minute), on top of nginx's 4 a second; management calls per person (burst
+   20, 30 a minute). No token, secret or delegated credential is written to any log line; a log
+   line names the connection by id. A request the server cannot route (a target no URL parser
+   accepts) is that request's 404 or 500, never the process's: it routes on the raw path, and a
+   listener that throws answers 500.
 6. **The release ships it.** `build-release.sh` deploys `@kf/mcp`; `provision-host.sh` makes the
    user, the login, the connection key, `/etc/kf/mcp.env` and the web application's
    `KF_WEB_MCP_PUBLIC_URL`, and installs the unit without enabling it. The owner registers the
    realm client on a running realm (`scripts/deploy/register-mcp-client.mjs`), declares it
    (`kf declare-agent`), and enables the unit. The stdio and `--http` modes are unchanged.
+7. **A refusal that ends a delegation commits first.** A refresh runs under the delegation's row
+   lock; when the provider refuses it (`invalid_grant`) or answers for another person, the end is
+   recorded and the transaction commits before the refusal is raised, so the next request does
+   not ask again. A grant just redeemed is ended at the provider on every failure after it, the
+   database's included, and a replaced session is ended only after the replacement commits.
+   Nothing under the person's lock takes a second database connection: under a full pool that
+   would wait on itself.
 
 ## Options rejected
 
@@ -6269,8 +6280,11 @@ Three facts constrain the design.
   refreshed once for eight concurrent requests; a grant for somebody else, in a context the API
   refuses, or not offline, makes no connection and is ended; nobody lists or revokes another's
   connection; context headers are ignored; no token or credential in any log line or on stderr;
-  both rate limits; `Host`, `Origin` and the path checked. Each was watched failing against a
-  planted defect.
+  the rate limits; `Host`, `Origin` and the path checked; a malformed request target answered
+  on both listeners; a refusal's end kept (the test store rolls back what a throwing transaction
+  wrote, as PostgreSQL does, and refuses a second store call under the person's lock); the grant
+  ended when the database fails. Each was watched failing against a planted defect, including the
+  code a security review of 2026-12-24 flagged.
 - **`tests/database/agent-connection.test.ts`**: the guards (a revoked connection stays revoked,
   a context and hash never change, a connection follows its own person's delegation, one live
   delegation per person and client, a delegation ends once, a plaintext token is refused) and the

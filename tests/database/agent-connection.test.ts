@@ -18,7 +18,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool, withTransaction, type Pool } from '@kf/database';
+import { connectionBroker, type ConnectionRefused } from '../../apps/mcp/src/hosted/broker.js';
 import { newConnectionToken } from '../../apps/mcp/src/hosted/connection-token.js';
+import { GrantRefused, type IdentityProvider } from '../../apps/mcp/src/hosted/identity.js';
 import { sealerFromKey } from '../../apps/mcp/src/hosted/sealing.js';
 import { loginRoles } from '../../apps/mcp/src/hosted/start.js';
 import { pgConnectionStore, type ConnectionStore } from '../../apps/mcp/src/hosted/store.js';
@@ -253,6 +255,49 @@ describe('the hosted MCP server’s connection store', () => {
     release();
     await Promise.all([first, second]);
     expect(order).toEqual(['first in', 'first out', 'second in']);
+  });
+
+  // The review of 2026-12-24: the broker recorded a delegation's end and then threw inside the
+  // locked transaction, which rolled the end back. On PostgreSQL it must persist.
+  it('keeps a delegation ended when the provider refuses its refresh, or answers for another', async () => {
+    const ended = (delegationId: string) =>
+      withTransaction(h.adminPool, async (tx) => {
+        const row = await tx.one<{ end_reason: string | null }>(
+          'select end_reason from org.agent_delegation where id = $1',
+          [delegationId],
+        );
+        return row.end_reason;
+      });
+    const refusing = (answer: 'invalid_grant' | 'another'): IdentityProvider => ({
+      redeem: () => Promise.reject(new Error('not used')),
+      refresh: () =>
+        answer === 'invalid_grant'
+          ? Promise.reject(new GrantRefused('invalid_grant', 'session gone'))
+          : Promise.resolve({
+              accessToken: 'access-other',
+              accessExpiresIn: 300,
+              refreshToken: 'refresh-other',
+              refreshExpiresIn: 259_200,
+              subject: 'somebody-else',
+              authorizedParty: AGENT,
+              sessionId: 'session-2',
+              offline: true,
+            }),
+      end: () => Promise.resolve(),
+    });
+    for (const answer of ['invalid_grant', 'another'] as const) {
+      const subject = `refused-${answer}-${randomUUID()}`;
+      const { token, delegationId } = await connect(subject);
+      const broker = connectionBroker({
+        store,
+        sealer,
+        identity: refusing(answer),
+        manageUrl: 'https://kf.example.test/assistants',
+      });
+      const refusal = await broker.resolve(`Bearer ${token.token}`).catch((e: unknown) => e);
+      expect((refusal as ConnectionRefused).code, answer).toBe('connection_expired');
+      expect(await ended(delegationId), answer).toBe('expired');
+    }
   });
 
   it('lets the backup login read both tables, and write neither', async () => {

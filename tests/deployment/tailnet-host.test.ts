@@ -160,7 +160,8 @@ describe('the hosted MCP server is the web name’s /mcp, and nothing else of it
       const nginx = read(path);
       const block = /location = \/mcp \{([\s\S]*?)\n {4}\}/.exec(nginx)?.[1];
       expect(block, 'no location = /mcp').toBeDefined();
-      expect(block).toContain(`proxy_pass http://127.0.0.1:${port('KF_MCP_HTTP_PORT')!};`);
+      // Naming the path, nginx sends kf-mcp `/mcp` whatever form (`//mcp`, `/./mcp`) it matched.
+      expect(block).toContain(`proxy_pass http://127.0.0.1:${port('KF_MCP_HTTP_PORT')!}/mcp;`);
       expect(block).toMatch(/limit_req zone=kf_mcp /);
       expect(nginx).toMatch(/limit_req_zone \S+ zone=kf_mcp:/);
       expect(block).toContain('proxy_buffering off;');

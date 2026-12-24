@@ -1066,9 +1066,9 @@ assistant connected from the app acted, not which connection or which assistant;
 server's log names the connection by id. Bears on KF-SAS-RQ-204.
 
 **100.76 The hosted MCP server's rate limits are per process.** Opened 2026-12-24. Its limits on
-failed attempts per address and on calls per connection are held in memory: a restart clears them
-and a second process would not share them. nginx's per-address limit on `/mcp` stands in front of
-both. Bears on KF-SAS-RQ-150.
+failed attempts per address, on calls per connection and on management calls per person are held
+in memory: a restart clears them and a second process would not share them. nginx's per-address
+limit on `/mcp` stands in front of the first two. Bears on KF-SAS-RQ-150.
 
 **100.77 Nothing checks a host's assistant setup but its use.** Opened 2026-12-24. A host installed
 before ADR 0047 needs the owner's three steps once — register `knowledge-fabric-mcp` on the

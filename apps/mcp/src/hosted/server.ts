@@ -46,6 +46,32 @@ export const stderrHostedLog: HostedLog = (entry) => {
   process.stderr.write(`${JSON.stringify({ service: 'kf-mcp', ...entry })}\n`);
 };
 
+/**
+ * The request target's path, as sent: everything before `?` or `#`. Never `new URL(...)`, which
+ * throws on a target such as `//` that Node's parser accepts; thrown in the listener, that took
+ * the process down.
+ */
+export function rawPath(request: IncomingMessage): string {
+  const target = request.url ?? '/';
+  const end = target.search(/[?#]/);
+  return end === -1 ? target : target.slice(0, end);
+}
+
+/** Run a listener's synchronous part; whatever it throws is that request's 500, never the process's. */
+function guarded(
+  log: HostedLog,
+  handle: (request: IncomingMessage, response: ServerResponse) => void,
+): (request: IncomingMessage, response: ServerResponse) => void {
+  return (request, response) => {
+    try {
+      handle(request, response);
+    } catch {
+      log({ outcome: 'error', status: 500 });
+      failClosed(response);
+    }
+  };
+}
+
 /** A handler that failed after all: a 500 if nothing was sent yet, else the socket closed. */
 function failClosed(response: ServerResponse): void {
   try {
@@ -130,6 +156,8 @@ export interface HostedOptions {
   readonly person: PersonVerifier;
   readonly perConnection: RateLimiter;
   readonly failedPerAddress: RateLimiter;
+  /** Management calls per person: each one may redeem a grant or take a row lock. */
+  readonly managePerSubject: RateLimiter;
   readonly log?: HostedLog;
   readonly fetchImpl?: typeof fetch;
 }
@@ -146,9 +174,9 @@ export function mcpHandler(
     '[::1]',
   ]);
   const validateOrigin = originValidation([options.publicHostname]);
-  return (request, response) => {
+  return guarded(log, (request, response) => {
     if (!validateHost(request, response) || !validateOrigin(request, response)) return;
-    if (new URL(request.url ?? '/', 'http://127.0.0.1').pathname !== '/mcp') {
+    if (rawPath(request) !== '/mcp') {
       json(response, 404, {
         error: 'not_found',
         message: 'Knowledge Fabric’s MCP server is at /mcp.',
@@ -239,7 +267,7 @@ export function mcpHandler(
       log({ outcome: 'error', status: 500 });
       failClosed(response);
     });
-  };
+  });
 }
 
 async function body(request: IncomingMessage): Promise<unknown> {
@@ -265,14 +293,14 @@ export function manageHandler(
 ): (request: IncomingMessage, response: ServerResponse) => void {
   const log = options.log ?? stderrHostedLog;
   const validateHost = hostHeaderValidation(['localhost', '127.0.0.1', '[::1]']);
-  return (request, response) => {
+  return guarded(log, (request, response) => {
     if (!validateHost(request, response)) return;
     // A browser never talks to this listener: a request naming any Origin is refused.
     if (request.headers.origin !== undefined) {
       json(response, 403, { error: 'forbidden', message: 'Not for browsers.' });
       return;
     }
-    const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+    const path = rawPath(request);
     const method = request.method ?? 'GET';
     const route =
       method === 'GET' && path === '/connections'
@@ -293,6 +321,13 @@ export function manageHandler(
         const token = bearerOf(request.headers.authorization);
         if (token === undefined) throw new NotAPerson('no token');
         const subject = await options.person.subjectOf(token);
+        if (!options.managePerSubject.take(subject)) {
+          throw new ManageRefused(
+            'rate_limited',
+            'Too many requests to manage connections. Wait a minute.',
+            429,
+          );
+        }
         switch (route) {
           case 'list':
             json(response, 200, { connections: await options.manager.list(subject) });
@@ -348,7 +383,7 @@ export function manageHandler(
       log({ outcome: 'error', status: 500 });
       failClosed(response);
     });
-  };
+  });
 }
 
 function listen(server: Server, port: number): Promise<void> {

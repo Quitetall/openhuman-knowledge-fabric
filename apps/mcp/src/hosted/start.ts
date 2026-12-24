@@ -136,6 +136,8 @@ export async function startHostedFromConfig(
     // A tool call is one request; an agent working hard makes a few a second.
     perConnection: tokenBuckets({ burst: 60, perMinute: 240 }),
     failedPerAddress: tokenBuckets({ burst: 10, perMinute: 10 }),
+    // A person's page lists, makes, renews and revokes: a handful a minute is generous.
+    managePerSubject: tokenBuckets({ burst: 20, perMinute: 30 }),
     log,
     httpPort: config.httpPort,
     managePort: config.managePort,
