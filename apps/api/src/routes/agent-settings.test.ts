@@ -87,15 +87,24 @@ const refuseWrites = vi.fn(async (_request: ActionRequest): Promise<never> => {
   throw new Error('a settings read or a test push dispatched an action');
 });
 
-async function app(options: Partial<AgentSettingsRoutesOptions> = {}) {
+/** Each option may be given, or given as undefined to leave it out (no notifier key, say). */
+type Overrides = {
+  readonly [K in keyof AgentSettingsRoutesOptions]?: AgentSettingsRoutesOptions[K] | undefined;
+};
+
+async function app(overrides: Overrides = {}) {
   const instance = Fastify();
-  registerAgentSettingsRoutes(instance, {
+  const options: Record<string, unknown> = {
     pool: boundary({ digest: 'off', push: 'urgent', revision: '3', destination: true }),
     identify: person(),
     execute: refuseWrites,
     pushDestination: { publicKey: key.publicKey, servers: [server] },
-    ...options,
-  });
+    ...overrides,
+  };
+  for (const [name, value] of Object.entries(options)) {
+    if (value === undefined) delete options[name];
+  }
+  registerAgentSettingsRoutes(instance, options as unknown as AgentSettingsRoutesOptions);
   await instance.ready();
   return instance;
 }
@@ -171,7 +180,7 @@ describe('the test push', () => {
     let who = ACTOR_ID;
     const instance = await app({
       now: () => clock,
-      identify: vi.fn(async () => ({ ...(await person()()), actorId: who })),
+      identify: vi.fn(async () => ({ ...(await person()({ headers: {} })), actorId: who })),
     });
     const send = () =>
       instance.inject({
