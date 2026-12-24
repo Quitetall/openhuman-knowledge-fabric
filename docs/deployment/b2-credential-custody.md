@@ -53,8 +53,9 @@ generation and both other realms unchanged.
 
 The separate [workstation service](../../deploy/workstation/kf-host-b2-credentials.service.in)
 and [timer](../../deploy/workstation/kf-host-b2-credentials.timer.in) use the
-existing four-field non-secret config contract (`identityFile`, `knownHostsFile`,
-`receiverPath`, `secretsCommand`). Install a digest-versioned sender/receiver
+existing non-secret config contract (`identityFile`, `knownHostsFile`,
+`receiverPath`, `secretsCommand`, and the optional closed destination
+[phone alerts](phone-alerts.md) describes). Install a digest-versioned sender/receiver
 pair with its own config, not an in-place replacement of the installed
 alert/retrieval or migration pair. The timer recovers only B2 custody after
 reboot; it invokes no backup, drill, migration or promotion.

@@ -146,7 +146,7 @@ exact receiver digest, deadlines and suppression of untrusted output.
 
 The separate [service](../../deploy/workstation/kf-host-migration-credentials.service.in)
 and [timer](../../deploy/workstation/kf-host-migration-credentials.timer.in)
-templates use the existing four-field non-secret config contract and a
+templates use the existing non-secret config contract ([phone alerts](phone-alerts.md)) and a
 digest-versioned sender/receiver pair. They recover only this realm. The timer
 never invokes a migration. Installing the new pair does not require changing
 the already installed v2 alert/retrieval pair or its timer. Source sharing is

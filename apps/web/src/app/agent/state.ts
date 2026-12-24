@@ -37,11 +37,20 @@ export interface SearchEntry {
   readonly fallback: SearchFallback;
 }
 
+/**
+ * Who wrote an answer: the host's model, a provider's, or a model on the reader's own computer,
+ * reached by their browser (ADR 0046).
+ */
+export type AnswerBackend = {
+  readonly kind: 'on_host' | 'provider' | 'reader_device';
+  readonly name: string;
+};
+
 export interface AnswerEntry {
   readonly kind: 'answer';
   readonly status: 'answered' | 'refused' | 'nothing_found';
   readonly text: string | null;
-  readonly backend: { readonly kind: 'on_host' | 'provider'; readonly name: string } | null;
+  readonly backend: AnswerBackend | null;
   readonly refusal?: { readonly rule: string; readonly message: string };
   readonly citations: readonly ChatCitation[];
   readonly consulted: readonly ChatCitation[];
@@ -94,6 +103,48 @@ export interface OutcomeEntry {
 }
 
 export type ChatEntry = QuestionEntry | AnswerEntry | SearchEntry | DraftEntry | OutcomeEntry;
+
+/**
+ * Why a question meant for the reader's own model was answered here instead (ADR 0046 decision 6).
+ * A closed set, so the sentence a person reads is the server's, not something a page sent.
+ */
+export const READER_FALLBACKS = {
+  unreachable:
+    'Your model on this computer couldn’t be reached, so this was answered here instead.',
+  failed:
+    'Your model on this computer stopped before it finished, so this was answered here instead.',
+  refused_address:
+    'The model address saved on this device is not on this computer, so it was not used.',
+} as const;
+
+export type ReaderFallback = keyof typeof READER_FALLBACKS;
+
+export function readerFallback(value: unknown): ReaderFallback | undefined {
+  return typeof value === 'string' && Object.hasOwn(READER_FALLBACKS, value)
+    ? (value as ReaderFallback)
+    : undefined;
+}
+
+/** A message for the reader's model, as the server prepared it. */
+export interface ReaderMessageView {
+  readonly role: 'system' | 'user' | 'assistant';
+  readonly content: string;
+}
+
+/** What preparing a turn for the reader's own model gives the page. */
+export type ReaderPrepared =
+  | {
+      readonly kind: 'prepared';
+      readonly token: string;
+      readonly messages: readonly ReaderMessageView[];
+      readonly maxTokens: number;
+      readonly model: { readonly origin: string; readonly name: string };
+    }
+  | { readonly kind: 'nothing_found'; readonly token: string }
+  /** The question asks to record something: the chat's own path drafts it (actions.ts). */
+  | { readonly kind: 'draft' }
+  /** KF-ROUTE-006: the saved address is not this computer. */
+  | { readonly kind: 'refused'; readonly rule: string; readonly message: string };
 
 export interface ChatState {
   readonly entries: readonly ChatEntry[];

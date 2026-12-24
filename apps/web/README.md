@@ -179,7 +179,8 @@ Get the browser once with `pnpm --filter @kf/web exec playwright-core install ch
 **Mocked** suites serve their own OIDC provider, API and model from the test process and build and
 start this application themselves (`next build` into `.next-e2e-<pid>`, then `next start`), so
 they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `experience`,
-`gestures-capture`, `joining`, `master-document` and `work-items`. Build the workspace packages they import once, then
+`gestures-capture`, `joining`, `master-document`, `reader-model` (Ask on the reader's own
+computer, against a stand-in model on `127.0.0.1`) and `work-items`. Build the workspace packages they import once, then
 run them all or one:
 
 ```sh
@@ -202,8 +203,10 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `master-document-live` | `KF_MASTER_DOCUMENT_LIVE=1` | the Véracier sample loaded; it files one work list and item as the CEO                                      |
 | `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header)                         |
 | `google-sign-in-live`  | `KF_GOOGLE_LIVE=1`          | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
+| `reader-model-live`    | `KF_READER_MODEL_LIVE=1`    | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
 
-`KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
+`KF_VERACIER_WEB` is the web origin the Véracier suites and `reader-model-live` open (default
+`http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
 personas files the loader writes, `~/.config/kf/<corpus>-personas.txt` unless
 `KF_<CORPUS>_PERSONAS` names another (`KF_VERACIER_PERSONAS`, `KF_ENTERPRISE_RAG_BENCH_PERSONAS`,
@@ -245,7 +248,8 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live`, `multi-org-live` and `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), then
+`experience-live`, `multi-org-live`, `reader-model-live` and `google-sign-in-live` (with
+`KF_WEB_IDP_HINTS=google`), then
 `master-document-live` in a run of its own, since it writes; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails

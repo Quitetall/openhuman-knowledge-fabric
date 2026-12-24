@@ -109,7 +109,7 @@ does it (ADR 0040 decision 4).
    the reader's latest claim compiled at or before the cursor), and counts, as one number, the
    records that claim held that the reader cannot read now — never which. Mark as read moves the
    cursor to the reading's own instant. A write that neither advances `updated_at` nor changes the
-   content a claim records is not marked, and the cursor stays with the browser (§100.76).
+   content a claim records is not marked, and the cursor stays with the browser (§100.85).
 
 7. **One file.** `GET /master-document/export?format=markdown|pdf` renders the whole document —
    every part of every subject, unpaged — from the same reading the page renders, as Markdown

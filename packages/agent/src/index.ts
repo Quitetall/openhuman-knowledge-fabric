@@ -8,6 +8,11 @@
  *   chooseBackend     the router; ProviderBackend the egress guard every provider call passes
  *   readGuide         the reader's Start Here guide while their own qualification is open: one
  *                     more source, labelled confidential at least (guide.ts)
+ *   prepareReaderTurn / finishReaderTurn
+ *                     a turn answered by a model on the reader's own computer, reached by their
+ *                     browser: read and prompt here, a sealed single-use turn token, the
+ *                     completion checked here (ADR 0046, reader-turn.ts; the loopback rule in
+ *                     loopback.ts, also `@kf/agent/loopback` for the browser)
  *
  * No I/O of its own beyond the Fabric API (as the person, through `FabricClient`) and the model
  * backends it is given. It keeps nothing.
@@ -60,12 +65,47 @@ export { sealTurn, verifiedClassification, verifiedHistory, type CarriedTurn } f
 export { searchWords } from './search-words.js';
 export { record, refusalCode, refusalRule, type ApiAnswer, type FabricClient } from './fabric.js';
 export {
+  KNOWN_READER_SERVERS,
+  READER_MODEL_HOSTS,
+  ReaderModelRefused,
+  isReaderModelOrigin,
+  readerModelName,
+  readerModelOrigin,
+  type ReaderServerKind,
+} from './loopback.js';
+export {
+  MAX_READER_COMPLETION_CHARACTERS,
+  READER_CONTEXT_LIMIT,
+  READER_TURN_FORMAT,
+  READER_TURN_TTL_MS,
+  TurnReplayGuard,
+  finishReaderTurn,
+  prepareReaderTurn,
+  readerBackendName,
+  readerKey,
+  signTurnToken,
+  verifyTurnToken,
+  withoutThinking,
+  type FinishDependencies,
+  type PreparedReaderTurn,
+  type ReaderAnswer,
+  type ReaderBinding,
+  type ReaderMessage,
+  type ReaderModel,
+  type ReaderTurnDependencies,
+  type TokenCheck,
+} from './reader-turn.js';
+export {
   answerTurn,
+  gatherTurn,
   providerCeiling,
   DEFAULT_CONTEXT_LIMIT,
   MAX_QUESTION_CHARACTERS,
   type AgentDependencies,
+  type AnswerBackendKind,
   type ChatAnswer,
+  type GatheredTurn,
+  type TurnBudget,
   type Citation,
   type TurnInput,
 } from './turn.js';
