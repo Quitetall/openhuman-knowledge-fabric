@@ -15,6 +15,8 @@ const CLEAN = `<!doctype html><html><head><title>Service status | Knowledge Fabr
 <main><h1>Service status</h1><p>Last backup finished 37 minutes ago, on 24 Dec 2026, 06:08.</p>
 <p>Véracier AV-3000 programme, revision 3, part VP-200. Controlled Document.</p>
 <label>Kind <select><option>Any kind</option><option>Controlled Document</option></select></label>
+<label><input type="radio" name="pick" value="01900000-0000-7000-8000-0000000000f4"> Bench rail containment</label>
+<label><input type="checkbox" name="agree" value="role_ack"> I have read it</label>
 <details><summary>Technical details</summary><code>01900000-0000-7000-8000-0000000000f1</code>
 <code>${'ab12'.repeat(16)}</code> controlled_document {"error": "x"} TypeError: boom</details>
 <p hidden>01900000-0000-7000-8000-0000000000f2</p>
@@ -27,6 +29,7 @@ const PLANTED = [
   ['a digest', '<p>Submitted: 0193a1b2 — a reviewer credits it.</p>'],
   ['a code', '<p>Blocked: role:technical_authority</p>'],
   ['a code', '<select><option>controlled_document</option></select>'],
+  ['a code', '<input name="kind" value="controlled_document">'],
   ['an error', '<p>Error: connect ECONNREFUSED 127.0.0.1:4100</p>'],
   ['an error', '<p>at readRecord (/app/lib/record-read.ts:12:7)</p>'],
   ['a data dump', '<pre>{"format": "kf-qualification-pack-v1", "key": "x"}</pre>'],
