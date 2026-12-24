@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseInvitations, parseRolePresets, type Invitation } from '../../lib/api/people';
 import {
   grantLines,
+  grantReasons,
   grantSentence,
   includesSentence,
   invitationState,
@@ -115,14 +116,18 @@ describe('what a role grants, in words', () => {
     expect(counted.sentence).toBe(
       'Reads 5 records (1 of them is not yours to see), up to the person’s own clearance.',
     );
-    // Listed on request, by title, each with its reason; the one the reader cannot see is not.
-    expect(counted.each.map((record) => record.title)).toEqual([
+    // Listed on request, by title; the one the reader cannot see is not.
+    expect(counted.titles).toEqual([
       'Test report 1',
       'Test report 2',
       'Test report 3',
       'Test report 4',
     ]);
-    expect(counted.each[0]!.reason).toMatch(/^Need-to-know matrix/);
+    // Why each was granted is the owner's note, kept beside its grant for when it is asked for.
+    expect(grantReasons(many)[0]).toEqual({
+      sentence: 'Reads Test report 1, up to the person’s own clearance.',
+      reason: 'Need-to-know matrix VER-GOV-RIM-001: av3000_programme reads pdf:DOC-1',
+    });
     // Three of a kind are still said one by one.
     expect(grantLines(many.slice(0, 3)).map((line) => line.kind)).toEqual(['one', 'one', 'one']);
   });

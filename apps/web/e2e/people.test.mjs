@@ -171,15 +171,27 @@ test(
         assert.equal(roles.length, 3);
         assert.match(roles[0], /^Staff/);
         assert.match(roles[0], /Reads a record you cannot see, up to Company\./);
-        assert.match(roles[1], /Why: Accepts the programme’s work/);
+        assert.doesNotMatch(roles[1], /Accepts the programme’s work/, 'why, only on request');
         assert.match(roles[2], /^Av3000 programme/);
         assert.match(roles[2], /Reads 5 records, up to the person’s own clearance\./);
-        const which = page.locator('[data-role-preset]').nth(2).locator('details');
-        assert.equal(await which.getAttribute('open'), null, 'the records wait to be asked for');
+        const team = page.locator('[data-role-preset]').nth(2);
+        const which = team.locator('details', { hasText: 'Which records' });
+        const why = team.locator('[data-grant-reasons]');
+        for (const asked of [which, why]) {
+          assert.equal(await asked.getAttribute('open'), null, 'waits to be asked for');
+        }
         assert.deepEqual(await houseRuleProblems(page), [], `/people/roles at ${at}`);
-        await which.locator('summary', { hasText: 'Which records, and why' }).click();
+        await which.locator('summary').click();
         assert.equal(await which.locator('li').count(), 5);
         assert.match(await which.innerText(), /Test report 1 — Aero/);
+        await why.locator('summary').click();
+        assert.match(await why.innerText(), /Need-to-know matrix VER-GOV-RIM-001/);
+        const reasons = page.locator('[data-role-preset]').nth(1).locator('[data-grant-reasons]');
+        await reasons.locator('summary').click();
+        assert.match(
+          await reasons.innerText(),
+          /Can act on AV-3000 programme.*Accepts the programme’s work/s,
+        );
 
         // None to show is said, not an empty box.
         invitations = { format: 'kf-invitation-list-v1', invitations: [] };

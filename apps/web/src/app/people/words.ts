@@ -33,25 +33,27 @@ export const GRANTS_SAID_EACH = 3;
 
 /** A line on the roles page: one grant, or several of one kind counted together. */
 export type GrantLine =
-  | { readonly kind: 'one'; readonly sentence: string; readonly reason: string }
+  | { readonly kind: 'one'; readonly sentence: string }
   | {
       readonly kind: 'many';
       readonly sentence: string;
-      /** Each record by title, with why it was granted: shown only when asked for. */
-      readonly each: readonly { readonly title: string; readonly reason: string }[];
+      /** Each record the reader may see, by title: shown only when asked for. */
+      readonly titles: readonly string[];
     };
 
 /**
  * A role's grants as lines a person reads. Organization-wide grants and up to GRANTS_SAID_EACH
  * scoped grants of one kind (read or act, up to one classification) are said one by one; a role
  * that reads hundreds of records one by one says how many, so the page is not a list of them.
+ * Why each was granted is the owner's own note, often a matrix's reference: the page offers it on
+ * request, beside the lines (grantReasons).
  */
 export function grantLines(grants: readonly RoleGrant[]): readonly GrantLine[] {
   const lines: GrantLine[] = [];
   const kinds = new Map<string, RoleGrant[]>();
   for (const grant of grants) {
     if (grant.organizationWide) {
-      lines.push({ kind: 'one', sentence: grantSentence(grant), reason: grant.reason });
+      lines.push({ kind: 'one', sentence: grantSentence(grant) });
       continue;
     }
     const key = `${grant.capability}\u0000${grant.classificationCeiling ?? ''}`;
@@ -59,9 +61,7 @@ export function grantLines(grants: readonly RoleGrant[]): readonly GrantLine[] {
   }
   for (const group of kinds.values()) {
     if (group.length <= GRANTS_SAID_EACH) {
-      for (const grant of group) {
-        lines.push({ kind: 'one', sentence: grantSentence(grant), reason: grant.reason });
-      }
+      for (const grant of group) lines.push({ kind: 'one', sentence: grantSentence(grant) });
       continue;
     }
     const first = group[0]!;
@@ -74,12 +74,17 @@ export function grantLines(grants: readonly RoleGrant[]): readonly GrantLine[] {
     lines.push({
       kind: 'many',
       sentence: `${verb} ${String(group.length)} records${hidden}, ${ceilingWords(first.classificationCeiling)}.`,
-      each: group
-        .filter((grant) => grant.scopeTitle !== null)
-        .map((grant) => ({ title: grant.scopeTitle!, reason: grant.reason })),
+      titles: group.flatMap((grant) => (grant.scopeTitle === null ? [] : [grant.scopeTitle])),
     });
   }
   return lines;
+}
+
+/** Why each grant was made, as the owner recorded it, beside what it grants. */
+export function grantReasons(
+  grants: readonly RoleGrant[],
+): readonly { readonly sentence: string; readonly reason: string }[] {
+  return grants.map((grant) => ({ sentence: grantSentence(grant), reason: grant.reason }));
 }
 
 /** The roles a role includes, by name, and so everything they grant: "Includes Staff and Engineer." */
