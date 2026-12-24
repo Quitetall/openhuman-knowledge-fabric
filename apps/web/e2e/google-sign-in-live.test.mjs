@@ -17,10 +17,11 @@
  *   - an unknown Google account is told there is no account, and no Keycloak account is created.
  *
  * Opt-in only (`KF_GOOGLE_LIVE=1`): it needs a fixture stack with its sample loaded
- * (`fixtures/veracier/stack/stack.sh up` then `load --sample`), the stack's state directory
- * (KF_STACK_STATE, for the Keycloak admin password) and the personas file. Start the web with
- * `KF_WEB_IDP_HINTS=google` to walk the Fabric's own "Sign in with Google" button too; without
- * it the walk uses Keycloak's button and says so. Only a loopback Keycloak is touched.
+ * (`fixtures/veracier/stack/stack.sh up` then `load --sample`, or the multi stack), the stack's
+ * state directory (KF_STACK_STATE, for the Keycloak admin password) and the personas file. Bring
+ * the stack up with `KF_WEB_IDP_HINTS=google` set, and keep it set here, to walk the Fabric's own
+ * "Sign in with Google" button too, which is then required; without it the walk uses Keycloak's
+ * button and says so. Only a loopback Keycloak is touched.
  *
  * It changes one persona (KF_GOOGLE_LIVE_PERSONA) while it runs: a one-time code and a Google
  * link, both removed at the end, with the stand-in realm and the stand-in provider. The
@@ -56,6 +57,15 @@ const KEYCLOAK_INSIDE = (
   process.env.KF_GOOGLE_LIVE_KEYCLOAK_INSIDE ?? 'http://localhost:8080'
 ).replace(/\/$/, '');
 const PERSONA = process.env.KF_GOOGLE_LIVE_PERSONA ?? 'claire.fontaine';
+/**
+ * Whether the web was started listing the provider. The stack's web inherits the environment it
+ * was brought up with, so in CI (and in the README's commands) the variable this process sees is
+ * the one the web read: the Fabric's button must then be there, not just Keycloak's.
+ */
+const WEB_LISTS_GOOGLE = (process.env.KF_WEB_IDP_HINTS ?? '')
+  .split(',')
+  .map((hint) => hint.trim())
+  .includes('google');
 const STAND_IN = 'kf-google-stand-in';
 const STAND_IN_CLIENT = 'kf-google-broker';
 const STEP_TIMEOUT = 30_000;
@@ -216,6 +226,9 @@ async function startGoogle(page, { viaKeycloakPage = false } = {}) {
   await page.goto(`${WEB}/`);
   const button = page.locator(`a[data-identity-provider="${GOOGLE_ALIAS}"]`);
   let used = 'keycloak';
+  if (!viaKeycloakPage && WEB_LISTS_GOOGLE) {
+    await button.waitFor();
+  }
   if (!viaKeycloakPage && (await button.count()) > 0) {
     assert.equal((await button.innerText()).trim(), 'Sign in with Google');
     await button.click();
@@ -323,6 +336,7 @@ test(
       await t.test('an account with no one-time code is not linked on its password', async () => {
         const { context, page } = await freshPage(browser);
         const entry = await startGoogle(page);
+        assert.ok(entry === 'fabric' || !WEB_LISTS_GOOGLE, 'the Fabric’s button was used');
         if (entry === 'keycloak') {
           t.diagnostic('the web lists no Google button (KF_WEB_IDP_HINTS unset): used Keycloak’s');
         }

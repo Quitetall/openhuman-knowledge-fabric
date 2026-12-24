@@ -144,7 +144,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, io =
     if (problems.length > 0) {
       throw new Refusal(
         `${problems.join('; ')}. Run it under \`secrets run --only ` +
-          'KF_GOOGLE_OAUTH_CLIENT_ID,KF_GOOGLE_OAUTH_CLIENT_SECRET,KF_KEYCLOAK_ADMIN_PASSWORD --\`.',
+          'KF_GOOGLE_OAUTH_CLIENT_ID,KF_GOOGLE_OAUTH_CLIENT_SECRET,KF_KEYCLOAK_ADMIN_PASSWORD --`.',
       );
     }
     let realmText;
