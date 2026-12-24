@@ -202,7 +202,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 
 `record-verify` (mocked) and `record-verify-live` (`KF_RECORD_VERIFY_LIVE=1`, the Véracier sample
 loaded) check one-click Verify on a record and the plain reason shown when a person may not; the
-live one records two notes as `youssef.amrani`, verifies one as `farida.benziane`, and opens the
+live one records two notes as `antoine.morel`, verifies one as `farida.benziane`, and opens the
 other as its author and as `helene.daubrac`.
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);

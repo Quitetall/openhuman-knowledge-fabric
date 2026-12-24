@@ -3,11 +3,11 @@
  * server action, `POST /needs-you/verify`, `verify_record`'s checks and the database's own
  * separation of duty. At phone width (390 × 844):
  *
- *   - a plant supervisor records two notes from /capture;
+ *   - the group finance director records two notes from /capture;
  *   - the group technical director, who acts with technical authority, opens the first and
  *     verifies it with one click; the page then says it was checked, by her name;
- *   - the supervisor opening the second, his own, sees no button and is told someone else has to
- *     check it;
+ *   - the finance director opening the second, his own, sees no button and is told someone else
+ *     has to check it;
  *   - the chief executive, who does not act with that authority, sees no button and is told why.
  *
  * Opt-in only (`KF_RECORD_VERIFY_LIVE=1`), like veracier-live.test.mjs: it needs a stack with the
@@ -28,7 +28,9 @@ const LIVE = process.env.KF_RECORD_VERIFY_LIVE === '1';
 const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
-const AUTHOR = 'youssef.amrani';
+// The author reads organization-wide (a group director), so his own internal notes are his to
+// open; an entity-scoped person reads only `public` organization-wide and could not.
+const AUTHOR = 'antoine.morel';
 const VERIFIER = 'farida.benziane';
 const NO_AUTHORITY = 'helene.daubrac';
 const STEP_TIMEOUT = 30_000;
