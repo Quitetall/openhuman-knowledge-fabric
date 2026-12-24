@@ -23,6 +23,7 @@ import { withTransaction } from '@kf/database';
 import {
   DocumentParseRefused,
   evidenceStorageKey,
+  parsedTextState,
   preparseDocument,
   withPreparsedDocuments,
 } from '@kf/documents';
@@ -316,6 +317,12 @@ export function registerIngestRoute(app: FastifyInstance, options: DocumentRoute
           sizeBytes: source.bytes.length,
           classification: source.classification,
           replayed: result.replayed,
+          // Whether its text was read: `read`, `unreadable` (a PDF with no text layer, say — kept
+          // all the same) or `not_applicable` (a photo). From the pre-parse the act was bound to;
+          // absent only when no parser is configured and the act parsed inside its transaction.
+          ...(preparsed === undefined
+            ? {}
+            : { text: parsedTextState(preparsed.parsed, source.mediaType) }),
         });
       } catch (error: unknown) {
         if (error instanceof TypeError) {

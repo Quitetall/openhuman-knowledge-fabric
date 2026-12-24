@@ -283,6 +283,44 @@ longer an assumption. The question stays open on purpose: three agreeing version
 not a guarantee, and the constructs are the ones thought most likely to drift rather than a
 proof that none can.
 
+Install **pdftotext**, from **poppler-utils** on Debian/Ubuntu, in `/usr/local/bin`, `/usr/bin` or
+`/bin`, or set `KF_PDFTOTEXT_PATH` to its absolute path (a relative one is refused), for the
+process that serves `POST /ingest` and `kf ingest`. As with pandoc, the inherited `PATH` is not
+searched. Prove it exactly as CI does, on the PDF the pandoc probe above produced:
+`pdftotext -enc UTF-8 /tmp/probe.pdf - | grep paragraph`.
+`packages/documents/src/internal/pdf-parser.ts` reads a PDF's text layer into search
+(SAS §52.5). A host without it answers a PDF upload with HTTP 500 and logs `pdftotext not found
+in /usr/local/bin:/usr/bin:/bin`, so **install poppler-utils before deploying a release that
+reads PDFs**; a host that never receives a PDF never looks for it.
+
+The child runs with an empty environment, `/` as its working directory, the PDF on stdin and no
+descriptor but its three pipes, under these limits, each with its default and the variable that
+overrides it (a positive integer; any other value fails every PDF parse loudly):
+
+| limit                                                                                    | default   | variable                        |
+| ---------------------------------------------------------------------------------------- | --------- | ------------------------------- |
+| source size; a larger PDF is kept and not read                                           | 20 MiB    | `KF_PDFTOTEXT_MAX_SOURCE_BYTES` |
+| pages read from the front; the rest are recorded as conversion loss `pdf_pages_not_read` | 500       | `KF_PDFTOTEXT_MAX_PAGES`        |
+| wall-clock deadline, then SIGKILL                                                        | 30 000 ms | `KF_PDFTOTEXT_TIMEOUT_MS`       |
+| address space (RLIMIT_AS, set by `/bin/sh`'s `ulimit -v` before it execs pdftotext)      | 512 MiB   | `KF_PDFTOTEXT_MAX_MEMORY_MIB`   |
+| text output, past which the child is killed                                              | 16 MiB    | `KF_PDFTOTEXT_MAX_OUTPUT_BYTES` |
+| stderr kept; the rest is discarded                                                       | 64 KiB    | `KF_PDFTOTEXT_MAX_STDERR_BYTES` |
+
+**What is not enforced**: the child is not in a network or filesystem sandbox. poppler has no
+network client and resolves no remote reference, and it opens only its own configuration and
+font files; that is the reason, and it is a property of poppler, not a wall. `/bin/sh` must
+support `ulimit -v` (dash and bash do); one that cannot set the ceiling makes every PDF fail
+loudly rather than be read unbounded. The address-space ceiling is checked at the first parse by
+running `pdftotext -v` under it, so a ceiling too low to start pdftotext at all is an error in the
+log, not a stream of unreadable PDFs.
+
+**A PDF that cannot be read is kept, not refused**, unlike a document pandoc refuses: an image-only
+scan, a damaged or encrypted file, or one that tripped a limit is stored with no parse,
+found by its title, and `POST /ingest` answers `"text": "unreadable"` (`"read"` when its words were
+recorded, `"not_applicable"` for a kind of file the Fabric does not read text from). No OCR is
+run (SAS §100.74). `parserVersion` is the version `pdftotext -v` reports; layout can differ
+between poppler releases, so no PDF golden is frozen from one host (SAS §52.3).
+
 Install **python3**, on `PATH`, for the LamQuant compatibility oracle.
 `packages/documents/src/lamquant-compat.ts` runs the source gates through
 `options.pythonExecutable ?? 'python3'`, and nothing in the codebase supplies that option — the

@@ -122,6 +122,7 @@ async function main() {
     verifyNativeSecret(join(plan.env.CREDENTIALS_DIRECTORY, name), plan.env);
   if (role === 'checkpoint') protectedPath(plan.env.CHECKPOINT_PUBLIC_KEY_DIR);
   if (role === 'api' && plan.env.KF_PANDOC_PATH) protectedPath(plan.env.KF_PANDOC_PATH, true);
+  if (role === 'api' && plan.env.KF_PDFTOTEXT_PATH) protectedPath(plan.env.KF_PDFTOTEXT_PATH, true);
   for (const command of plan.commands) {
     const { code, signal } = await run(command, plan);
     if (signal) {
