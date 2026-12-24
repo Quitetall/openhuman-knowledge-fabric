@@ -26,7 +26,7 @@ import { resolveCaller, TokenVerifier, type Caller, type IdentityConfig } from '
 import {
   createDocumentActionAtoms,
   evidenceStorageKey,
-  PandocDocumentParser,
+  createDocumentParser,
   preparseDocument,
   withPreparsedDocuments,
   type DocumentParser,
@@ -772,7 +772,7 @@ export async function runIngest(
     const store =
       deps.store ??
       (planned.mode === 'copy' ? await configuredStore(env, app) : referenceOnlyStore());
-    const parser = deps.parser ?? new PandocDocumentParser();
+    const parser = deps.parser ?? createDocumentParser();
     const atoms = createDocumentActionAtoms({ store, parser });
     const execute = deps.executeInTransaction ?? createFabricTransactionalDispatcher(atoms);
     const preflight = deps.preflightInTransaction ?? createFabricTransactionalPreflight(atoms);

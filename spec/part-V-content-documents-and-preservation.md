@@ -51,7 +51,8 @@ is known before the object store — outside the transaction and immutable — i
 storage key is derived by the server** from the bound organization and the digest; a caller-named
 key is refused. **The document is parsed before the transaction opens**, so a source pandoc
 cannot parse is refused without holding a transaction, and the act inside it only checks that
-the parse was computed over the exact bytes it verified.
+the parse was computed over the exact bytes it verified. A PDF is the exception (§52.5): one whose
+text cannot be read is kept unread rather than refused, and `POST /ingest` says so.
 
 Two bounds are stated because each once answered 500. **A title outside `core.object`'s 1 to 240
 characters is refused, not truncated**: `POST /ingest` answers 400 `invalid_ingest` before a byte
@@ -263,8 +264,28 @@ the parser's behaviour.
 **52.4 Search reads the parse.** Until `20260926000100` only a controlled document was indexed by
 its parsed text; a file admitted by `attach_evidence` was found by its title alone, although the
 same act had parsed it. The search index now carries the atoms of an artifact's newest parsed
-version. A file pandoc does not read, a PDF among them, is still found by its title, and its text
-reaches search only as the derived artifact §48 describes.
+version. A file the Fabric does not read — a photo, a recording, an archive — is still found by
+its title, and so is a PDF with no text layer (§52.5); such a file's text reaches search only as
+the derived artifact §48 describes.
+
+**52.5 What parses what.** One parser routes by media type
+(`packages/documents/src/internal/document-parser.ts`): pandoc reads docx, odt, Markdown and plain
+text; poppler's `pdftotext` reads `application/pdf`; anything else is declined and kept as bytes.
+Until 2026-12-24 a PDF was bytes only. pdftotext reads the PDF's text layer page by page, each
+block of lines becoming one `paragraph` atom that carries its page number, under the projection
+contract `kf.pdftotext-atoms.v1`; `parserVersion` is the binary's version from `pdftotext -v`.
+It runs from a trusted directory or `KF_PDFTOTEXT_PATH`, never the inherited `PATH`, with an empty
+environment, `/` as its working directory and the source on stdin, under a page cap, a wall-clock
+deadline, an address-space ceiling and output caps (`docs/deployment/private-host.md` names each
+and its default); pages past the cap are recorded as `pdf_pages_not_read` loss. Unlike a source
+pandoc refuses, **a PDF that cannot be read is kept, not refused** — an image-only scan, a damaged
+or encrypted file, one that hit a limit — with no parse recorded, because a parse receipt claims
+the words of the bytes and an empty one written when a deadline passed on a loaded host would
+claim a fact about that minute. `POST /ingest` answers `text`: `read` when a parse with words was
+recorded, `unreadable` when the Fabric reads that kind of file but none came out, and
+`not_applicable` for a kind it does not read. Nothing recognises text in an image (§100.83).
+Layout can differ between poppler releases, so 52.3's rule holds: no PDF golden is frozen from one
+host (`packages/documents/src/pdf-parser.test.ts`).
 
 **KF-SAS-RQ-098.** A parse SHALL record the identity of the tool that produced it, including the
 executable version and not only its data-format version.

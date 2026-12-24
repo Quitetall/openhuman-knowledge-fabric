@@ -70,6 +70,12 @@ proposed, added two for the first host, written down before it exists:
     embedder's closed runtime; and the LAMU engine the pins name, placed by a person at
     `/var/lib/kf/retrieval-supply/lamu` (§100.66).
 
+Reading a PDF's text (§52.5) added one on 2026-12-24, written down before a host needed it:
+
+13. **pdftotext**, from `poppler-utils`, in `/usr/local/bin`, `/usr/bin` or `/bin`, or at the
+    absolute path `KF_PDFTOTEXT_PATH` names; the inherited `PATH` is not searched, for pandoc's
+    reason. A host without it answers a PDF upload with HTTP 500.
+
 `scripts/deploy/provision-host.sh` creates the accounts, directories and generated secrets a
 machine can create, and `--check` changes nothing and lists what only a person can supply, each
 with the path it goes in. It is step zero of the host preflight (§91.3). On a host whose

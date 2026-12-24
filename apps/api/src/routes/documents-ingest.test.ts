@@ -4,7 +4,7 @@ import { ActionRejected } from '@kf/actions';
 import { InMemoryObjectStore } from '@kf/artifacts';
 import { digestBytes } from '@kf/canonicalization';
 import type { Pool } from '@kf/database';
-import { DocumentParseRefused } from '@kf/documents';
+import { createDocumentParser, DocumentParseRefused } from '@kf/documents';
 import { registerIngestRoute } from './documents/ingest-route.js';
 import {
   DEFAULT_DOCUMENT_SOURCE_DOWNLOAD_MAX_BYTES,
@@ -12,6 +12,7 @@ import {
   INGEST_MAX_SOURCE_BYTES,
   type DocumentRoutesOptions,
 } from './documents/contracts.js';
+import { minimalPdf } from '../../../../tests/fixtures/pdf/minimal-pdf.js';
 
 /**
  * `POST /ingest` is the CLI's copy path as a request a session can make: the bytes land
@@ -424,5 +425,63 @@ describe('POST /ingest', () => {
     expect(refused.statusCode).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_ingest' });
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * The answer says what became of the file's TEXT, so the page that sent it can say "its words
+   * are searchable" or "kept, but its text could not be read" rather than nothing. Run through the
+   * real parser — pandoc and pdftotext — because the state is only as true as the parse it reads.
+   */
+  describe('says whether the file’s text was read', () => {
+    const ingest = async (mediaType: string, bytes: Buffer, title: string) => {
+      const execute = vi.fn(async () => ({
+        actionId: 'a4',
+        status: 'applied' as const,
+        replayed: false,
+        objectIds: ['artifact-4'],
+        auditDigest: 'd4',
+      }));
+      const app = Fastify({ logger: false });
+      registerIngestRoute(app, {
+        ...options(
+          new InMemoryObjectStore(),
+          execute as DocumentRoutesOptions['executeInTransaction'],
+        ),
+        documentParser: createDocumentParser(),
+      });
+      return app.inject({
+        method: 'POST',
+        url: '/ingest',
+        payload: { ...VALID, title, mediaType, contentBase64: bytes.toString('base64') },
+      });
+    };
+
+    it('read: a PDF with a text layer, and a Markdown note', async () => {
+      const report = minimalPdf([['Porosity found by ultrasonic inspection.']]);
+      const pdf = await ingest('application/pdf', report, 'inspection.pdf');
+      expect(pdf.statusCode, pdf.body).toBe(201);
+      expect(pdf.json()).toMatchObject({ text: 'read' });
+      const note = await ingest('text/markdown', FILE, 'truck-7.md');
+      expect(note.json()).toMatchObject({ text: 'read' });
+    });
+
+    it('unreadable: a scanned PDF and a damaged one are KEPT (201), never refused', async () => {
+      const scanned = await ingest('application/pdf', minimalPdf([{ image: true }]), 'scan.pdf');
+      expect(scanned.statusCode, scanned.body).toBe(201);
+      expect(scanned.json()).toMatchObject({ artifactId: 'artifact-4', text: 'unreadable' });
+      const damaged = await ingest(
+        'application/pdf',
+        Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog'),
+        'damaged.pdf',
+      );
+      expect(damaged.statusCode, damaged.body).toBe(201);
+      expect(damaged.json()).toMatchObject({ text: 'unreadable' });
+    });
+
+    it('not_applicable: a photo is a kind the Fabric does not read text from', async () => {
+      const photo = await ingest('image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'bench.jpg');
+      expect(photo.statusCode, photo.body).toBe(201);
+      expect(photo.json()).toMatchObject({ text: 'not_applicable' });
+    });
   });
 });

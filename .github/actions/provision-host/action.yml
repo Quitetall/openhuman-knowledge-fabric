@@ -76,6 +76,21 @@ runs:
         printf '# probe\n\nOne paragraph.\n' | pandoc --from=gfm --to=pdf --standalone -o /tmp/provision-probe.pdf
         head -c 5 /tmp/provision-probe.pdf | grep -q '%PDF-'
 
+    # A PDF that is ADDED is read by poppler's pdftotext (packages/documents/src/internal
+    # /pdf-parser.ts), a third separate package. Without it a PDF is still kept, but every
+    # parse fails loudly ("pdftotext not found"), and the tests that read a PDF's words fail
+    # with it. The probe reads a word back out of the PDF the step above rendered, so a
+    # missing or broken reader fails HERE. `pdftotext -v` has exited 0 or 99 across poppler
+    # releases, so the version line is printed without trusting its status.
+    - name: Provision the PDF text reader
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get install --yes --no-install-recommends poppler-utils
+        test -x /usr/bin/pdftotext
+        { /usr/bin/pdftotext -v 2>&1 || true; } | head -1
+        /usr/bin/pdftotext -enc UTF-8 /tmp/provision-probe.pdf - | grep -q 'paragraph'
+
     # The compiler sandbox creates a user namespace and then disables further ones
     # (`--unshare-all --unshare-user --disable-userns`, packages/documents/src/liminal-adapter
     # /sandbox.ts). Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor by
