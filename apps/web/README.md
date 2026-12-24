@@ -195,18 +195,18 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite                 | opt in                   | needs                                                                                                       |
-| --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `veracier-live`       | `KF_VERACIER_LIVE=1`     | the Véracier sample loaded                                                                                  |
-| `experience-live`     | `KF_EXPERIENCE_LIVE=1`   | the Véracier sample loaded (its role presets)                                                               |
-| `multi-org-live`      | `KF_MULTI_LIVE=1`        | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
-| `agent-live`          | `KF_AGENT_LIVE=1`        | a web application started with the in-app agent's variables (see the file's header)                         |
-| `google-sign-in-live` | `KF_GOOGLE_LIVE=1`       | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
-| `reader-model-live`   | `KF_READER_MODEL_LIVE=1` | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
-| `capture-pdf-live` | `KF_CAPTURE_PDF_LIVE=1` | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host |
-| `add-folder-live` | `KF_ADD_FOLDER_LIVE=1` | the Véracier sample loaded; adds two small files each run (see the file's header) |
-| `record-media-live` | `KF_RECORD_MEDIA_LIVE=1` | the Véracier sample loaded |
-| `record-verify-live` | `KF_RECORD_VERIFY_LIVE=1` | the Véracier sample loaded |
+| suite                 | opt in                    | needs                                                                                                       |
+| --------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `veracier-live`       | `KF_VERACIER_LIVE=1`      | the Véracier sample loaded                                                                                  |
+| `experience-live`     | `KF_EXPERIENCE_LIVE=1`    | the Véracier sample loaded (its role presets)                                                               |
+| `multi-org-live`      | `KF_MULTI_LIVE=1`         | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
+| `agent-live`          | `KF_AGENT_LIVE=1`         | a web application started with the in-app agent's variables (see the file's header)                         |
+| `google-sign-in-live` | `KF_GOOGLE_LIVE=1`        | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
+| `reader-model-live`   | `KF_READER_MODEL_LIVE=1`  | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
+| `capture-pdf-live`    | `KF_CAPTURE_PDF_LIVE=1`   | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                               |
+| `add-folder-live`     | `KF_ADD_FOLDER_LIVE=1`    | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
+| `record-media-live`   | `KF_RECORD_MEDIA_LIVE=1`  | the Véracier sample loaded                                                                                  |
+| `record-verify-live`  | `KF_RECORD_VERIFY_LIVE=1` | the Véracier sample loaded                                                                                  |
 
 `record-media` (mocked) and `record-media-live` (`KF_RECORD_MEDIA_LIVE=1`, the Véracier sample
 loaded) check that a photo shows and a voice note plays on its record at phone width; the live one
