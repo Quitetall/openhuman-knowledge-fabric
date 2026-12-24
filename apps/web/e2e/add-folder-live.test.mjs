@@ -2,7 +2,7 @@
  * A folder added on /add against a real stack: Keycloak's own login, the web's server action, the
  * API's content check and the database's read grant, end to end.
  *
- * Opt-in only (`KF_VERACIER_LIVE=1`): it needs the Véracier fixture stack running and the persona
+ * Opt-in only (`KF_ADD_FOLDER_LIVE=1`): it needs the Véracier fixture stack running and the persona
  * passwords on this machine, which neither CI nor a fresh checkout has. A folder of three small
  * files — two new ones made unique to this run, and a copy of the first under another name — is
  * chosen with "Choose a folder": two are added and one is already here (same bytes), each added
@@ -23,7 +23,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const LIVE = process.env.KF_VERACIER_LIVE === '1';
+const LIVE = process.env.KF_ADD_FOLDER_LIVE === '1';
 const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
@@ -94,7 +94,7 @@ test(
   {
     skip: LIVE
       ? false
-      : 'live stack walk; set KF_VERACIER_LIVE=1 with the Véracier fixture stack running',
+      : 'live stack walk; set KF_ADD_FOLDER_LIVE=1 with the Véracier fixture stack running',
     timeout: 300_000,
   },
   async () => {
