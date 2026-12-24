@@ -1,5 +1,6 @@
 /**
- * `kf ingest <folder>`: which files a folder holds, decided before anything is read or sent.
+ * `kf ingest <folder>`: which files a folder holds, decided before anything is read or sent, and
+ * reading each of them exactly as it was listed.
  *
  * A folder import is not a sync (SAS §8.8, KF-SAS-RQ-021). It runs once, when a person runs it,
  * and admits each file it finds by an act of its own; it watches nothing, removes nothing and
@@ -18,11 +19,25 @@
  *
  * Each file's source path is its path relative to the folder's PARENT, so the folder's own name is
  * kept (`Contracts/2024/offer.pdf` for `kf ingest ./Contracts`). That is what the record keeps as
- * provenance (`source_path` on the act) and what the reference-only rules and the deny list read.
+ * provenance (`source_path` on the act), and what the per-file rules read below the folder.
+ *
+ * THE FOLDER'S OWN ANCESTORS ARE CHECKED HERE, because the per-file rules cannot see them: a file of
+ * `kf ingest vendor/acme` is `acme/offer.pdf` to them, and `vendor/` is exactly what the
+ * reference-only rule exists to catch. So every ancestor of the folder — as named, as an absolute
+ * path, and as its real path with every link resolved — is put to the reference-only rules and the
+ * deny list, and the whole run is refused if any matches, as it would be for one file named there.
+ *
+ * READ AS LISTED. A file is listed by its device and inode, and read through one handle opened
+ * without following a link: a file swapped for a link after the listing, or a folder above it
+ * swapped for a link to somewhere else, is refused rather than followed, and the bytes go on to the
+ * ingest from that handle, so the path is never opened a second time (`readListedFile`).
  */
 
-import { lstat, readdir } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { constants, type BigIntStats } from 'node:fs';
+import { lstat, open, readdir, readlink, realpath, type FileHandle } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { deniedPathRule } from './content-policy.js';
+import { referenceOnlyRuleFor } from './plan.js';
 
 /** Files one folder import admits at most; above it the whole run is refused. */
 export const MAX_FOLDER_FILES = 1000;
@@ -53,6 +68,11 @@ export interface FolderFile {
   readonly sourcePath: string;
   /** The directory `sourcePath` is relative to. */
   readonly base: string;
+  /** The named folder's real path; the file must still be inside it when it is read. */
+  readonly realRoot: string;
+  /** Which file was listed: it must be the same one when it is read. */
+  readonly dev: bigint;
+  readonly ino: bigint;
 }
 
 export interface FolderListing {
@@ -67,6 +87,44 @@ export class FolderRefused extends Error {
     super(message);
     this.name = 'FolderRefused';
   }
+}
+
+/** Every ancestor of `path`, itself included: `a/b/c` gives `a`, `a/b` and `a/b/c`. */
+function ancestors(path: string): string[] {
+  const root = isAbsolute(path) ? (/^[\\/]+/.exec(path)?.[0] ?? '') : '';
+  const segments = path
+    .slice(root.length)
+    .split(/[\\/]/)
+    .filter((segment) => segment !== '' && segment !== '.');
+  return segments.map((_, index) => `${root}${segments.slice(0, index + 1).join(sep)}`);
+}
+
+/**
+ * Why a folder cannot be imported because of where it is, or undefined. Each ancestor is tested
+ * as the rules test one file's path, so `vendor/acme`, `.ssh/backup` or a folder reached through
+ * a link into either is refused exactly as `vendor/acme/offer.pdf` or `.ssh/backup/notes.md` is.
+ */
+export function folderPlaceRefusal(folder: string, paths: readonly string[]): string | undefined {
+  for (const path of paths) {
+    for (const ancestor of ancestors(path)) {
+      const reference = referenceOnlyRuleFor(ancestor);
+      if (reference !== undefined) {
+        return (
+          `refusing to copy ${folder}: it is inside ${ancestor}, and rule ${reference.ruleId} — ` +
+          `${reference.reason}. Name its files and re-run with --mode=reference ` +
+          '--revision=<document revision>.'
+        );
+      }
+      const denied = deniedPathRule(ancestor);
+      if (denied !== undefined) {
+        return (
+          `refusing ${folder}: it is inside ${ancestor}, and rule ${denied.ruleId} — ` +
+          `${denied.reason}`
+        );
+      }
+    }
+  }
+  return undefined;
 }
 
 /** Every file the named folders hold, by the rules above, in a stable (sorted) order. */
@@ -87,6 +145,12 @@ export async function listFolders(
       throw new FolderRefused(`${folder} is a symbolic link; name the folder it points to`);
     }
     if (!status.isDirectory()) throw new FolderRefused(`${folder} is not a folder`);
+    if (isLeftOut(basename(root))) {
+      throw new FolderRefused(`${folder} is a hidden or system folder; nothing in it is imported`);
+    }
+    const realRoot = await realpath(root);
+    const place = folderPlaceRefusal(folder, [folder, root, realRoot]);
+    if (place !== undefined) throw new FolderRefused(place);
     named.push(root);
     const base = dirname(root);
     const walk = async (directory: string, depth: number): Promise<void> => {
@@ -108,7 +172,10 @@ export async function listFolders(
           await walk(path, depth + 1);
           continue;
         }
-        if (!entry.isFile()) {
+        const listed: BigIntStats | undefined = entry.isFile()
+          ? await lstat(path, { bigint: true }).catch(() => undefined)
+          : undefined;
+        if (listed === undefined || !listed.isFile()) {
           leftOut += 1;
           continue;
         }
@@ -118,6 +185,9 @@ export async function listFolders(
           path: fromBase,
           sourcePath: fromBase.split(sep).join('/'),
           base,
+          realRoot,
+          dev: listed.dev,
+          ino: listed.ino,
         });
         if (files.length > maxFiles) {
           throw new FolderRefused(
@@ -128,10 +198,53 @@ export async function listFolders(
         }
       }
     };
-    if (isLeftOut(basename(root))) {
-      throw new FolderRefused(`${folder} is a hidden or system folder; nothing in it is imported`);
-    }
     await walk(root, 0);
   }
   return { folders: named, files, leftOut };
+}
+
+/** Where an open handle really is: the kernel's answer on Linux, else the path resolved now. */
+async function realPathOf(fd: number, path: string): Promise<string> {
+  try {
+    return await readlink(`/proc/self/fd/${String(fd)}`);
+  } catch {
+    return realpath(path);
+  }
+}
+
+/**
+ * The bytes of a listed file, read through one handle that did not follow a link, only if it is
+ * still the regular file that was listed and still inside the folder that was named. Anything else
+ * is refused with the file's source path and why; nothing is read from a file that is refused.
+ */
+export async function readListedFile(file: FolderFile): Promise<Buffer> {
+  const changed = (why: string) =>
+    new FolderRefused(
+      `${file.sourcePath} changed after the folder was listed (${why}); it was not read`,
+    );
+  // O_NOFOLLOW refuses a link in the last place; O_NONBLOCK keeps a FIFO swapped in from
+  // blocking the open. Neither exists on Windows, where the device and inode check still holds.
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  let handle: FileHandle;
+  try {
+    handle = await open(file.absolutePath, flags);
+  } catch (error: unknown) {
+    const code = (error as { code?: unknown }).code;
+    if (code === 'ELOOP' || code === 'EMLINK') throw changed('it became a symbolic link');
+    if (code === 'ENOENT') throw changed('it was removed');
+    throw error;
+  }
+  try {
+    const status = await handle.stat({ bigint: true });
+    if (!status.isFile()) throw changed('it is no longer a regular file');
+    if (status.dev !== file.dev || status.ino !== file.ino) {
+      throw changed('it is no longer the file that was listed: a folder above it may have moved');
+    }
+    const real = await realPathOf(handle.fd, file.absolutePath);
+    if (!real.startsWith(`${file.realRoot}${sep}`))
+      throw changed('it is no longer inside the folder');
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
 }

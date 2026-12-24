@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { renameSync, symlinkSync, unlinkSync } from 'node:fs';
 import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionRejected } from '@kf/actions';
@@ -16,7 +17,7 @@ import {
   runIngestFolders,
   runIngestViaApi,
 } from './cli.js';
-import { isLeftOut, listFolders } from './folder.js';
+import { isLeftOut, listFolders, readListedFile } from './folder.js';
 
 describe('kf ingest argument boundary', () => {
   it('parses explicit mode, identity, metadata, and paths', () => {
@@ -484,6 +485,75 @@ describe('kf ingest <folder>: which files a folder holds', () => {
     await expect(listFolders(['L'], parent)).rejects.toThrow(/symbolic link/);
   });
 
+  it('refuses a folder inside a reference-only or denied folder, as a file named there would be', async () => {
+    // The per-file rules see `acme/offer.md`; `vendor/` above it is checked here or nowhere.
+    const parent = await folderTree({
+      'vendor/acme/offer.md': '# Offer\n',
+      '.ssh/backup/notes.md': '# Notes\n',
+      'ours/docs/a.md': '# A\n',
+    });
+    await expect(listFolders(['vendor/acme'], parent)).rejects.toThrow(
+      /refusing to copy vendor\/acme: it is inside vendor, and rule vendor-tree/,
+    );
+    await expect(listFolders(['.ssh/backup'], parent)).rejects.toThrow(
+      /refusing \.ssh\/backup: it is inside \.ssh, and rule dotfile/,
+    );
+    // Reached through a link above it: the real path is put to the same rules.
+    await symlink(join(parent, 'vendor'), join(parent, 'ours', 'suppliers-link'));
+    await expect(listFolders(['ours/suppliers-link/acme'], parent)).rejects.toThrow(
+      /rule vendor-tree/,
+    );
+    expect((await listFolders(['ours/docs'], parent)).files.map((f) => f.sourcePath)).toEqual([
+      'docs/a.md',
+    ]);
+
+    // Through the command: the whole run is refused and nothing is sent.
+    await writeFile(join(parent, 'token'), 'tok.en\n', { mode: 0o600 });
+    const fetchImpl = vi.fn();
+    await expect(
+      runIngestFolders(
+        {
+          mode: 'copy',
+          classification: 'internal',
+          identity: 'oidc',
+          organizationId: DEV_ORG,
+          actingRoleId: '66666666-6666-7666-8666-666666666666',
+          tokenFile: join(parent, 'token'),
+          json: false,
+          paths: ['vendor/acme'],
+          via: 'api',
+        },
+        { KF_API_ORIGIN: 'https://api.kf.internal' },
+        parent,
+        { fetch: fetchImpl as unknown as typeof fetch },
+      ),
+    ).rejects.toThrow(/rule vendor-tree/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('reads a listed file only as listed: never through a link swapped in after the listing', async () => {
+    const parent = await folderTree({
+      'Plant/a.md': '# A\n',
+      'Plant/sub/c.md': '# C\n',
+      'outside/a.md': '# not in the folder\n',
+      'outside/sub/c.md': '# not in the folder either\n',
+    });
+    const listing = await listFolders(['Plant'], parent);
+    const [a, c] = listing.files;
+    expect(await readListedFile(a!)).toEqual(Buffer.from('# A\n'));
+    // The file itself swapped for a link, and a folder above another one swapped for a link.
+    unlinkSync(join(parent, 'Plant', 'a.md'));
+    symlinkSync(join(parent, 'outside', 'a.md'), join(parent, 'Plant', 'a.md'));
+    renameSync(join(parent, 'Plant', 'sub'), join(parent, 'moved'));
+    symlinkSync(join(parent, 'outside', 'sub'), join(parent, 'Plant', 'sub'));
+    await expect(readListedFile(a!)).rejects.toThrow(
+      /Plant\/a\.md changed after the folder was listed \(it became a symbolic link\)/,
+    );
+    await expect(readListedFile(c!)).rejects.toThrow(
+      /Plant\/sub\/c\.md changed after .*no longer the file that was listed/,
+    );
+  });
+
   it('refuses folders mixed with files, reference mode and Drive, before reading anything', async () => {
     const parent = await folderTree({ 'F/a.md': 'a', 'one.md': 'one' });
     await expect(namesFolders(['F', 'one.md'], parent)).rejects.toThrow(
@@ -631,6 +701,52 @@ describe('kf ingest <folder> --via=api', () => {
     expect(api.held.size).toBe(2);
   });
 
+  it('refuses a file swapped for a link between the listing and the read, and sends none of it', async () => {
+    const parent = await folderTree({
+      'Plant/a.md': '# A\n',
+      'Plant/b.md': '# B\n',
+      'outside/b.md': '# secret b\n',
+    });
+    await writeFile(join(parent, 'token'), 'tok.en\n', { mode: 0o600 });
+    const api = fakeApi();
+    const result = await runIngestFolders(
+      {
+        mode: 'copy',
+        classification: 'internal',
+        identity: 'oidc',
+        organizationId: DEV_ORG,
+        actingRoleId: '66666666-6666-7666-8666-666666666666',
+        tokenFile: join(parent, 'token'),
+        json: false,
+        paths: ['Plant'],
+        via: 'api',
+      },
+      { KF_API_ORIGIN: 'https://api.kf.internal' },
+      parent,
+      {
+        fetch: api.fetchImpl,
+        // Between the listing and the first read: b.md becomes a link out of the folder.
+        onListed: () => {
+          unlinkSync(join(parent, 'Plant', 'b.md'));
+          symlinkSync(join(parent, 'outside', 'b.md'), join(parent, 'Plant', 'b.md'));
+        },
+      },
+    );
+    expect(result.items.map((item) => [item.path, item.outcome])).toEqual([
+      ['Plant/a.md', 'added'],
+      ['Plant/b.md', 'refused'],
+    ]);
+    expect(result.items[1]!.reason).toMatch(
+      /changed after the folder was listed \(it became a symbolic link\)/,
+    );
+    expect(api.bodies.map((body) => body['sourcePath'])).toEqual(['Plant/a.md']);
+    expect(
+      api.bodies.some((body) =>
+        Buffer.from(String(body['contentBase64']), 'base64').toString().includes('secret'),
+      ),
+    ).toBe(false);
+  });
+
   it('exits 0 when nothing was refused', async () => {
     const parent = await folderTree({ 'Notes/one.md': '# one\n', 'Notes/two.md': '# two\n' });
     await writeFile(join(parent, 'token'), 'tok.en\n', { mode: 0o600 });
@@ -655,6 +771,32 @@ describe('kf ingest <folder> --via=api', () => {
 });
 
 describe('kf ingest <folder> over the database path', () => {
+  it('hands runIngest the bytes read as listed, so a link swapped in later is never followed', async () => {
+    const parent = await folderTree({ 'Plant/a.md': '# A\n', 'outside/a.md': '# secret\n' });
+    const execute = vi.fn();
+    const result = await runIngestFolders(
+      { mode: 'copy', classification: 'internal', identity: 'dev', json: false, paths: ['Plant'] },
+      DEV_ENV,
+      parent,
+      {
+        ownerPool: fakePool(),
+        appPool: fakePool(),
+        store: new InMemoryObjectStore(),
+        parser: { parse: async () => undefined },
+        executeInTransaction: execute as never,
+        preflightInTransaction: vi.fn(async () => undefined) as never,
+        findExisting: async () => undefined,
+        onListed: () => {
+          unlinkSync(join(parent, 'Plant', 'a.md'));
+          symlinkSync(join(parent, 'outside', 'a.md'), join(parent, 'Plant', 'a.md'));
+        },
+      },
+    );
+    expect(result.items).toMatchObject([{ path: 'Plant/a.md', outcome: 'refused' }]);
+    expect(result.items[0]!.reason).toMatch(/became a symbolic link/);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('runs each file through the single-file path, skipping bytes already readable, refusing one alone', async () => {
     const header = ['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' ');
     const parent = await folderTree({

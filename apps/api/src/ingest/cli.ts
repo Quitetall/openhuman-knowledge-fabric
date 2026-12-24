@@ -53,7 +53,7 @@ import {
 import { planIngest, type IngestMode, type IngestPlan } from './plan.js';
 import { driveClientFromEnv, type DriveClient, type DriveFetched } from './drive.js';
 import { readableArtifactWithBytes, type ExistingArtifact } from './existing.js';
-import { FolderRefused, listFolders, MAX_FOLDER_FILES } from './folder.js';
+import { FolderRefused, listFolders, MAX_FOLDER_FILES, readListedFile } from './folder.js';
 
 export type IngestIdentity = 'dev' | 'oidc';
 
@@ -558,6 +558,8 @@ export async function runIngestViaApi(
   env: NodeJS.ProcessEnv,
   cwd: string,
   fetchImpl: typeof fetch = fetch,
+  /** Folder mode hands in the bytes it read as listed, so no path is opened a second time. */
+  readSource: (path: string) => Promise<Buffer> = (path) => readFile(path),
 ): Promise<IngestResult> {
   const planned: IngestPlan = planIngest({
     paths: args.paths,
@@ -579,7 +581,10 @@ export async function runIngestViaApi(
   // rather than arriving after half of it was uploaded. The server scans again; this is only
   // so the answer comes before anything leaves the machine.
   const read = await Promise.all(
-    planned.items.map(async (item) => ({ item, bytes: await readFile(resolve(cwd, item.path)) })),
+    planned.items.map(async (item) => ({
+      item,
+      bytes: await readSource(resolve(cwd, item.path)),
+    })),
   );
   refuseContent(read.map(({ item, bytes }) => scanContent(item.path, bytes)));
   const items: IngestItemResult[] = [];
@@ -1008,6 +1013,7 @@ function refusalOf(error: unknown): { reason: string; code?: string } {
     return error.code === undefined ? { reason } : { reason, code: error.code };
   }
   if (error instanceof ActionRejected) return { reason: error.message, code: error.failure };
+  if (error instanceof FolderRefused) return { reason: error.message };
   return { reason: error instanceof Error ? error.message : String(error) };
 }
 
@@ -1094,11 +1100,14 @@ export async function runIngestFolders(
     organizationId = args.organizationId ?? '';
     for (const file of listing.files) {
       try {
+        // Read once, as listed; the ingest below is handed these bytes and opens nothing.
+        const bytes = await readListedFile(file);
         const result = await runIngestViaApi(
           { ...perFile, paths: [file.path] },
           env,
           file.base,
           deps.fetch ?? fetch,
+          async () => bytes,
         );
         settle(folderOutcome(result.items[0], file.sourcePath));
       } catch (error: unknown) {
@@ -1145,10 +1154,10 @@ export async function runIngestFolders(
               sha256,
             ),
           ));
-      const read = deps.readFile ?? (async (path: string) => readFile(path));
       for (const file of listing.files) {
         try {
-          const bytes = await read(file.absolutePath);
+          // Read once, as listed; runIngest is handed these bytes and opens nothing.
+          const bytes = await readListedFile(file);
           const sha256 = digestBytes(bytes);
           const existing = bytes.length === 0 ? undefined : await findExisting(sha256);
           if (existing !== undefined) {
@@ -1165,7 +1174,15 @@ export async function runIngestFolders(
             { ...perFile, paths: [file.path], via: 'database' },
             env,
             file.base,
-            { ...deps, ownerPool: owner, appPool: app, identity, store },
+            {
+              ...deps,
+              ownerPool: owner,
+              appPool: app,
+              identity,
+              store,
+              stat: async () => ({ isFile: () => true }),
+              readFile: async () => bytes,
+            },
           );
           settle(folderOutcome(result.items[0], file.sourcePath));
         } catch (error: unknown) {
