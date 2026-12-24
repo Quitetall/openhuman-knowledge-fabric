@@ -661,9 +661,12 @@ describe('the export', () => {
     expect(text).not.toContain('Servo valve SV-9');
     expect(text).not.toContain(ids['product']);
     expect(text).not.toContain(ids['ncr']);
-    expect(text.replace(/\]\([^)]*\)/g, ']')).not.toMatch(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
-    );
+    // No id outside a link target. The harness names each fixture organization with its own id,
+    // to keep them apart (harness.ts), so that one name is the fixture's and is taken out first.
+    const words = text
+      .replace(/\]\([^)]*\)/g, ']')
+      .replaceAll(/OpenHuman Technologies LLC \([0-9a-f-]{36}\)/g, 'OpenHuman Technologies LLC');
+    expect(words).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
   });
 
   it('is the same document as PDF', async () => {
