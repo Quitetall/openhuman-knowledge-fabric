@@ -2,16 +2,23 @@
 
 import Link from 'next/link';
 import { answeredBy } from '../../lib/agent/answers-setting';
-import { useActionState } from 'react';
+import { askReaderModel, ReaderModelUnavailable } from '../../lib/reader-model/client';
+import { useSavedReaderModel, type SavedReaderModel } from '../../lib/reader-model/saved';
+import { startTransition, useActionState, useState, type FormEvent } from 'react';
 import { chat } from './actions';
+import { prepareReaderAnswer } from './reader-actions';
 import { SearchFallbackView } from './search-fallback-view';
+import { UncheckedAnswer } from './unchecked-answer';
 import {
+  carriedHistory,
   EMPTY_CHAT,
   type AnswerEntry,
   type ChatCitation,
   type ChatState,
   type DraftEntry,
+  type ReaderFallback,
 } from './state';
+import type { DevicePhase } from './unchecked-answer';
 
 /**
  * The in-app agent's chat (ADR 0040 decision 7, KF-SAS-RQ-266, RQ-272, RQ-273).
@@ -25,8 +32,16 @@ import {
  * reply is one plain sentence and the records search finds for the question, as the Search page
  * shows them (`search-fallback.ts`). Codes and notes are folded under "More about this answer".
  *
- * The conversation lives in this component's state only. Nothing is written to the browser's
- * storage and nothing is kept by the server; a reload starts a new conversation.
+ * With a model saved on this device (`/your-model`, ADR 0046), a question is answered by it: the
+ * server prepares the turn (reads, as the person, and signs a single-use token), the page sends
+ * the prompt to the model on 127.0.0.1 and shows its words as they come, marked unchecked, and the
+ * server then checks the citations and seals the answer — or refuses it. When the model cannot be
+ * reached or stops, the question is asked here instead, and the reply says so. A request to
+ * record something always takes the server's own path.
+ *
+ * The conversation lives in this component's state only. Nothing of it is written to the browser's
+ * storage and nothing is kept by the server; a reload starts a new conversation. (The browser
+ * keeps one thing: which model this device answers with.)
  */
 
 export function AgentChat({
@@ -37,6 +52,76 @@ export function AgentChat({
   readonly compact?: boolean;
 }) {
   const [shown, action, pending] = useActionState<ChatState, FormData>(chat, EMPTY_CHAT);
+  const saved = useSavedReaderModel();
+  // A question being answered on this device: shown until the server's reply replaces `shown`.
+  const [device, setDevice] = useState<DeviceTurn | null>(null);
+  const writing = device !== null && device.during === shown ? device : null;
+  const busy = pending || writing !== null;
+
+  const dispatch = (fields: Readonly<Record<string, string>>) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    startTransition(() => action(form));
+  };
+
+  async function askOnDevice(question: string, model: SavedReaderModel) {
+    const during = shown;
+    const show = (phase: DevicePhase, text = '') =>
+      setDevice({ during, question, text, model: model.model, phase });
+    const here = (readerFallback?: ReaderFallback) => {
+      show('elsewhere');
+      dispatch({
+        intent: 'ask',
+        returnTo,
+        question,
+        ...(readerFallback === undefined ? {} : { readerFallback }),
+      });
+    };
+    show('preparing');
+    let prepared: Awaited<ReturnType<typeof prepareReaderAnswer>>;
+    try {
+      prepared = await prepareReaderAnswer({
+        question,
+        history: carriedHistory(during.entries),
+        model: { origin: model.origin, name: model.model },
+        returnTo,
+      });
+    } catch {
+      return here();
+    }
+    if (prepared.kind === 'draft') return here();
+    if (prepared.kind === 'refused') return here('refused_address');
+    if (prepared.kind === 'nothing_found') {
+      show('checking');
+      return dispatch({ intent: 'reader_finish', returnTo, token: prepared.token, text: '' });
+    }
+    show('writing');
+    let completion: string;
+    try {
+      completion = await askReaderModel({
+        origin: prepared.model.origin,
+        model: prepared.model.name,
+        messages: prepared.messages,
+        maxTokens: prepared.maxTokens,
+        onText: (text) => show('writing', text),
+      });
+    } catch (error: unknown) {
+      return here(error instanceof ReaderModelUnavailable ? error.reason : 'failed');
+    }
+    show('checking', completion);
+    dispatch({ intent: 'reader_finish', returnTo, token: prepared.token, text: completion });
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    if (saved === null || saved === undefined) return; // the form's own action: the server's path
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const question = String(new FormData(form).get('question') ?? '').trim();
+    if (question === '') return;
+    form.reset();
+    void askOnDevice(question, saved);
+  }
 
   return (
     <section
@@ -108,8 +193,23 @@ export function AgentChat({
               );
           }
         })}
+        {writing === null ? null : (
+          <>
+            <li className="kf-agent-question">
+              <strong>You:</strong> {writing.question}
+            </li>
+            <li>
+              <UncheckedAnswer phase={writing.phase} text={writing.text} model={writing.model} />
+            </li>
+          </>
+        )}
       </ol>
-      <form action={action} style={{ display: 'grid', gap: '0.5rem' }}>
+      <form
+        action={action}
+        onSubmit={onSubmit}
+        style={{ display: 'grid', gap: '0.5rem' }}
+        data-reader-model={saved === null ? undefined : saved === undefined ? 'none' : 'saved'}
+      >
         <input type="hidden" name="intent" value="ask" />
         <input type="hidden" name="returnTo" value={returnTo} />
         <label>
@@ -126,11 +226,17 @@ export function AgentChat({
         <button
           type="submit"
           className="kf-button kf-button-primary"
-          disabled={pending}
-          aria-busy={pending}
+          disabled={busy}
+          aria-busy={busy}
         >
-          {pending ? 'Working…' : 'Ask'}
+          {busy ? 'Working…' : 'Ask'}
         </button>
+        {saved === null || saved === undefined ? null : (
+          <p className="kf-footnote" style={{ margin: 0 }} data-testid="reader-model-in-use">
+            Answers are written by {saved.model} on this computer.{' '}
+            <Link href="/your-model">Change</Link>
+          </p>
+        )}
       </form>
     </section>
   );
@@ -381,4 +487,14 @@ function DraftForm({
       </button>
     </form>
   );
+}
+
+/** A question this device's model is answering, and what it has written so far. */
+interface DeviceTurn {
+  /** The conversation it was asked in; a newer one means the server has replied. */
+  readonly during: ChatState;
+  readonly question: string;
+  readonly phase: DevicePhase;
+  readonly text: string;
+  readonly model: string;
 }

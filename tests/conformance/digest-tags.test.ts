@@ -81,6 +81,12 @@ const ALLOWED: readonly Allowed[] = [
       'self-tagged: a key id, over kf-push-destination-key-v1 and a NUL before the raw X25519 public key; names which key a destination was sealed to, never recorded as evidence',
   },
   {
+    path: 'packages/agent/src/reader-turn.ts',
+    line: "return createHash('sha256')",
+    reason:
+      'self-tagged: the reader a turn token is bound to, over kf-agent-reader-turn-v1 and the actor, organization, role and ceiling one per line; compared inside the signed token, never recorded',
+  },
+  {
     path: 'apps/api/src/overview/collect.ts',
     line: "const hash = createHash('sha256').update('kf-overview-v1');",
     reason: 'self-tagged: streamed over file bytes with kf-overview-v1 as its first input',
