@@ -224,6 +224,10 @@
 > -
 - KF-ADR-0044 · adr · - · ADR KF-0044: A work item is filed on a list in one act, and closed with what someone else can re-check · docs/decisions/atoms/KF-ADR-0044-a-work-item-is-filed-in-one-act-and-closed-with-evidence.md:1
 
+## docs/decisions/atoms/KF-ADR-0048-google-signs-in-an-existing-account-and-never-makes-one.md
+> -
+- KF-ADR-0048 · adr · - · ADR KF-0048: Google signs a person in to the account they already have, and never makes one · docs/decisions/atoms/KF-ADR-0048-google-signs-in-an-existing-account-and-never-makes-one.md:1
+
 ## docs/deployment/application-consumer-binding.md
 > -
 - doc:docs/deployment/application-consumer-binding.md · document · - · Native application consumer bindings · docs/deployment/application-consumer-binding.md:1

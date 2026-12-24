@@ -170,7 +170,8 @@ available.
 
 ## Browser suites
 
-`e2e/*.test.mjs` drive Chromium through `playwright-core` under `node --test`, one test per file.
+`e2e/*.test.mjs` drive Chromium through `playwright-core` under `node --test`, one top-level test
+per file.
 Get the browser once with `pnpm --filter @kf/web exec playwright-core install chromium` (add
 `--with-deps` on a bare Linux machine), or point the suites at one you have with
 `KF_BROWSER_EXECUTABLE` or `KF_BROWSER_CHANNEL`.
@@ -181,8 +182,8 @@ they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `ex
 `gestures-capture`, `joining` (Start Here, its evidence picked from a search), `pages` (the pages
 held to the owner's rule), `people` (roles and invitations in words) and `work-items`.
 `house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a raw id, a
-digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be reported. Build the workspace packages they import once, then
-run them all or one:
+digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be reported.
+Build the workspace packages they import once, then run them all or one:
 
 ```sh
 pnpm --filter "@kf/web^..." build
@@ -196,31 +197,48 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite             | opt in                 | needs                                                                               |
-| ----------------- | ---------------------- | ----------------------------------------------------------------------------------- |
-| `veracier-live`   | `KF_VERACIER_LIVE=1`   | the Véracier sample loaded                                                          |
-| `experience-live` | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                       |
-| `multi-org-live`  | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
-| `agent-live`      | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header) |
-| `done-when-live`  | `KF_DONE_WHEN_LIVE=1`  | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule    |
+| suite                 | opt in                 | needs                                                                                                       |
+| --------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `veracier-live`       | `KF_VERACIER_LIVE=1`   | the Véracier sample loaded                                                                                  |
+| `experience-live`     | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                                               |
+| `multi-org-live`      | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
+| `agent-live`          | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header)                         |
+| `google-sign-in-live` | `KF_GOOGLE_LIVE=1`     | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
+| `done-when-live`      | `KF_DONE_WHEN_LIVE=1`  | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
 personas files the loader writes, `~/.config/kf/<corpus>-personas.txt` unless
 `KF_<CORPUS>_PERSONAS` names another (`KF_VERACIER_PERSONAS`, `KF_ENTERPRISE_RAG_BENCH_PERSONAS`,
 `KF_DRBENCH_PERSONAS`, `KF_THEAGENTCOMPANY_PERSONAS`); a load generates any that are missing. One
-throw-away stack serves the first three, beside any other stack:
+throw-away stack serves the first three and `google-sign-in-live`, beside any other stack:
 
 ```sh
 export KF_STACK_PROJECT=kf-e2e KF_STACK_STATE=/tmp/kf-e2e KF_STACK_WEB_PORT=3300 \
   KF_STACK_API_PORT=4300 KF_STACK_KEYCLOAK_PORT=18380 KF_STACK_PG_PORT=15732 \
-  KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0
+  KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0 KF_WEB_IDP_HINTS=google
 fixtures/multi/stack.sh up && fixtures/multi/stack.sh load --sample
-(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 \
+(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 KF_GOOGLE_LIVE=1 \
   KF_VERACIER_WEB=http://localhost:3300 node --test --test-concurrency=1 \
-  e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs)
+  e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
+  e2e/google-sign-in-live.test.mjs)
 fixtures/multi/stack.sh reset
 ```
+
+`google-sign-in-live` cannot drive Google. Instead it makes a second realm in the stack's
+Keycloak that stands in for Google, and registers it as the `google` provider. It does this with
+the code `scripts/deploy/configure-google-idp.mjs` runs on a host. The suite then walks one
+persona (`KF_GOOGLE_LIVE_PERSONA`, default `claire.fontaine`), and that persona is one no other
+suite signs in as:
+
+1. Refused without a one-time code.
+2. Enrols a code.
+3. Links Google after the password and the code.
+4. Signs in with Google alone.
+
+An unknown Google account must be refused without a Keycloak account being made. The suite
+removes the stand-in, the code and the link when it ends.
+`docs/deployment/identity-and-login.md` (Sign in with Google) says what it proves.
 
 The Véracier sample is read from `KF_VERACIER_CORPUS` (default `/mnt/4tb/data/veracier`). A
 machine without the corpus gets the sample with
@@ -230,7 +248,7 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live` and `multi-org-live`; on failure it uploads the stack's logs as the
+`experience-live`, `multi-org-live` and `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`); on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does
