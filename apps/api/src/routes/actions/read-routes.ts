@@ -156,7 +156,21 @@ function registerHistoryRoute(app: FastifyInstance, options: ReadRouteOptions): 
       const events = await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [
         request.params.id,
       ]);
-      return reply.send({ objectId: request.params.id, events });
+      // Who acted, by name, as far as the reader's row security lets them read the person: a
+      // page shows "Audrey Lescure", never an id. An actor the reader cannot read stays null.
+      const names = new Map(
+        (
+          await tx.query<{ id: string; display_name: string }>(
+            `select /* history.actor-names */ id::text, display_name
+               from org.person where id = any($1::uuid[])`,
+            [[...new Set(events.map((e) => String(e['actor_id'])))]],
+          )
+        ).map((row) => [row.id, row.display_name]),
+      );
+      return reply.send({
+        objectId: request.params.id,
+        events: events.map((e) => ({ ...e, actor_name: names.get(String(e['actor_id'])) ?? null })),
+      });
     });
   });
 }

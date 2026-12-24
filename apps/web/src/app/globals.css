@@ -773,6 +773,47 @@ pre {
   font-weight: 500;
 }
 
+/* The status page's four answers (status/host-state.ts): a question, then a verdict by form (a
+   glyph and a word in a box) and one sentence. Stacked, so nothing runs off a phone. */
+.kf-host-facts {
+  margin: var(--kf-space) 0;
+  display: grid;
+  gap: calc(var(--kf-space) * 0.6);
+}
+
+.kf-host-fact dt {
+  font-size: var(--kf-size-meta);
+  color: var(--kf-muted);
+}
+
+.kf-host-fact dd {
+  margin: 0.1rem 0 0;
+}
+
+.kf-host-good {
+  border: 1px solid var(--kf-success);
+  color: var(--kf-success);
+}
+
+.kf-host-attention {
+  border: 1px dashed var(--kf-warning);
+  color: var(--kf-warning);
+}
+
+.kf-host-bad {
+  border: 2px solid var(--kf-alert);
+  color: var(--kf-alert);
+}
+
+.kf-host-unknown {
+  border: 1px dotted var(--kf-muted);
+  color: var(--kf-muted);
+}
+
+.kf-status-checks {
+  margin-top: calc(var(--kf-space) * 1.5);
+}
+
 /* ── State chips: verified, unverified, withheld — told apart by form ─────────────────────── */
 
 .kf-chip {

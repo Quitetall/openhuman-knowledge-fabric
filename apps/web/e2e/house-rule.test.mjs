@@ -1,0 +1,94 @@
+// The house-rule check itself, in a real browser (house-rule.mjs): every offence it names fires on
+// a page that plants it, none fires on text a person must ask for, and a clean page passes. A
+// check that cannot fail proves nothing, so this is what the live walk's verdict rests on.
+//
+// No build and no server: each case is a page set with `setContent`. Run with the other browser
+// tests: `pnpm --filter @kf/web test:browser`.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { houseRuleProblems, navigationPaths, offencesIn } from './house-rule.mjs';
+
+const CLEAN = `<!doctype html><html><head><title>Service status | Knowledge Fabric</title></head>
+<body><nav aria-label="Primary"><a href="/">Home</a><a href="/search">Search</a>
+<details><summary>More</summary><a href="/status">Service status</a><a href="/">Home</a></details></nav>
+<main><h1>Service status</h1><p>Last backup finished 37 minutes ago, on 24 Dec 2026, 06:08.</p>
+<p>Véracier AV-3000 programme, revision 3, part VP-200. Controlled Document.</p>
+<label>Kind <select><option>Any kind</option><option>Controlled Document</option></select></label>
+<details><summary>Technical details</summary><code>01900000-0000-7000-8000-0000000000f1</code>
+<code>${'ab12'.repeat(16)}</code> controlled_document {"error": "x"} TypeError: boom</details>
+<p hidden>01900000-0000-7000-8000-0000000000f2</p>
+<p style="display:none">record_kind</p>
+</main></body></html>`;
+
+const PLANTED = [
+  ['a raw id', '<p>Record 01900000-0000-7000-8000-0000000000F1</p>'],
+  ['a digest', `<p>Digest ${'0a1b2c3d4e5f'}.</p>`],
+  ['a digest', '<p>Submitted: 0193a1b2 — a reviewer credits it.</p>'],
+  ['a code', '<p>Blocked: role:technical_authority</p>'],
+  ['a code', '<select><option>controlled_document</option></select>'],
+  ['an error', '<p>Error: connect ECONNREFUSED 127.0.0.1:4100</p>'],
+  ['an error', '<p>at readRecord (/app/lib/record-read.ts:12:7)</p>'],
+  ['a data dump', '<pre>{"format": "kf-qualification-pack-v1", "key": "x"}</pre>'],
+  ['a data dump', '<pre>[ "a" : 1 ]</pre>'],
+];
+
+async function browser() {
+  const playwright = await import(process.env.KF_PLAYWRIGHT_CORE_PATH ?? 'playwright-core');
+  const launch = { headless: true };
+  if (process.env.KF_BROWSER_EXECUTABLE) launch.executablePath = process.env.KF_BROWSER_EXECUTABLE;
+  if (process.env.KF_BROWSER_CHANNEL) launch.channel = process.env.KF_BROWSER_CHANNEL;
+  return playwright.chromium.launch(launch);
+}
+
+test('the house rule fires on every planted offence and on nothing a person must ask for', async () => {
+  const instance = await browser();
+  try {
+    const page = await instance.newPage({ viewport: { width: 390, height: 844 } });
+
+    // Clean: identifiers, a digest, a code, JSON and an error under a closed disclosure, hidden
+    // or not displayed are not shown, so none is an offence.
+    await page.setContent(CLEAN);
+    assert.deepEqual(await houseRuleProblems(page), []);
+    assert.deepEqual(await navigationPaths(page), ['/', '/search', '/status']);
+
+    // Opened, the disclosure shows them, and every one is named.
+    await page.locator('details', { hasText: 'Technical details' }).locator('summary').click();
+    const opened = (await houseRuleProblems(page)).join('\n');
+    for (const name of ['a raw id', 'a digest', 'a code', 'a data dump', 'an error']) {
+      assert.match(opened, new RegExp(`shows ${name}:`), `${name} once the disclosure is open`);
+    }
+
+    // Each planted offence alone, in an otherwise clean page.
+    for (const [name, html] of PLANTED) {
+      await page.setContent(CLEAN.replace('<h1>Service status</h1>', `<h1>Status</h1>${html}`));
+      const problems = await houseRuleProblems(page);
+      assert.ok(
+        problems.some((p) => p.startsWith(`shows ${name}:`)),
+        `${name} planted as ${html} was not reported: ${JSON.stringify(problems)}`,
+      );
+    }
+
+    // In the page's title, which an installed app shows as its window's name.
+    await page.setContent(
+      CLEAN.replace('Service status | Knowledge Fabric', '01900000-0000-7000-8000-0000000000f3'),
+    );
+    assert.ok((await houseRuleProblems(page)).some((p) => p.startsWith('shows a raw id:')));
+
+    // A stub with no main, and a page wider than the phone.
+    await page.setContent('<!doctype html><title>x</title><p>Coming soon.</p>');
+    assert.ok((await houseRuleProblems(page)).includes('no main content (a stub)'));
+    await page.setContent(CLEAN.replace('<main>', '<main><div style="width:900px">wide</div>'));
+    assert.ok((await houseRuleProblems(page)).some((p) => p.startsWith('scrolls sideways')));
+  } finally {
+    await instance.close();
+  }
+});
+
+test('offencesIn reads text, not markup, and quotes where it found each', () => {
+  assert.deepEqual(offencesIn('Plan approved on 24 Dec 2026 by Audrey Lescure.'), []);
+  assert.deepEqual(offencesIn('Revision 2 of VP-200, kept off-site.'), []);
+  const [only] = offencesIn('Kind: controlled_document, state effective');
+  assert.equal(only?.name, 'a code');
+  assert.match(only?.excerpt ?? '', /controlled_document/);
+});
