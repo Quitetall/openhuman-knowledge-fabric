@@ -200,6 +200,11 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `multi-org-live`  | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
 | `agent-live`      | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header) |
 
+`record-verify` (mocked) and `record-verify-live` (`KF_RECORD_VERIFY_LIVE=1`, the Véracier sample
+loaded) check one-click Verify on a record and the plain reason shown when a person may not; the
+live one records two notes as `youssef.amrani`, verifies one as `farida.benziane`, and opens the
+other as its author and as `helene.daubrac`.
+
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
 personas files the loader writes, `~/.config/kf/<corpus>-personas.txt` unless
@@ -226,7 +231,7 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live` and `multi-org-live`; on failure it uploads the stack's logs as the
+`experience-live`, `multi-org-live` and `record-verify-live`; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does
