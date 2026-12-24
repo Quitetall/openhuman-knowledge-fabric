@@ -181,7 +181,8 @@ start this application themselves (`next build` into `.next-e2e-<pid>`, then `ne
 they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `experience`,
 `gestures-capture`, `joining` (Start Here, its evidence picked from a search), `pages` (the pages
 held to the owner's rule), `people` (roles and invitations in words), `notifications` (the settings
-page, its test push and its words) and `work-items`.
+page, its test push and its words), `reader-model` (Ask on the reader's own computer, against a
+stand-in model on `127.0.0.1`) and `work-items`.
 `house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a raw id, a
 digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be reported.
 Build the workspace packages they import once, then run them all or one:
@@ -198,14 +199,15 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite                 | opt in                 | needs                                                                                                       |
-| --------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `veracier-live`       | `KF_VERACIER_LIVE=1`   | the Véracier sample loaded                                                                                  |
-| `experience-live`     | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                                               |
-| `multi-org-live`      | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
-| `agent-live`          | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header)                         |
-| `google-sign-in-live` | `KF_GOOGLE_LIVE=1`     | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
-| `done-when-live`      | `KF_DONE_WHEN_LIVE=1`  | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
+| suite                 | opt in                   | needs                                                                                                       |
+| --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `veracier-live`       | `KF_VERACIER_LIVE=1`     | the Véracier sample loaded                                                                                  |
+| `experience-live`     | `KF_EXPERIENCE_LIVE=1`   | the Véracier sample loaded (its role presets)                                                               |
+| `multi-org-live`      | `KF_MULTI_LIVE=1`        | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
+| `agent-live`          | `KF_AGENT_LIVE=1`        | a web application started with the in-app agent's variables (see the file's header)                         |
+| `google-sign-in-live` | `KF_GOOGLE_LIVE=1`       | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
+| `reader-model-live`   | `KF_READER_MODEL_LIVE=1` | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
+| `done-when-live`      | `KF_DONE_WHEN_LIVE=1`    | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
 
 `done-when-live` also connects a phone on the notification settings page, and the test push it sends
 must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`
@@ -214,7 +216,8 @@ must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`
 `KF_NOTIFY_PUSH_SERVERS=http://127.0.0.1:18990` in the environment of `stack.sh up` (no notifier
 runs, so the private half need not be kept).
 
-`KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
+`KF_VERACIER_WEB` is the web origin the Véracier suites and `reader-model-live` open (default
+`http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
 personas files the loader writes, `~/.config/kf/<corpus>-personas.txt` unless
 `KF_<CORPUS>_PERSONAS` names another (`KF_VERACIER_PERSONAS`, `KF_ENTERPRISE_RAG_BENCH_PERSONAS`,

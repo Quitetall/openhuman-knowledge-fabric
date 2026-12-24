@@ -106,6 +106,7 @@ async function Masthead({ density }: { readonly density: Density }) {
               <Link href="/documents">Controlled documents</Link>
               <Link href="/ml/runs">Model training runs</Link>
               <Link href="/ai-answers">AI answers</Link>
+              <Link href="/your-model">Your model</Link>
               <Link href="/status">Service status</Link>
               <DensitySwitch density={density} />
             </div>

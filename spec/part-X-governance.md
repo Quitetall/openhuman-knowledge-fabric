@@ -74,7 +74,7 @@ The supersession graph, which nothing else in the repository states in one place
 | builds on | 0014→0013; 0015→0014; 0016→{0008, 0011, 0013}; 0017→{0004, 0006}; 0018→{0006, 0016}; 0019→0018; 0020→{0016, 0017}; 0021→{0006, 0016}; 0022→0009; 0027→{0011, 0016, 0025, 0026}; 0028→{0010, 0016, 0023, 0027}; 0029→{0016, 0024}; 0030→{0002, 0010, 0013, 0023, 0028}; 0034→{0024, 0031}; 0035→{0020, 0033}; 0036→{0016, 0020}; 0037→{0027, 0029} |
 | supersedes a rationale rather than a record | 0028 supersedes the "no `pgvector`" reasoning in `database/migrations/20260811001800_search.sql`, on the condition that reasoning set |
 | accepted by the owner on 2026-09-24 | 0034, 0035, 0036 and 0037, all implemented; until `0.1.0-draft.9` this row read "proposed, awaiting the owner" |
-| proposed, awaiting the owner | 0038→{0016, 0019, 0020, 0027, 0033, 0036}, built (§24A); 0039→{0004, 0017, 0028}, built except the host it chooses (§85, §87, §88, §91); 0040→{0014, 0016, 0024, 0028, 0031, 0034, 0035, 0038}, built (§24B) |
+| proposed, awaiting the owner | 0038→{0016, 0019, 0020, 0027, 0033, 0036}, built (§24A); 0039→{0004, 0017, 0028}, built except the host it chooses (§85, §87, §88, §91); 0040→{0014, 0016, 0024, 0028, 0031, 0034, 0035, 0038}, built (§24B); 0046→{0028, 0037, 0040}, built (§24B, §64C), amending 0040's decision 8 for a model on the reader's own computer |
 
 A superseded record is kept in full. ADR 0008 remains as the measured problem and the options
 history even though its recommendation no longer applies, because deleting it would leave ADR
@@ -1065,6 +1065,66 @@ applications, PostgreSQL, the object store and the identity provider without a u
 container runtime, the launcher as a per-user service, and a signed package. For people at an
 organization the path is the hosted host (§100.10), reached by its address. Bears on KF-SAS-RQ-161.
 
+**100.74 A turn token is single-use only within one web process.** Opened 2026-12-24 (ADR 0046).
+The set of finished turn tokens is kept in the memory of the web process, until each token expires
+(fifteen minutes). KF runs one web process (`deploy/systemd/kf-web.service`), so a token is finished
+once. Two processes behind one address would each accept it once, and a restart forgets the set:
+for the rest of its fifteen minutes, a token already finished could be finished again, by the same
+reader. The answer would still have to cite only the token's sources, and nothing is written. A
+shared store (the database, keyed by nonce until expiry) closes this. Bears on REQ-278.
+
+**100.75 An organization cannot forbid models on its readers' computers.** Opened 2026-12-24 (ADR
+0046). Any reader with a model on their computer can use it for every record they may read. No
+routing policy turns that off or limits it to some classifications, as `set_model_routing_policy`
+limits a provider. Whether there should be one, and who sets it, is the owner's decision. Bears on
+KF-SAS-RQ-271 and REQ-277.
+
+**100.76 KF cannot see which model answered on the reader's computer.** Opened 2026-12-24 (ADR
+0046). The model's name in the answer ("your computer (*model*)") is what the browser asked for. The
+server cannot check which program on the loopback port answered, or whether one did. What it
+checks is the answer: every citation must name a source the turn served (REQ-278). A reader
+who points their browser at another program gets whatever it writes, checked the same way. Bears
+on KF-SAS-RQ-272.
+
+**100.77 Reaching the reader's computer depends on the browser.** Opened 2026-12-24 (ADR 0046). The
+page relies on three browser behaviours as of Chrome and Edge 142–145. Loopback URLs are exempt
+from mixed-content blocking and from `upgrade-insecure-requests`. Local Network Access asks the
+person once per site before a page reaches the loopback; a managed fleet can allow the site with
+the `LocalNetworkAccessAllowedForUrls` policy. And the model server must allow the KF origin
+(Ollama's `OLLAMA_ORIGINS`, LM Studio's "Enable CORS"). A person who declines the prompt, or a
+browser that changes these rules, falls back to the organization's model or to search. Firefox and
+Safari are not tested. Bears on REQ-279.
+
+**100.78 An IPv6 loopback address is accepted and then blocked.** Opened 2026-12-24 (ADR 0046). The
+server accepts `[::1]` as the reader's computer, but a CSP source cannot name an IPv6 literal, so
+the page's `connect-src` names only `127.0.0.1` and `localhost`, and the browser refuses `[::1]`.
+The settings page offers and finds only `127.0.0.1`. Bears on REQ-277.
+
+**100.79 The reader's model app keeps its own logs.** Opened 2026-12-24 (ADR 0046). The prompt the
+reader's model receives holds the text of records the reader may read. Ollama, LM Studio and others
+may keep request logs or chat history on that computer, beyond KF's control and its retention
+rules, as a browser's cache may keep a page. `/your-model` says so. Bears on REQ-277.
+
+**100.80 The reader's model answers; it does not draft.** Opened 2026-12-24 (ADR 0046). "Record
+that …" still fills its form through the organization's model (§24B). With no organization model,
+that drafting is refused as before, even where the reader's own model could fill the form. Bears
+on KF-SAS-RQ-266.
+
+**100.81 KF-SAS-RQ-271 still reads unqualified.** Opened 2026-12-24 (ADR 0046). REQ-271's
+statement is still the SAS revision's text, because this specification still states that
+revision as its version (`0.1.0-draft.9`), and while it does, every migrated record keeps its text
+byte for byte (`tests/conformance/specification.test.ts`). So RQ-271 still says confidential
+content is never sent off the host, and REQ-277 says a model on the reader's own computer is not
+off the host in that sense. Qualifying RQ-271's own words waits for the specification to take a
+version of its own, which is the owner's step. Bears on KF-SAS-RQ-271 and REQ-277.
+
+**100.82 What a reader types carries no label.** Opened 2026-12-24 (ADR 0046). A reader's answer
+is sealed at the reader's ceiling because the server did not write its text (REQ-278). A question
+the person types is not labelled at all: it is the person's own words, and the router ranks a turn
+by its sources and its agent turns only. So a person who pastes restricted text into a question
+can have it sent to a provider, on the server path as on the reader's. This predates ADR 0046; no
+seal can close it, because the server cannot know what the person knows. Bears on KF-SAS-RQ-271.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
@@ -1103,6 +1163,8 @@ answerable in one place. The dispatcher's thirteen codes are in §28. Beyond the
 | `KF-AGENT-001` to `KF-AGENT-006` | the database, on an agent's act (`20261007100000`, §24B): an institutional act performed by an agent (`-001`); a verification, or a proposal's answer, by an agent (`-002`); a proposal of an act that is not institutional, said first by the authorization package (`-003`); a proposal made without an agent (`-004`); a resolution that is not the person's own, agent-free act of the proposed type and request digest (`-005`); a proposal or resolution written other than by its act (`-006`) |
 | `KF-VPOL-001` to `KF-VPOL-004` | the database, on a verification policy (§48A): `verified_on_submit` for an institutional act type (`-001`) or for an agent that is not a live declared one (`-002`); a `verified_by_policy` row no policy in force wrote (`-003`); a policy written other than by `set_verification_policy` (`-004`) |
 | `KF-ROUTE-001` to `KF-ROUTE-005` | a provider ceiling of `confidential` or `restricted`, by the database in every session (`-001`); a routing policy written other than by `set_model_routing_policy` (`-002`); controlled content about to leave the host, by the provider adapter, naming the records (`-003`); a turn above the ceiling with no model on the host (`-004`); a turn with no model configured (`-005`) — the last three by the in-app agent (§24B) |
+| `KF-ROUTE-006` | a model address that is not the reader's own computer (a host other than `127.0.0.1`, `localhost` or `[::1]`, credentials, a path, a query), by the web application before anything is read and by the page before it is saved (ADR 0046, §24B) |
+| `KF-CHAT-001` to `KF-CHAT-004` | the in-app agent, on an answer: no answer from the model (`-001`); a citation of a record the turn was not given (`-002`); for an answer written on the reader's computer, a turn token forged, altered, expired, or prepared for another reader or context (`-003`), or already finished (`-004`) (ADR 0046, §24B) |
 | `KF-NOTIFY-001` to `KF-NOTIFY-004` | the database, on a notification preference or push destination: set by an agent for its person (`-001`), a preference written other than by `set_notification_preference` (`-002`), a destination written other than by `set_push_destination` (`-003`), or a destination that is not a sealed envelope, in every session (`-004`) (§100.57) |
 | `KF-QUAL-001` | the database, at the moment of an act whose type declares `requires_qualification`, after act-grant coverage, naming the requirement the actor lacks a current credit for (§24A) |
 | `KF-QUAL-002` to `KF-QUAL-050` | qualification's other rules (`20261007400000`, `@kf/qualification`): pack and record rows written only by their acts, gaps answered only for the bound actor, a requirement revision defined once, and pack rows retired or approved only by their acts (`-002` to `-004`); a credit written only by its act, never by an agent, which also never accepts a record, on a record the creditor may read, against a requirement of the record's pack in force, by the authority it names, never of the creditor's own work or record, on evidence the creditor can see that is accepted work (`-010` to `-017`); a record closed while mandatory requirements lack current evidence, or accepted by someone who may not (`-020`, `-021`); a record assigned an unapproved pack or a non-member, and evidence submitted by anyone but the record's own person or their agent (`-030`, `-031`); an invitation written other than by the owner credential (`-040`); a pack document that does not validate (`-050`) |
@@ -1575,6 +1637,14 @@ from evidence, never recorded here (§97.3).
 | KF-SAS-RQ-274 | Notifications are a digest plus an urgent-only push, carrying no content a provider model may not receive |
 | KF-SAS-RQ-275 | An invited person reaches Start Here from their qualification record; joining needs nothing beyond grants and qualification |
 | KF-SAS-RQ-276 | Density changes presentation only, and every view is usable at its most compact |
+
+### Ask on the reader's own computer, 2026-12-24 (ADR 0046; native records, no `legacy.id`)
+
+| ID | Requirement |
+|---|---|
+| REQ-277 | A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prompt from records the reader may read now, every read a disclosure naming it; it is not a model off the host under RQ-271 |
+| REQ-278 | An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the reader's ceiling, not its sources' label |
+| REQ-279 | Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so |
 
 ## REQ-001 · requirement — One coherent typed graph over records whose authorities remain distinct
 statement: One coherent typed graph over records whose authorities remain distinct
@@ -2403,3 +2473,12 @@ legacy.id: KF-SAS-RQ-275
 ## REQ-276 · requirement — Density changes presentation only, and every view is usable at its most compact
 statement: Density changes presentation only, and every view is usable at its most compact
 legacy.id: KF-SAS-RQ-276
+
+## REQ-277 · requirement — A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prom...
+statement: A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prompt from records the reader may read now, every read a disclosure naming it; it is not a model off the host under RQ-271
+
+## REQ-278 · requirement — An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, ci...
+statement: An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the reader's ceiling, not its sources' label
+
+## REQ-279 · requirement — Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records...
+statement: Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so

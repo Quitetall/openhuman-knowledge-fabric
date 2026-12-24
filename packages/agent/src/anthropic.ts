@@ -18,10 +18,21 @@ import {
 } from './backends.js';
 import { renderMessages } from './prompt.js';
 
-/** ADR 0040 leaves the provider's model to the deployment; the owner named these two. */
-export const PROVIDER_MODELS = ['claude-opus-5-5', 'claude-sonnet-5'] as const;
+/**
+ * ADR 0040 leaves the provider's model to the deployment. The current Opus, Sonnet and Haiku, and
+ * the two the owner first named, which are still served (a deployment that set one keeps working).
+ * Opus 5.6 and Sonnet 5.6 need the account's 30-day data retention; under zero data retention a
+ * deployment names `claude-opus-5-5`.
+ */
+export const PROVIDER_MODELS = [
+  'claude-opus-5-6',
+  'claude-sonnet-5-6',
+  'claude-haiku-5-5',
+  'claude-opus-5-5',
+  'claude-sonnet-5',
+] as const;
 export type ProviderModel = (typeof PROVIDER_MODELS)[number];
-export const DEFAULT_PROVIDER_MODEL: ProviderModel = 'claude-opus-5-5';
+export const DEFAULT_PROVIDER_MODEL: ProviderModel = 'claude-opus-5-6';
 
 export interface AnthropicTransportOptions {
   /** The API key, read from its credential file on each call. */
@@ -77,8 +88,8 @@ export class AnthropicTransport implements ProviderTransport {
         max_tokens: request.maxTokens,
         system: request.system,
         messages: renderMessages(request),
-        // Short, cited answers to a waiting person: medium effort, set explicitly (Claude Opus
-        // 5.5 defaults to medium; Sonnet 5 to high).
+        // Short, cited answers to a waiting person: medium effort, set explicitly (Opus 5.6, Sonnet
+        // 5.6, Haiku 5.5 and Opus 5.5 default to medium; Sonnet 5 to high).
         output_config: { effort: 'medium' },
       });
     } catch (error: unknown) {
