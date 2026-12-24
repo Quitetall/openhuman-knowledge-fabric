@@ -18,7 +18,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       discoverOidc(config),
       sealOidcTransaction(transaction, config.sessionKey),
     ]);
-    const response = NextResponse.redirect(authorizationUrl(metadata, config, transaction));
+    const response = NextResponse.redirect(
+      authorizationUrl(metadata, config, transaction, request.nextUrl.searchParams.get('idp')),
+    );
     response.cookies.set(OIDC_TRANSACTION_COOKIE, compact, {
       httpOnly: true,
       secure: true,
