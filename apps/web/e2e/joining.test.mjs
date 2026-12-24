@@ -444,7 +444,13 @@ test(
           return json(response, 200, {
             ranked: {
               ranking: 'kf.fused.rrf.v2(k=60)',
-              hits: hits.map((h, i) => ({ ...h, rank: i + 1, score: 1 / (61 + i) })),
+              // A fused hit names where the lexical list placed it (search.ts rankedHit).
+              hits: hits.map((h, i) => ({
+                ...h,
+                rank: i + 1,
+                score: 1 / (61 + i),
+                lexical: { rank: i + 1, matchedBy: 'full_text' },
+              })),
             },
             lexical: { ranking: 'kf.lexical', exhaustive: true, total: 2, complete: true, hits },
             withheld: [],
