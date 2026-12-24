@@ -67,9 +67,14 @@ export function ceilingWords(ceiling: ProviderCeiling): string {
 
 /** Which model wrote an answer, in plain words (KF-SAS-RQ-272: every answer names its backend). */
 export function answeredBy(
-  backend: { readonly kind: 'on_host' | 'provider'; readonly name: string } | null,
+  backend: {
+    readonly kind: 'on_host' | 'provider' | 'reader_device';
+    readonly name: string;
+  } | null,
 ): string {
   if (backend === null) return 'No model wrote this; nothing was sent to one.';
+  // A model on the reader's own computer (ADR 0046): its name is `your computer (<model>)`.
+  if (backend.kind === 'reader_device') return `Answered on ${backend.name}`;
   return backend.kind === 'on_host'
     ? 'Answered on this computer'
     : `Answered by a cloud model: ${backend.name}`;

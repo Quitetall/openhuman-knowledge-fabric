@@ -12,17 +12,17 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 
 | Measure | Count | Derived from |
 | --- | ---: | --- |
-| migrations | 169 | files under `database/migrations/` |
+| migrations | 170 | files under `database/migrations/` |
 | forward-only migrations | 30 | migrations declaring `-- kf:forward-only <reason>` in their down-section |
 | schemas | 14 | distinct `create schema` names in migration up-sections |
 | tables created | 214 | in migration up-sections |
 | row-security policies | 562 | in migration up-sections |
 | triggers created | 243 | literal `create trigger` statements in migration up-sections |
-| security definer declarations | 247 | in migration up-sections; a function redefined is declared again |
+| security definer declarations | 248 | in migration up-sections; a function redefined is declared again |
 | views | 13 | distinct view names in migration up-sections |
 | indexes created | 124 | explicit `create index` statements in migration up-sections |
 | foreign-key references | 595 | `references` clauses in migration up-sections |
-| check constraints | 910 | `check (` clauses in migration up-sections |
+| check constraints | 911 | `check (` clauses in migration up-sections |
 | group roles | 12 | distinct `NOLOGIN` roles created in migration up-sections |
 | workspace packages | 36 | 28 libraries under `packages/`, 8 executables under `apps/` |
 | systemd services | 23 | `*.service` units under `deploy/systemd/`, the `kf-alert@` template counted once |
@@ -30,9 +30,9 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | action types | 198 | declared in `ontology/action-types.yaml` |
 | object types | 45 | declared in `ontology/object-types.yaml` |
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
-| decision records | 45 | atoms under `docs/decisions/atoms/` — 35 accepted, 8 proposed, 2 superseded |
-| architecture requirements | 207 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 428 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| decision records | 46 | atoms under `docs/decisions/atoms/` — 35 accepted, 9 proposed, 2 superseded |
+| architecture requirements | 210 | `REQ-` records in `SPEC.md` and `spec/` |
+| test files | 429 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 

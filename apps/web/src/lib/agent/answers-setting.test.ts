@@ -30,6 +30,10 @@ describe('which model answered, in plain words', () => {
       'Answered by a cloud model: OpenAI (gpt-5)',
     );
     expect(answeredBy(null)).toBe('No model wrote this; nothing was sent to one.');
+    // A model on the reader's own computer (ADR 0046) says whose computer, and which model.
+    expect(answeredBy({ kind: 'reader_device', name: 'your computer (llama3.2:3b)' })).toBe(
+      'Answered on your computer (llama3.2:3b)',
+    );
   });
 });
 

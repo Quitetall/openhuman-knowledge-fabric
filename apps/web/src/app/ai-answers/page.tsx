@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { loadAgentConfig } from '../../lib/agent/config';
 import {
@@ -103,6 +104,15 @@ export default async function AiAnswersPage({
             </button>
           </form>
         )}
+      </section>
+      <section aria-labelledby="yours">
+        <h2 id="yours">A model on your own computer</h2>
+        <p>
+          On a computer, you can have Ask answered by a model you run yourself, such as Ollama or LM
+          Studio. It is given only records you can already read, and the answers it writes are
+          checked against their sources here before you see them.{' '}
+          <Link href="/your-model">Set up your model</Link>
+        </p>
       </section>
     </main>
   );
