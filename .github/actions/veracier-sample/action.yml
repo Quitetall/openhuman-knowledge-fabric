@@ -1,0 +1,59 @@
+name: The Véracier sample corpus
+description: >-
+  The 80 PDFs `load --sample` ingests for Véracier, and the text extracted from them, in the
+  directory the `corpus` input names (the loader's KF_VERACIER_CORPUS). They are not committed
+  (69 MB), so fixtures/veracier/fetch-sample.mjs fetches them from the EDiTh dataset at a pinned
+  revision and checks every PDF against overlay/documents.json. Cached under that pin; a restored
+  copy is checked the same way. Fixture tooling for the live browser job, not the host contract:
+  the OCR tools it installs are never needed by the applications (provision-host is that).
+
+inputs:
+  corpus:
+    description: The directory the sample is placed in.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the Véracier sample
+      id: cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ inputs.corpus }}
+        key: veracier-sample-${{ runner.os }}-${{ hashFiles('fixtures/veracier/fetch-sample.mjs', 'fixtures/veracier/extract-text.mjs', 'fixtures/veracier/overlay/sample.json', 'fixtures/veracier/overlay/documents.json') }}
+
+    # On a miss: poppler and tesseract with the corpus's five languages, which extract-text.mjs
+    # runs, then the fetch. The distribution's tesseract data, named explicitly: extract-text.mjs
+    # would otherwise look for a workstation's.
+    - name: Fetch the Véracier sample
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CORPUS: ${{ inputs.corpus }}
+        TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends poppler-utils tesseract-ocr \
+          tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa
+        tesseract --version | head -1
+        for lang in eng fra deu ita spa; do test -f "${TESSDATA_PREFIX}/${lang}.traineddata"; done
+        node fixtures/veracier/fetch-sample.mjs --corpus "${CORPUS}" --jobs 4
+
+    # Saved at once rather than when the job ends, so a red suite does not cost the next run the
+    # download.
+    - name: Keep the Véracier sample
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ inputs.corpus }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    # A restored sample is checked as a fetched one is: every PDF against the overlay's digest.
+    # Nothing is downloaded or extracted again when it holds.
+    - name: Check the restored Véracier sample
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        CORPUS: ${{ inputs.corpus }}
+      run: node fixtures/veracier/fetch-sample.mjs --corpus "${CORPUS}"
