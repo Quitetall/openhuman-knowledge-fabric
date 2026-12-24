@@ -133,7 +133,14 @@ describe('context picker', () => {
     expect(contextsFailure(new ApiError(422, 'no_live_assignment', 'x', undefined))).toMatch(
       /in any organization/,
     );
+    // Not "it may have expired": an unlinked account stays unlinked however often it signs in.
     expect(contextsFailure(new ApiError(401, 'unknown_subject', 'x', undefined))).toMatch(
+      /not linked to anyone in Knowledge Fabric/,
+    );
+    expect(contextsFailure(new ApiError(401, 'revoked_identity', 'x', undefined))).toMatch(
+      /was withdrawn/,
+    );
+    expect(contextsFailure(new ApiError(401, 'invalid_token', 'x', undefined))).toMatch(
       /sign in again/,
     );
   });

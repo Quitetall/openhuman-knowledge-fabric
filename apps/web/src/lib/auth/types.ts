@@ -41,6 +41,12 @@ export interface DogfoodIdentityConfig {
    * one first; it grants nothing and hides nothing.
    */
   readonly organizationId?: string;
+  /**
+   * Identity providers the sign-in page may name (`KF_WEB_IDP_HINTS`, e.g. `google`): each gets
+   * a "Sign in with …" button that sends Keycloak's `kc_idp_hint`, so the person goes straight
+   * to that provider. A hint not listed here is dropped, never forwarded. Empty when unset.
+   */
+  readonly identityProviderHints: readonly string[];
 }
 
 export type WebIdentityConfig = DevelopmentIdentityConfig | DogfoodIdentityConfig;
