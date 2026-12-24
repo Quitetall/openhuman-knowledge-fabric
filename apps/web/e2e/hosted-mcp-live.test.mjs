@@ -142,9 +142,12 @@ test(
       await form.getByRole('button', { name: 'Make connection token' }).click();
       const fresh = page.locator('[data-new-connection]');
       await arrived(page, fresh, 'making a connection');
-      const token = await fresh.getAttribute('data-connection-token');
-      const command = await fresh.getAttribute('data-claude-code-command');
-      const desktop = JSON.parse((await fresh.getAttribute('data-claude-desktop-config')) ?? '{}');
+      // What the person copies: the text the page shows.
+      const shown = async (selector) =>
+        ((await fresh.locator(selector).textContent()) ?? '').trim();
+      const token = await shown('[data-connection-token]');
+      const command = await shown('[data-claude-code-command]');
+      const desktop = JSON.parse((await shown('[data-claude-desktop-config]')) || '{}');
       assert.ok(token?.startsWith('kfc_'), 'the page shows a connection token');
       const parsed = CLAUDE_CODE.exec(command ?? '');
       assert.ok(parsed !== null, 'the Claude Code command has the documented shape');

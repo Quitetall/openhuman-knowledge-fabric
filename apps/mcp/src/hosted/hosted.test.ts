@@ -4,9 +4,11 @@
  * pin is the per-request path — the token, the compare, revocation and expiry, the context the
  * API is asked in, the log — and the management rules that keep a connection its person's.
  *
- * The real seams are pinned elsewhere: the tables in tests/database/agent-connection.test.ts, the
- * API and attestor in tests/permissions/hosted-mcp.test.ts, the realm in
- * apps/web/e2e/hosted-mcp-live.test.mjs.
+ * The real seams are pinned elsewhere: the tables on PostgreSQL in
+ * tests/database/agent-connection.test.ts; the tools against the real API and attestor on a
+ * delegated token in tests/permissions/mcp-server.test.ts; and the whole path, the realm, the web
+ * page, the API and the attestor included, in apps/web/e2e/hosted-mcp-live.test.mjs (the live
+ * stack, run by CI's `browser · live stack` job).
  */
 
 import { randomBytes } from 'node:crypto';
