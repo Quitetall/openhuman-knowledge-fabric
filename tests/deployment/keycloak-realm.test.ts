@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ACCOUNT_MAKING_AUTHENTICATORS,
   STANDARD_TOKEN_EXCHANGE,
   realmPolicyWeaknesses,
 } from '../../packages/operations/src/internal/commissioning/realm-policy.js';
@@ -46,10 +47,34 @@ interface Client {
   readonly protocolMappers?: readonly ProtocolMapper[];
 }
 
+interface Execution {
+  readonly authenticator?: string;
+  readonly authenticatorConfig?: string;
+  readonly authenticatorFlow?: boolean;
+  readonly flowAlias?: string;
+  readonly priority?: number;
+  readonly requirement?: string;
+}
+
+interface Flow {
+  readonly alias: string;
+  readonly builtIn?: boolean;
+  readonly topLevel?: boolean;
+  readonly authenticationExecutions?: readonly Execution[];
+}
+
 interface RealmExport {
   readonly realm: string;
   readonly clients?: readonly Client[];
   readonly users?: readonly unknown[];
+  readonly authenticationFlows?: readonly Flow[];
+  readonly authenticatorConfig?: readonly {
+    readonly alias: string;
+    readonly config?: Record<string, string>;
+  }[];
+  readonly firstBrokerLoginFlow?: string;
+  readonly identityProviders?: readonly Record<string, unknown>[];
+  readonly localizationTexts?: Record<string, Record<string, string>>;
   readonly accessTokenLifespan?: number;
   readonly rememberMe?: boolean;
   readonly ssoSessionIdleTimeoutRememberMe?: number;
@@ -68,6 +93,34 @@ function client(clientId: string): Client {
   const found = realm().clients?.find((candidate) => candidate.clientId === clientId);
   if (found === undefined) throw new Error(`no client ${clientId} in the realm export`);
   return found;
+}
+
+function flow(alias: string): Flow {
+  const found = realm().authenticationFlows?.find((candidate) => candidate.alias === alias);
+  if (found === undefined) throw new Error(`no flow ${alias} in the realm export`);
+  return found;
+}
+
+/** A flow's steps in the order Keycloak runs them. */
+function steps(alias: string): readonly Execution[] {
+  return [...(flow(alias).authenticationExecutions ?? [])].sort(
+    (a, b) => (a.priority ?? 0) - (b.priority ?? 0),
+  );
+}
+
+/** Every authenticator a flow runs, its subflows' included. */
+function authenticators(alias: string): string[] {
+  return steps(alias).flatMap((step) =>
+    step.authenticatorFlow === true ? authenticators(step.flowAlias!) : [step.authenticator!],
+  );
+}
+
+function configOf(step: Execution): Record<string, string> {
+  const found = realm().authenticatorConfig?.find(
+    (candidate) => candidate.alias === step.authenticatorConfig,
+  );
+  if (found === undefined) throw new Error(`no config ${step.authenticatorConfig}`);
+  return found.config ?? {};
 }
 
 describe('the committed Keycloak realm', () => {
@@ -189,6 +242,127 @@ describe('the committed Keycloak realm', () => {
     const exported = realm();
     expect(exported.webAuthnPolicyPasswordlessPasskeysEnabled).toBe(true);
     expect(exported.webAuthnPolicyPasswordlessUserVerificationRequirement).toBe('required');
+  });
+
+  // Sign in with Google (identity-and-login.md). Keycloak's stock "first broker login" creates an
+  // account for any external identity it does not recognise, and `registrationAllowed: false`
+  // does not stop it: an unknown Google account got a Keycloak account that then failed in the
+  // Fabric as `unknown_subject`. The realm binds its own flow instead, which never creates one.
+  describe('signing in through an identity provider', () => {
+    const bound = (): string => realm().firstBrokerLoginFlow ?? '';
+
+    it('binds a first-login flow of its own, which creates and auto-links nothing', () => {
+      expect(bound()).not.toBe('first broker login');
+      expect(flow(bound()).builtIn).toBe(false);
+      expect(flow(bound()).topLevel).toBe(true);
+      const run = authenticators(bound());
+      expect(ACCOUNT_MAKING_AUTHENTICATORS).toContain('idp-create-user-if-unique');
+      for (const making of ACCOUNT_MAKING_AUTHENTICATORS) expect(run).not.toContain(making);
+    });
+
+    it('first finds the existing account, which refuses an identity that has none', () => {
+      const [detect, verify] = steps(bound());
+      expect(detect).toMatchObject({
+        authenticator: 'idp-detect-existing-broker-user',
+        requirement: 'REQUIRED',
+      });
+      expect(verify).toMatchObject({ authenticatorFlow: true, requirement: 'REQUIRED' });
+      expect(steps(bound())).toHaveLength(2);
+    });
+
+    it('links only after the person signs in as that account: password, then the code or a passkey', () => {
+      const verify = steps(bound())[1]!.flowAlias!;
+      const [password, secondFactor] = steps(verify);
+      expect(password).toMatchObject({
+        authenticator: 'idp-username-password-form',
+        requirement: 'REQUIRED',
+      });
+      expect(secondFactor).toMatchObject({ authenticatorFlow: true, requirement: 'CONDITIONAL' });
+      expect(steps(verify)).toHaveLength(2);
+
+      // Skipped only when a passkey signed the person in, as in the browser flow.
+      const [unlessPasskey, code, none] = steps(secondFactor!.flowAlias!);
+      expect(unlessPasskey).toMatchObject({
+        authenticator: 'conditional-credential',
+        requirement: 'REQUIRED',
+      });
+      expect(configOf(unlessPasskey!)).toStrictEqual({
+        credentials: 'webauthn-passwordless',
+        included: 'false',
+      });
+      // An account with a code is asked for it...
+      expect(code).toMatchObject({ authenticatorFlow: true, requirement: 'CONDITIONAL' });
+      expect(steps(code!.flowAlias!)).toMatchObject([
+        { authenticator: 'conditional-user-configured', requirement: 'REQUIRED' },
+        { authenticator: 'auth-otp-form', requirement: 'REQUIRED' },
+      ]);
+      // ...and one without is refused, rather than linked on its password alone.
+      expect(none).toMatchObject({ authenticatorFlow: true, requirement: 'CONDITIONAL' });
+      const [notAsked, deny] = steps(none!.flowAlias!);
+      expect(notAsked).toMatchObject({
+        authenticator: 'conditional-sub-flow-executed',
+        requirement: 'REQUIRED',
+      });
+      expect(configOf(notAsked!)).toStrictEqual({
+        flow_to_check: code!.flowAlias,
+        check_result: 'not-executed',
+      });
+      expect(deny).toMatchObject({
+        authenticator: 'deny-access-authenticator',
+        requirement: 'REQUIRED',
+      });
+      expect(realm().localizationTexts?.['en']?.[configOf(deny!)['denyErrorMessage']!]).toMatch(
+        /no one-time code yet, so Google was not linked/,
+      );
+    });
+
+    it('tells an unknown Google account there is no account, and to ask whoever invited them', () => {
+      // Keycloak's own message for idp-detect-existing-broker-user's refusal, overridden.
+      expect(realm().localizationTexts?.['en']?.['federatedIdentityUnavailableMessage']).toMatch(
+        /^There is no Knowledge Fabric account for the Google address \{0\}.*nothing was created.*Ask whoever invited you/,
+      );
+    });
+
+    it('carries no identity provider, so no provider secret', () => {
+      // The Google client secret never enters git: scripts/deploy/configure-google-idp.mjs
+      // registers the provider on a running Keycloak from the environment.
+      expect(realm().identityProviders ?? []).toStrictEqual([]);
+    });
+
+    it('is refused by commissioning when a provider runs a flow that makes accounts', () => {
+      const exported = JSON.parse(readFileSync(REALM_PATH, 'utf8')) as Record<string, unknown>;
+      const google = { alias: 'google', providerId: 'google', enabled: true };
+      expect(
+        realmPolicyWeaknesses(
+          JSON.stringify({
+            ...exported,
+            identityProviders: [{ ...google, firstBrokerLoginFlowAlias: bound() }],
+          }),
+        ),
+      ).toStrictEqual([]);
+      expect(
+        realmPolicyWeaknesses(
+          JSON.stringify({
+            ...exported,
+            identityProviders: [{ ...google, firstBrokerLoginFlowAlias: 'first broker login' }],
+          }),
+        ),
+      ).toStrictEqual([
+        'identity provider "google"\'s first-login flow "first broker login" runs ' +
+          'idp-create-user-if-unique: an external account nobody linked would get a Keycloak ' +
+          'account of its own',
+      ]);
+      // A provider naming no flow takes the realm's.
+      expect(
+        realmPolicyWeaknesses(
+          JSON.stringify({
+            ...exported,
+            firstBrokerLoginFlow: 'first broker login',
+            identityProviders: [google],
+          }),
+        ),
+      ).toHaveLength(1);
+    });
   });
 });
 
