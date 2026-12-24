@@ -749,6 +749,16 @@ recorded there: a refusal of transport (`local_transport_required`), an unconfig
 failure answered `503 source_unavailable`; an identification refusal is recorded by the attestor
 instead (§64B). `tests/database/context-source.test.ts` plants each case.
 
+**A disclosure can say who the text was for.** A request may say its context is for a model on the
+reader's own computer, `modelRecipient: "reader_device"` (ADR 0046, §24B). The web application says
+so when it prepares an Ask turn its browser will send to that model. Every row the request writes,
+answers and refusals alike, then records `model_recipient = 'reader_device'` (migration
+`20261224204600`). Nothing else changes: the same decision, the same text and the same refusals.
+The column is a closed value, and the seam refuses any other, so the row still names nobody, holds
+no text and names no model or address. Null means the request did not say: LAMU's compiler, and the
+in-app agent's server-side turn, whose model is chosen after the reads. The row records the web
+application's statement. The database cannot see the reader's computer.
+
 INT-07, the Fabric's source-policy proof for LAMU 0.7, ran this path end to end — a compile and an
 execute over the Fabric's context source, under a clearance above and below the control record's, a
 forged and a random reference, a revision moved and a grant revoked mid-run, a planted needle, and

@@ -83,12 +83,49 @@ guard does not know or care which vendor's transport it wraps.
   key is read from the same owner-only file on each call and sent only as that request's bearer. A
   failure names its cause, never the provider's body, which can quote the request or the key.
 - `KF_AGENT_PROVIDER=anthropic`: the Claude API through `@anthropic-ai/sdk`. The model is
-  `claude-opus-5-5` by
-  default, or `claude-sonnet-5`, at effort `medium`. The key is read from an owner-only file on each
+  `claude-opus-5-6` by
+  default, or `claude-sonnet-5-6`, `claude-haiku-5-5`, or the earlier `claude-opus-5-5` or
+  `claude-sonnet-5`, at effort `medium`. Opus 5.6 and Sonnet 5.6 need the account's 30-day data
+  retention; under zero data retention name `claude-opus-5-5`. The key is read from an owner-only file on each
   call (`KF_AGENT_PROVIDER_KEY_FILE`). The SDK is given that key explicitly, and the web application
   refuses to start a turn if `ANTHROPIC_API_KEY` is in its environment. On the owner's workstation
   the key lives in the secrets store and is materialized for a run with `secrets run --`. It is never
   in the repository or an env file.
+
+## A model on the reader's own computer (ADR 0046, REQ-277 to REQ-279)
+
+A person can have Ask answered by a model they run on the computer they are using: Ollama or LM
+Studio now, LAMU later. The browser reaches it at `127.0.0.1`; the server never does. The flow is
+three steps (`packages/agent/src/reader-turn.ts`, `apps/web/src/app/agent/reader-actions.ts`):
+
+1. **Prepare, on the server.** `prepareReaderTurn` searches, retrieves and reads as the person, as
+   any turn does, with `modelRecipient: "reader_device"` on every context-source call. Each read
+   is then a disclosure row with `model_recipient = 'reader_device'`. It returns this turn's
+   messages (four passages of at most 2,400 characters, the last six turns, the question) and a
+   turn token. The token is HMAC-signed under a key derived from the web session key with its own
+   label. It names the reader, a nonce, a fifteen-minute expiry, the model, the question and the
+   sources (number, record, revision, title, classification), and holds no record text. An address
+   that is not the reader's computer is refused before anything is read (KF-ROUTE-006,
+   `packages/agent/src/loopback.ts`).
+2. **Ask, in the browser.** The page sends the messages to `{origin}/v1/chat/completions`, streamed,
+   with no cookie, credential or referrer, declared `targetAddressSpace: 'loopback'`
+   (`apps/web/src/lib/reader-model/client.ts`). The words are shown as they come, marked unchecked.
+3. **Finish, on the server.** `finishReaderTurn` verifies the token (KF-CHAT-003 if forged,
+   altered, expired, or for someone else) and consumes it (KF-CHAT-004 the second time). It strips
+   a leading `<think>` block and checks the citations against the token's sources (KF-CHAT-002).
+   It seals the answer at the turn's classification, so a follow-up asked on the server path is
+   routed by what this turn read. The answer is shown under the token's question.
+
+**The router does not decide this.** The provider ceiling governs the provider; the reader's model
+may be given what the reader may read (ADR 0046 decision 2). If no model is saved on this device,
+the page uses the server path above unchanged. It also uses it if the model cannot be reached or
+stops, or if the saved address is refused, and the reply says why.
+
+**Setting it up** is `/your-model`, in the browser: find Ollama (11434) or LM Studio (1234), choose a
+model, test it. The choice is kept in `localStorage` (`kf.readerModel.v1`). For Ollama on Windows
+the person sets `OLLAMA_ORIGINS` to the KF address (the page shows it with a copy button) and
+restarts Ollama. For LM Studio they turn on "Enable CORS". Edge or Chrome asks once to let the site
+reach apps on this device. The CSP's `connect-src` names `127.0.0.1` and `localhost` only.
 
 ## The embedding pump (SAS §100.44)
 
@@ -245,6 +282,10 @@ stopped or silent one.
   in the context. Text a person pastes into a question can still reach a provider when the turn's
   context allows one. Drafting prefers LAMU for the same reason: dictated words are about to become
   a record.
+- **The reader's own model** (SPEC §100.74 to §100.81): the used-token set is per web process; no
+  organization switch forbids reader models; KF cannot see which program answered on the loopback
+  port, only that the answer cites what was served; the model app may keep its own logs; `[::1]` is
+  blocked by CSP; drafting stays on the server path.
 - **LAMU's own forwarding.** LAMU can be configured to forward to a cloud gateway
   (`LAMU_GATEWAY_URL`). KF cannot see that from outside, so the host's commissioning must keep it
   unset.

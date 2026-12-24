@@ -12,8 +12,9 @@
  *   2. every request the capture code makes goes to the Fabric's API (`${apiBaseUrl()}…`), and it
  *      opens no other channel (beacon, XHR, socket, event source);
  *   3. the web's nginx block lets the page ask for the microphone for itself only, and the API's
- *      asks for nothing; the browser's own CSP keeps `connect-src` at 'self'
- *      (apps/web/src/lib/csp.test.ts).
+ *      asks for nothing; the browser's own CSP keeps `connect-src` at 'self' and the reader's own
+ *      computer's loopback addresses, which only Ask's reader-model client uses (ADR 0046;
+ *      apps/web/src/lib/csp.test.ts). The capture code reaching even those fails rule 2.
  *
  * Each rule is also run on a planted tree and seen to fail by name. What this does NOT cover: what
  * the API does with the bytes after `POST /ingest` (it stores and scans them; the parser reads text
