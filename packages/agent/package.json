@@ -14,6 +14,10 @@
     "./submit": {
       "types": "./dist/submit.d.ts",
       "default": "./dist/submit.js"
+    },
+    "./loopback": {
+      "types": "./dist/loopback.d.ts",
+      "default": "./dist/loopback.js"
     }
   },
   "scripts": {

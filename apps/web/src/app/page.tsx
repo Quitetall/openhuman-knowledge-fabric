@@ -6,6 +6,7 @@
  * reload. It always searches; when this deployment has a model, "Ask" also answers from the record
  * through the same machinery as `/agent` (`agent/answer.ts`), citing what it used and saying how
  * many matching records the person may not see. Without a model it says so and shows the search.
+ * A device with its own model saved asks with `device=1`, and that model answers (ADR 0046).
  * A question asked searches its words (`searchWords`), as `/agent` does, because a sentence's
  * framing words can sink every match; words typed to search are searched as typed.
  *
@@ -19,13 +20,11 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { unstable_rethrow } from 'next/navigation';
 import { loadWebIdentityConfig } from '../lib/auth';
 import { getSearchResults, type SearchResponse } from '../lib/api';
 import type { DashboardPanel } from '../lib/api/experience';
-import { backendsFor, loadAgentConfig } from '../lib/agent/config';
 import { currentWebSession, webCaller } from '../lib/session';
-import { providerCeiling, searchWords } from '@kf/agent';
+import { searchWords } from '@kf/agent';
 import { dashboardFor } from './components/dashboard/load';
 import {
   ListPanel,
@@ -37,10 +36,10 @@ import {
 } from './components/dashboard/panels';
 import { AnswerCard } from './components/answer-card';
 import { AskBox } from './components/ask-box';
+import { DeviceAnswer } from './components/device-answer';
 import { NoModelNotice } from './components/no-model-notice';
 import { SignInChoices } from './components/sign-in-choices';
-import { agentFabric, answerQuestion, answeringModelConfigured } from './agent/answer';
-import type { AnswerEntry } from './agent/state';
+import { answeringModelConfigured, askHere } from './agent/answer';
 import { SearchPreview } from './search/search-results';
 import { searchByMeaning } from './search/search-view';
 
@@ -87,24 +86,6 @@ function Panel({ panel }: { readonly panel: DashboardPanel }) {
   }
 }
 
-type Asked =
-  | { readonly kind: 'answer'; readonly entry: AnswerEntry }
-  | { readonly kind: 'no_model' }
-  | { readonly kind: 'failed' };
-
-async function ask(question: string, returnTo: string): Promise<Asked> {
-  if (!answeringModelConfigured()) return { kind: 'no_model' };
-  try {
-    const agent = await agentFabric(returnTo);
-    const backends = backendsFor(loadAgentConfig(), () => providerCeiling(agent.fabric));
-    return { kind: 'answer', entry: await answerQuestion({ ...agent, backends }, question) };
-  } catch (error: unknown) {
-    // A redirect to sign in again is Next's to perform, not an answer that failed.
-    unstable_rethrow(error);
-    return { kind: 'failed' };
-  }
-}
-
 async function searchFor(
   caller: Awaited<ReturnType<typeof webCaller>>,
   text: string,
@@ -143,19 +124,28 @@ export default async function Home({
   const params = await searchParams;
   const question = typeof params['q'] === 'string' ? params['q'].trim().slice(0, 512) : '';
   const mode = params['mode'] === 'ask' ? 'ask' : 'search';
+  // Asked from a device with its own model saved (ADR 0046): that device answers, not this server.
+  const onDevice = mode === 'ask' && params['device'] === '1';
   // Home reads its address leniently, as it does `q` and `mode`: a malformed switch is the default.
   const meaning = searchByMeaning(params['meaning']) ?? true;
   const returnTo =
     question === ''
       ? '/'
-      : `/?${new URLSearchParams({ q: question, mode, ...(meaning ? {} : { meaning: 'off' }) }).toString()}`;
+      : `/?${new URLSearchParams({
+          q: question,
+          mode,
+          ...(meaning ? {} : { meaning: 'off' }),
+          ...(onDevice ? { device: '1' } : {}),
+        }).toString()}`;
   const caller = await webCaller(returnTo);
   const canAsk = answeringModelConfigured();
   const words = mode === 'ask' ? searchWords(question) : question;
   const [dashboard, results, asked] = await Promise.all([
     dashboardFor(caller),
     question === '' ? Promise.resolve(undefined) : searchFor(caller, words),
-    question === '' || mode !== 'ask' ? Promise.resolve(undefined) : ask(question, returnTo),
+    question === '' || mode !== 'ask' || onDevice
+      ? Promise.resolve(undefined)
+      : askHere(question, returnTo),
   ]);
   // The outcome of a Needs-you gesture, which returns here (`returnTo="/"`).
   const done = typeof params['done'] === 'string' ? params['done'] : undefined;
@@ -166,7 +156,9 @@ export default async function Home({
       <AskBox question={question} canAsk={canAsk} meaning={meaning} mode={mode} />
       {question === '' ? null : (
         <div className="kf-home-answer">
-          {asked === undefined ? null : asked.kind === 'answer' ? (
+          {onDevice ? (
+            <DeviceAnswer question={question} returnTo={returnTo} />
+          ) : asked === undefined ? null : asked.kind === 'answer' ? (
             <AnswerCard entry={asked.entry} />
           ) : asked.kind === 'no_model' ? (
             <NoModelNotice />

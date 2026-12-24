@@ -148,7 +148,7 @@ status bar (`appleWebApp` in `apps/web/src/app/layout.tsx`); **Install the app**
 
 ### Signing in from the iPhone app
 
-Not proven (SAS §100.74). On the host the identity provider answers on another port (`:8444`),
+Not proven (SAS §100.83). On the host the identity provider answers on another port (`:8444`),
 which is another origin and so outside the installed app's scope. iOS opens such a page in a
 Safari sheet over the app, and a Home Screen app keeps its cookies apart from Safari's (WWDC23
 session 10120). Whether the return to `/auth/callback` closes the sheet and arrives in the app
@@ -163,7 +163,7 @@ reverse proxy) removes the question. Until then, check on a phone:
 3. If you land signed in, in the app, close it from the app switcher and open it again: you
    should still be signed in. Repeat after restarting the phone.
 4. If you land on the sign-in page again, or on an error, the state cookie did not come back:
-   that is §100.74, and the fix is the same-origin identity provider.
+   that is §100.83, and the fix is the same-origin identity provider.
 5. Tap **Done** in the middle of signing in, then sign in again: it should work the second time.
 6. Repeat on each iOS version in use (17, 18, 26), and once with Safari already signed in, to see
    whether the app picked up Safari's cookies when it was added (iOS 17.2 and later copy them

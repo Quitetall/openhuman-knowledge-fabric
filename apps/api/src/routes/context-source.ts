@@ -5,6 +5,11 @@
  *   POST /context-source/read     SourceRef       → kf.context-source-record/v1
  *   POST /context-source/revision SourceRef       → {revision, digest}
  *
+ * Each body may also say who the context is for: `modelRecipient: "reader_device"` when the web
+ * application is preparing a turn that a model on the reader's own computer will answer (ADR 0046).
+ * It is recorded on every disclosure row the request writes, answers and refusals alike, and changes
+ * nothing else: the same decision, the same text, the same refusals. LAMU's compiler sends none.
+ *
  * The same governed path as `fixtures/veracier/context-example.mjs`, done in the server: the
  * caller's semantic list from composed search, re-checked as search re-checks it (§64A), kept to the
  * members of their `agent_context` projection (§59, KF-SAS-RQ-115), and each record's text read under
@@ -112,6 +117,15 @@ function directLoopback(request: FastifyRequest): boolean {
 
 type Outcome<T> = { readonly refused: ContextRefusal } | { readonly answer: T };
 
+/** Who the disclosed context is for, as the request declared it (ADR 0046); empty when unsaid. */
+type Recipient = Pick<ContextDisclosure, 'modelRecipient'>;
+
+function recipientOf(body: { readonly modelRecipient?: 'reader_device' }): Recipient {
+  return body.modelRecipient === 'reader_device' ? { modelRecipient: 'reader_device' } : {};
+}
+
+const MODEL_RECIPIENT_PROPERTY = { modelRecipient: { const: 'reader_device' } } as const;
+
 function refusalBody(refusal: ContextRefusal): { error: string; rule: string } {
   return { error: refusal, rule: CONTEXT_REFUSALS[refusal].rule };
 }
@@ -171,7 +185,7 @@ export async function registerContextSourceRoutes(
     return reply.code(CONTEXT_REFUSALS[entry.refusal].status).send(refusalBody(entry.refusal));
   }
 
-  app.post<{ Body: { query: string; limit: number } }>(
+  app.post<{ Body: { query: string; limit: number; modelRecipient?: 'reader_device' } }>(
     '/context-source/retrieve',
     {
       bodyLimit: 4096,
@@ -183,17 +197,20 @@ export async function registerContextSourceRoutes(
           properties: {
             query: { type: 'string', minLength: 1, maxLength: 512 },
             limit: { type: 'integer', minimum: 1, maximum: 200 },
+            ...MODEL_RECIPIENT_PROPERTY,
           },
         },
       },
     },
     (request, reply) =>
       handle(request, reply, 'context-source/retrieve', async (caller) => {
+        const recipient = recipientOf(request.body);
         const semantic = options.semantic;
         if (semantic === undefined) {
           return refuse(reply, caller, {
             operation: 'retrieve',
             refusal: 'semantic_ranking_unavailable',
+            ...recipient,
           });
         }
         // The ceiling the database bound, not the one asked for (ADR 0033): the engine is asked at
@@ -230,6 +247,7 @@ export async function registerContextSourceRoutes(
           return refuse(reply, caller, {
             operation: 'retrieve',
             refusal: 'semantic_ranking_unavailable',
+            ...recipient,
           });
         }
         const hits = composed.semantic.hits;
@@ -242,6 +260,7 @@ export async function registerContextSourceRoutes(
               await recordContextDisclosure(tx, {
                 operation: 'retrieve',
                 refusal: 'master_record_not_found',
+                ...recipient,
               });
               return { refused: 'master_record_not_found' };
             }
@@ -270,6 +289,7 @@ export async function registerContextSourceRoutes(
               referencesDigest: referencesDigest(references),
               referenceCount: references.length,
               omittedCount: omitted,
+              ...recipient,
             });
             return { answer: { references } };
           },
@@ -293,6 +313,7 @@ export async function registerContextSourceRoutes(
         record: { type: 'string', minLength: 1, maxLength: 128 },
         revision: { type: 'string', pattern: HEX64 },
         digest: { type: 'string', pattern: HEX64 },
+        ...MODEL_RECIPIENT_PROPERTY,
       },
     },
   } as const;
@@ -308,6 +329,7 @@ export async function registerContextSourceRoutes(
     caller: Caller,
     reference: SourceReference,
     operation: 'read' | 'revision',
+    recipient: Recipient,
   ): Promise<
     | { readonly refused: ContextRefusal }
     | {
@@ -323,6 +345,7 @@ export async function registerContextSourceRoutes(
       await recordContextDisclosure(tx, {
         operation,
         refusal,
+        ...recipient,
         ...(named
           ? {
               objectId: reference.record,
@@ -360,18 +383,19 @@ export async function registerContextSourceRoutes(
     return { member, text, claim };
   }
 
-  app.post<{ Body: SourceReference }>(
+  app.post<{ Body: SourceReference & { modelRecipient?: 'reader_device' } }>(
     '/context-source/read',
     { bodyLimit: 4096, schema: sourceReferenceSchema },
     (request, reply) =>
       handle(request, reply, 'context-source/read', async (caller, store) => {
         const reference = request.body;
+        const recipient = recipientOf(reference);
         // Not an identifier this Fabric issues, so nothing it could name: the one not-found answer.
         if (!UUID.test(reference.record)) {
-          return refuse(reply, caller, { operation: 'read', refusal: 'not_found' });
+          return refuse(reply, caller, { operation: 'read', refusal: 'not_found', ...recipient });
         }
         const outcome = await bound(caller, async (tx): Promise<Outcome<ContextSourceRecord>> => {
-          const decided = await decide(tx, caller, reference, 'read');
+          const decided = await decide(tx, caller, reference, 'read', recipient);
           if ('refused' in decided) return decided;
           const { member, text, claim } = decided;
           const decline = async (
@@ -383,6 +407,7 @@ export async function registerContextSourceRoutes(
               objectId: reference.record,
               revision: reference.revision,
               textDigest: reference.digest,
+              ...recipient,
             });
             return { refused: refusal };
           };
@@ -432,6 +457,7 @@ export async function registerContextSourceRoutes(
             objectId: member.objectId,
             revision: member.contentDigest,
             textDigest: reference.digest,
+            ...recipient,
           });
           return { answer: record };
         });
@@ -447,17 +473,22 @@ export async function registerContextSourceRoutes(
   // LAMU's recheck (PERF-09): `read`'s decision without the text. No byte is read from the store,
   // so a source whose bytes are not UTF-8, or whose response would exceed the read's size bound,
   // passes here and is refused KF-CTX-007 by `read`; everything else answers as `read` would.
-  app.post<{ Body: SourceReference }>(
+  app.post<{ Body: SourceReference & { modelRecipient?: 'reader_device' } }>(
     '/context-source/revision',
     { bodyLimit: 4096, schema: sourceReferenceSchema },
     (request, reply) =>
       handle(request, reply, 'context-source/revision', async (caller) => {
         const reference = request.body;
+        const recipient = recipientOf(reference);
         if (!UUID.test(reference.record)) {
-          return refuse(reply, caller, { operation: 'revision', refusal: 'not_found' });
+          return refuse(reply, caller, {
+            operation: 'revision',
+            refusal: 'not_found',
+            ...recipient,
+          });
         }
         const outcome = await bound(caller, async (tx): Promise<Outcome<ContextSourceRevision>> => {
-          const decided = await decide(tx, caller, reference, 'revision');
+          const decided = await decide(tx, caller, reference, 'revision', recipient);
           if ('refused' in decided) return decided;
           const { member, claim } = decided;
           await recordContextDisclosure(tx, {
@@ -466,6 +497,7 @@ export async function registerContextSourceRoutes(
             objectId: member.objectId,
             revision: member.contentDigest,
             textDigest: reference.digest,
+            ...recipient,
           });
           return { answer: { revision: member.contentDigest, digest: reference.digest } };
         });
