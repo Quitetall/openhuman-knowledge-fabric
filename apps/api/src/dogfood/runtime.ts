@@ -7,7 +7,7 @@ import {
   withTransaction,
   type Pool,
 } from '@kf/database';
-import { createDocumentActionAtoms, PandocDocumentParser } from '@kf/documents';
+import { createDocumentActionAtoms, createDocumentParser } from '@kf/documents';
 import { createFabricTransactionalDispatcher } from '@kf/orchestrator';
 import { bootstrapIdentity, createAppLogin } from './bootstrap.js';
 import {
@@ -110,7 +110,7 @@ export async function runDocumentConstitutionDogfood(): Promise<void> {
     const store = registry.get('working');
     if (store === undefined) throw new Error('the working store did not resolve');
     const execute = createFabricTransactionalDispatcher(
-      createDocumentActionAtoms({ store, parser: new PandocDocumentParser() }),
+      createDocumentActionAtoms({ store, parser: createDocumentParser() }),
     );
     const staged = await stageDocumentConstitution(directory, store, identity.organizationId);
     const result = await loadDocumentConstitution(app, store, execute, identity, staged);

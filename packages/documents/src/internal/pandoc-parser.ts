@@ -29,6 +29,11 @@ const EXTENSION_MEDIA_TYPES: Readonly<Record<string, string>> = {
   txt: 'text/plain',
 };
 
+/** Whether pandoc reads this media type (exactly as stated; parameters are not stripped). */
+export function pandocReadsMediaType(mediaType: string): boolean {
+  return PANDOC_FORMATS[mediaType] !== undefined;
+}
+
 /** Browser MIME detection is inconsistent for Markdown/text; extension provides safe fallback. */
 export function mediaTypeForDocumentFile(
   fileName: string,
