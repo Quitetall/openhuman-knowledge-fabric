@@ -29,6 +29,7 @@ import { PandocDocumentParser, createDocumentActionAtoms } from '@kf/documents';
 import { createFabricDispatcher } from '@kf/orchestrator';
 import { formObservationRequest } from '@kf/work-control';
 import { runDeclareAgent } from '../../apps/api/src/admin/declare-agent.js';
+import { recordStanding } from '../../apps/api/src/routes/needs-you.js';
 import { bindContext, seedFixtures, startHarness, type Fixtures, type Harness } from './harness.js';
 
 const AGENT = 'colleague-agent';
@@ -212,6 +213,81 @@ describe('what an agent writes is submitted, not trusted', () => {
     );
     expect(refused.detail['rule']).toBe('KF-AGENT-002');
     expect(await verificationOf(id)).toBeUndefined();
+  });
+});
+
+describe('the record page offers Verify exactly when verify_record accepts it', () => {
+  /** What `GET /objects/:id/verification` answers this person (or their agent) about `id`. */
+  const standing = (who: 'performer' | 'reviewer', id: string, agent?: string) =>
+    withTransaction(h.pool, async (tx) => {
+      const p = principal(who);
+      await bindContext(tx, f, p.actorId, p.actingRoleId);
+      return recordStanding(tx, { ...p, ...(agent === undefined ? {} : { agent }) } as never, id);
+    });
+  const verify = (who: 'performer' | 'reviewer', id: string, expectedVersion?: number) =>
+    as(who, undefined, {
+      actionType: 'verify_record',
+      targetIds: [id],
+      payload: { basis: 'reviewed_individually' },
+      reason: 'Read it and checked it against the source',
+      idempotencyKey: `verify-${randomUUID()}`,
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
+    });
+
+  it('offers it to a person with authority over someone else’s record, at the version the act takes', async () => {
+    const id = await capture();
+    const before = await standing('reviewer', id);
+    expect(before?.verify).toEqual({ allowed: true });
+    expect(before?.verification.verified).toBe(false);
+    expect(before?.verifiedByName).toBeNull();
+    await pastThePace();
+    await verify('reviewer', id, before!.rowVersion);
+    const after = await standing('reviewer', id);
+    expect(after?.verify).toEqual({ allowed: false, why: 'verified' });
+    expect(after?.verification.verified).toBe(true);
+    expect(after?.verifiedByName).toBe('Reviewer');
+    // And the act agrees it is done: a second verification is refused.
+    await pastThePace();
+    expect((await refusal(verify('reviewer', id))).failure).toBe('precondition_failed');
+  });
+
+  it('tells the person an agent wrote for that the record is their own, and the act refuses them', async () => {
+    const id = await capture();
+    expect((await standing('performer', id))?.verify).toEqual({
+      allowed: false,
+      why: 'own_record',
+    });
+    await refusal(verify('performer', id));
+    expect(await verificationOf(id)).toBeUndefined();
+  });
+
+  it('tells someone without the verifying authority so, and the act refuses them', async () => {
+    const own = formObservationRequest({
+      organizationId: f.organizationId,
+      actorId: f.reviewerId,
+      liveAssignmentIds: [f.reviewerRoleId],
+      gestureId: `colleague-${randomUUID()}`,
+      body: 'Reviewer’s own bench note: rail steady at 3.30 V',
+      maxClassification: 'restricted',
+    });
+    const written = await execute({ ...own, attestation: await attest('reviewer') });
+    const id = written.objectIds[0]!;
+    expect((await standing('performer', id))?.verify).toEqual({
+      allowed: false,
+      why: 'not_authority',
+    });
+    expect((await refusal(verify('performer', id))).failure).toBe('actor_not_authorized');
+    // Its author is told it is their own, before anything about authority.
+    expect((await standing('reviewer', id))?.verify).toEqual({ allowed: false, why: 'own_record' });
+  });
+
+  it('tells an agent that an agent never verifies, though its person may', async () => {
+    const id = await capture(OTHER_AGENT);
+    expect((await standing('reviewer', id))?.verify).toEqual({ allowed: true });
+    expect((await standing('reviewer', id, AGENT))?.verify).toEqual({
+      allowed: false,
+      why: 'agent',
+    });
   });
 });
 

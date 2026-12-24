@@ -8,7 +8,10 @@
  *   POST /needs-you/proposals/:id/confirm      { idempotencyKey }
  *   POST /needs-you/proposals/:id/decline      { reason, idempotencyKey }
  *   GET  /verification-policies                → the policies in force in the organization
- *   GET  /objects/:id/verification             → one record's verification, as every read labels it
+ *   GET  /objects/:id/verification             → one record's verification, as every read labels it,
+ *        and whether this caller may verify it now: { verification, rowVersion, verifiedByName,
+ *        verify: { allowed: true } | { allowed: false, why } }. The record page's one-click
+ *        Verify is offered from this answer and dispatches POST /needs-you/verify.
  *
  * WHAT IS LISTED, and every list is what the caller's row security and read grants reach and
  * nothing else (KF-SAS-RQ-262):
@@ -165,6 +168,100 @@ async function verifyingScope(tx: Tx, caller: Caller): Promise<string | undefine
     [caller.actingRoleId, caller.actorId],
   );
   return assignment?.role_id === VERIFYING_ROLE ? assignment.scope_id : undefined;
+}
+
+/**
+ * Whether this caller may verify this record now, decided by the checks `verify_record` makes, in
+ * the order a person should hear them:
+ *
+ *   verified        someone already has; a second verification is refused
+ *   agent           an agent's token never verifies (KF-AGENT-002)
+ *   own_record      the caller created it, alone or through an agent acting for them: whoever
+ *                   admitted a record is the one person whose check means least (KF-SAS-RQ-230;
+ *                   `verify_record`'s separation of duty, and the database's own policy)
+ *   not_authority   the acting assignment is not `technical_authority` at the organization or
+ *                   the record (KF-DOC-AUTH-001/002)
+ *
+ * The answer offers a button the act would refuse only for a reason this cannot see in advance —
+ * the record changed after it was read (the version), or the person verified another record
+ * within the pace interval (KF-SAS-RQ-231) — and the act still decides. It never withholds a button
+ * the act would accept: tests/database/agents-as-colleagues.test.ts holds the two together.
+ */
+export type VerifyStanding =
+  | { readonly allowed: true }
+  | {
+      readonly allowed: false;
+      readonly why: 'verified' | 'agent' | 'own_record' | 'not_authority';
+    };
+
+export interface RecordStanding {
+  readonly verification: RecordVerification;
+  /** The version a verify must name: the one this answer read. */
+  readonly rowVersion: number;
+  /** Who verified it, by their record's title as this caller may read it; null otherwise. */
+  readonly verifiedByName: string | null;
+  readonly verify: VerifyStanding;
+}
+
+/**
+ * One record's verification and this caller's standing to verify it, or undefined when the
+ * caller cannot see it. The caller must already be bound, and the record read-granted.
+ */
+export async function recordStanding(
+  tx: Tx,
+  caller: Caller,
+  recordId: string,
+): Promise<RecordStanding | undefined> {
+  const row = await tx.maybeOne<{
+    created_by: string;
+    row_version: string;
+    basis: string | null;
+    verified_at: Date | null;
+    verified_by: string | null;
+    policy_id: string | null;
+    verified_by_name: string | null;
+  }>(
+    `select /* record-standing */
+            o.created_by::text as created_by, o.row_version::text as row_version,
+            v.basis, v.verified_at, v.verified_by::text as verified_by,
+            v.policy_id::text as policy_id,
+            (select p.title from core.object p where p.id = v.verified_by) as verified_by_name
+       from core.object o
+       left join core.object_verification v on v.object_id = o.id
+      where o.id = $1`,
+    [recordId],
+  );
+  if (row === undefined) return undefined;
+  const verification = recordVerification(
+    row.basis === null || row.verified_at === null || row.verified_by === null
+      ? undefined
+      : {
+          basis: row.basis,
+          verifiedAt: row.verified_at,
+          verifiedBy: row.verified_by,
+          policyId: row.policy_id,
+        },
+  );
+  let verify: VerifyStanding;
+  if (verification.verified) {
+    verify = { allowed: false, why: 'verified' };
+  } else if (caller.agent !== undefined) {
+    verify = { allowed: false, why: 'agent' };
+  } else if (row.created_by === caller.actorId) {
+    verify = { allowed: false, why: 'own_record' };
+  } else {
+    const scope = await verifyingScope(tx, caller);
+    verify =
+      scope !== undefined && (scope === caller.organizationId || scope === recordId)
+        ? { allowed: true }
+        : { allowed: false, why: 'not_authority' };
+  }
+  return {
+    verification,
+    rowVersion: Number(row.row_version),
+    verifiedByName: verification.verified ? row.verified_by_name : null,
+    verify,
+  };
 }
 
 function asRecord(row: TouchedRow): NeedsYouRecord {
@@ -342,30 +439,13 @@ export function registerNeedsYouRoutes(app: FastifyInstance, options: NeedsYouRo
     if (caller === undefined) return reply;
     if (!UUID.test(request.params.id)) return reply.code(404).send({ error: 'not_found' });
     const found = await bound(options.pool, caller, async (tx) => {
-      if (!(await readGranted(tx, caller, request.params.id))) return null;
-      const row = await tx.maybeOne<{
-        basis: string;
-        verified_at: Date;
-        verified_by: string;
-        policy_id: string | null;
-      }>(
-        `select basis, verified_at, verified_by::text as verified_by, policy_id::text as policy_id
-           from core.object_verification where object_id = $1`,
-        [request.params.id],
-      );
-      return recordVerification(
-        row === undefined
-          ? undefined
-          : {
-              basis: row.basis,
-              verifiedAt: row.verified_at,
-              verifiedBy: row.verified_by,
-              policyId: row.policy_id,
-            },
-      );
+      if (!(await readGranted(tx, caller, request.params.id))) return undefined;
+      return recordStanding(tx, caller, request.params.id);
     });
-    if (found === undefined || found === null) return reply.code(404).send({ error: 'not_found' });
-    return reply.send({ recordId: request.params.id, verification: found });
+    if (found === undefined) return reply.code(404).send({ error: 'not_found' });
+    return reply
+      .header('cache-control', 'private, no-store')
+      .send({ recordId: request.params.id, ...found });
   });
 
   app.post<{ Body: Record<string, unknown> }>('/needs-you/verify', async (request, reply) => {

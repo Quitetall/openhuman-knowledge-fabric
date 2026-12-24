@@ -1114,7 +1114,17 @@ by its sources and its agent turns only. So a person who pastes restricted text 
 can have it sent to a provider, on the server path as on the reader's. This predates ADR 0046; no
 seal can close it, because the server cannot know what the person knows. Bears on KF-SAS-RQ-271.
 
-**100.83 The master document places a record only by the links it declares.** Opened 2026-12-24
+**100.83 A PDF's text is read only from its text layer; there is no OCR.** Accepted limit, opened
+2026-12-24. Since §52.5 poppler's `pdftotext` reads a PDF's words into search, but nothing
+recognises text in an image: a scanned PDF with no text layer, a photographed page or a PDF whose
+text is drawn as outlines yields no words. It is kept, found by its title alone, and `POST /ingest`
+answers `text: 'unreadable'` rather than refusing it; its words reach search only when a person
+attaches a text derived outside the Fabric (§48, `derived_from`). OCR would need a model on the
+host or a provider, a decision on which classifications may reach it (§24B keeps `confidential`
+and `restricted` content from providers) and a way to record recognition confidence as conversion
+loss; none is taken here. Bears on KF-SAS-RQ-100.
+
+**100.85 The master document places a record only by the links it declares.** Opened 2026-12-24
 (ADR 0045). A record goes under a product or project only when one of `MASTER_DOCUMENT_SUBJECTS`'
 typed fields or relations leads there. Records whose kind has no such field, and that no edge
 joins to a product or project, read under the company: in the Véracier sample that is every
@@ -1122,14 +1132,14 @@ requirement, risk and test, because the sample draws no `verifies`, `mitigates` 
 edge to a product. People per project are only the role assignments scoped to it. Bears on
 KF-SAS-RQ-267.
 
-**100.84 The master document's outline is computed on every view and bounded at 10 000 members.**
+**100.86 The master document's outline is computed on every view and bounded at 10 000 members.**
 Opened 2026-12-24 (ADR 0045). The outline re-reads and places every member of the reader's claim
 each time the page or an export is read; it has not been timed above the Véracier sample. Above
 the `master_document` member budget the outline is refused and the document is read by kind. A
 claim is immutable, so the placement could be kept with it once compiled. Bears on KF-SAS-RQ-201
 and RQ-267.
 
-**100.85 "Since you last read" misses writes that leave a record's row alone, and stays on one
+**100.87 "Since you last read" misses writes that leave a record's row alone, and stays on one
 browser.** Opened 2026-12-24 (ADR 0045). A record is marked changed when its `updated_at` moved after
 the reader's cursor, or when the latest claim holds other content for it than the claim at the
 cursor; an act that writes only a side table (a verification, a relation) and is not yet compiled
@@ -1138,7 +1148,7 @@ starts its own, and clearing cookies starts it again. "Left your view" counts wh
 the cursor held that the reader cannot read now, which includes a record that was already
 unreadable at the cursor but still in that claim. Bears on KF-SAS-RQ-267.
 
-**100.86 A PDF of the master document is made in the API's own process tree.** Opened 2026-12-24
+**100.88 A PDF of the master document is made in the API's own process tree.** Opened 2026-12-24
 (ADR 0045). pandoc and pdflatex run under `prlimit` (3 GiB address space, processor time to the
 deadline, 64 MiB per file), pandoc's heap is capped at 512 MiB, and the group is killed whole at
 60 s, at most one per person and two per API process; the unit's MemoryMax and TasksMax bound
@@ -1172,7 +1182,7 @@ answerable in one place. The dispatcher's thirteen codes are in §28. Beyond the
 | `KF-CTX-001` (404) to `KF-CTX-007` (503) | the context source, each recorded in `search.context_disclosure` before it is answered; `KF-CTX-001` is one byte-identical body whatever the reason (§64C) |
 | `local_transport_required` (HTTP 403) | the context source, to any caller that is not a direct loopback connection, before anybody is identified (§64C) |
 | `content_refused` | `POST /ingest` and `POST /documents`, on content that must never enter (§48); the `kf ingest` and sync planners refuse the same content before they plan |
-| `document_refused` (HTTP 422) | the pandoc parser, on a source that hits a time, memory or output bound |
+| `document_refused` (HTTP 422) | the pandoc parser, on a source that hits a time, memory or output bound; never the PDF reader, which keeps a PDF it cannot read unread (§52.5) |
 | a second `reviewed_individually` within the pace | `object_verification_paced`, surfaced by the dispatcher as `precondition_failed` (§100.26) |
 | an unclassified boundary table | the master-record boundary check, before compilation |
 | a coverage or subset violation | the projection engine |

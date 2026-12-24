@@ -105,8 +105,24 @@ export {
   artifactKindForDocumentClass,
   mediaTypeForDocumentFile,
   PandocDocumentParser,
+  pandocReadsMediaType,
   type PandocParserOptions,
 } from './internal/pandoc-parser.js';
+export {
+  atomsFromPdftotext,
+  isPdfMediaType,
+  PDF_MEDIA_TYPE,
+  PDFTOTEXT_PROJECTION_CONTRACT,
+  PdftotextDocumentParser,
+  type PdftotextParserOptions,
+} from './internal/pdf-parser.js';
+export {
+  createDocumentParser,
+  parsedTextState,
+  parsesMediaType,
+  type DocumentParserOptions,
+  type ParsedTextState,
+} from './internal/document-parser.js';
 export { atomsFromPandoc, projectionFromPandoc } from './internal/pandoc-projection.js';
 export {
   DocumentParseIntegrityError,

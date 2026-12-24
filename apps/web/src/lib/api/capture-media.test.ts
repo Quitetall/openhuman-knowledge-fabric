@@ -129,6 +129,7 @@ describe('media on a capture', () => {
     );
     expect(outcome).toEqual({
       kind: 'voice',
+      name: 'voice-note.m4a',
       artifactId: ARTIFACT,
       replayed: false,
       sha256: 'ab'.repeat(32),

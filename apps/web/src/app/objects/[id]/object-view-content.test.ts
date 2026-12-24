@@ -5,6 +5,14 @@ import { UNVERIFIED_LABEL as DOMAIN_UNVERIFIED_LABEL } from '@kf/domain';
 import { parseObjectView } from '../../../lib/api/object-views.js';
 import { UNVERIFIED_LABEL } from '../../../lib/api/verification.js';
 import { ObjectViewContent } from './object-view-content.js';
+import type { RecordStanding } from '../../../lib/api/record-standing.js';
+import { isKnownRefusal, refusalWords } from '../../../lib/refusal-words.js';
+import {
+  VERIFY_WORDS,
+  verifyOutcome,
+  verifyRefusalKey,
+  verifyReturnPath,
+} from '../../components/record-verify-outcome.js';
 
 /**
  * The Object View page says which records nobody has checked (KF-SAS-RQ-229): the subject and
@@ -253,5 +261,162 @@ describe('Object View reads as a document', () => {
     }
     // The record's own row, repeated by the payload under `engineering.risk.id`, is not repeated.
     expect(technical).not.toContain('engineering.risk.id');
+  });
+});
+
+describe('Verify, on the record (SAS §24B; KF-SAS-RQ-230)', () => {
+  const action = async (): Promise<void> => {};
+  const standing = (verify: RecordStanding['verify'], extra: Partial<RecordStanding> = {}) => ({
+    verification: { verified: false, label: UNVERIFIED_LABEL },
+    rowVersion: 7,
+    verify,
+    ...extra,
+  });
+  const renderWith = (value: unknown, verify?: Parameters<typeof ObjectViewContent>[0]['verify']) =>
+    renderToStaticMarkup(
+      createElement(ObjectViewContent, {
+        view: parseObjectView(value),
+        ...(verify === undefined ? {} : { verify }),
+      }),
+    );
+  const section = (html: string) =>
+    html.slice(
+      html.indexOf('data-record-verify'),
+      html.indexOf('</section>', html.indexOf('data-record-verify')),
+    );
+
+  it('offers one Verify button, at the version the page was read at, to a person who may', () => {
+    const html = renderWith(body({ verified: false, label: UNVERIFIED_LABEL }, verified), {
+      standing: standing({ allowed: true }),
+      action,
+    });
+    const verify = section(html);
+    expect(verify).toContain('Nobody has checked this record yet.');
+    expect(verify).toContain(`name="recordId" value="${SUBJECT}"`);
+    expect(verify).toContain('name="expectedVersion" value="7"');
+    expect(verify).toContain(`name="returnTo" value="/objects/${SUBJECT}"`);
+    expect(verify).toMatch(/<button type="submit"[^>]*>Verify<\/button>/);
+  });
+
+  it('tells a person who may not why, in words, and shows no button', () => {
+    for (const why of ['own_record', 'not_authority', 'agent', 'unknown'] as const) {
+      const html = renderWith(body({ verified: false, label: UNVERIFIED_LABEL }, verified), {
+        standing: standing({ allowed: false, why }),
+        action,
+      });
+      const verify = section(html);
+      expect(verify, why).toContain(VERIFY_WORDS[why]);
+      expect(verify, why).not.toContain('<button');
+      // Words only: no snake_case code reaches the reader.
+      expect(verify.replace(/<[^>]*>/g, ''), why).not.toMatch(/[a-z]+_[a-z]+/);
+    }
+    expect(VERIFY_WORDS.own_record).toBe(
+      'You added this record, or an agent added it for you, so someone else has to check it.',
+    );
+  });
+
+  it('says who checked it and when, by name, and the header follows the live answer', () => {
+    const html = renderWith(body({ verified: false, label: UNVERIFIED_LABEL }, verified), {
+      standing: standing(
+        { allowed: false, why: 'verified' },
+        {
+          verification: {
+            verified: true,
+            basis: 'reviewed_individually',
+            label: 'verified reviewed individually by x at 2026-12-24T09:00:00.000Z',
+          },
+          verifiedByName: 'Farida Benziane',
+          verifiedAt: '2026-12-24T09:00:00.000Z',
+        },
+      ),
+      action,
+    });
+    expect(section(html)).toContain('Checked by Farida Benziane on <time');
+    expect(section(html)).toContain(', read on its own.');
+    expect(section(html)).not.toContain('<button');
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    expect(header).toContain('data-state="verified"');
+  });
+
+  it('reports the click’s outcome as a sentence from a closed set', () => {
+    const done = renderWith(body(verified, verified), {
+      standing: standing({ allowed: false, why: 'verified' }),
+      outcome: 'done',
+      action,
+    });
+    expect(done).toContain('data-verify-outcome="done"');
+    expect(done).toContain('Verified. It is recorded as your own act');
+    const refused = renderWith(body({ verified: false, label: UNVERIFIED_LABEL }, verified), {
+      standing: standing({ allowed: true }),
+      outcome: 'changed',
+      action,
+    });
+    expect(refused).toContain('Not verified. This record changed after you opened it.');
+    expect(verifyOutcome('done')).toBe('done');
+    expect(verifyOutcome('pace')).toBe('pace');
+    expect(verifyOutcome('<script>')).toBeUndefined();
+    expect(verifyOutcome(['done', 'done'])).toBeUndefined();
+    expect(verifyOutcome('toString')).toBeUndefined();
+  });
+
+  it('says so when whether it was checked could not be read, and offers nothing', () => {
+    const html = renderWith(body({ verified: false, label: UNVERIFIED_LABEL }, verified), {
+      standing: undefined,
+      action,
+    });
+    expect(section(html)).toContain('couldn’t be loaded just now');
+    expect(section(html)).not.toContain('<button');
+  });
+
+  it('lists no acts as text, anywhere on the page', () => {
+    const value = body({ verified: false, label: UNVERIFIED_LABEL }, verified);
+    (value.facets as Record<string, unknown>)['availableActions'] = [
+      { actionType: 'close_decision', toStates: ['closed'], requiresChoice: false },
+    ];
+    const html = renderWith(value, { standing: standing({ allowed: true }), action });
+    for (const text of ['Available actions', 'close_decision', 'Close decision', '→']) {
+      expect(html, text).not.toContain(text);
+    }
+  });
+
+  it('links a kind whose controls live on its own page there', () => {
+    const value = body({ verified: false, label: UNVERIFIED_LABEL }, verified);
+    (value.result.sections[0]!.members[0] as Record<string, unknown>)['objectType'] =
+      'controlled_document';
+    const html = renderWith(value);
+    expect(html).toContain(`<a href="/documents/${SUBJECT}">Open its own page</a>`);
+    expect(renderWith(body(verified, verified))).not.toContain('Open its own page');
+  });
+});
+
+describe('the words a record page reports a refusal in', () => {
+  it('maps each verify refusal by its code and detail, never its message', () => {
+    const key = (code: string, detail: unknown = undefined) => verifyRefusalKey({ code, detail });
+    expect(key('separation_of_duty')).toBe('own_record');
+    expect(key('actor_not_authorized', { rule: 'KF-DOC-AUTH-001' })).toBe('not_authority');
+    expect(key('agent_cannot_answer')).toBe('agent');
+    expect(key('version_conflict')).toBe('changed');
+    expect(
+      key('precondition_failed', { basis: 'x', bulkGesture: 'POST /verifications/bulk' }),
+    ).toBe('pace');
+    expect(key('precondition_failed', { objectId: SUBJECT, basis: 'promoted_in_bulk' })).toBe(
+      'verified',
+    );
+    expect(key('precondition_failed', { targets: 2 })).toBe('other');
+    expect(key('something_new')).toBe('other');
+  });
+
+  it('comes back only to the record’s own page', () => {
+    expect(verifyReturnPath(`/documents/${SUBJECT}`, SUBJECT)).toBe(`/documents/${SUBJECT}`);
+    expect(verifyReturnPath(`/objects/${SUBJECT}`, SUBJECT)).toBe(`/objects/${SUBJECT}`);
+    expect(verifyReturnPath('https://elsewhere.example/', SUBJECT)).toBe(`/objects/${SUBJECT}`);
+    expect(verifyReturnPath(`/documents/${RELATED}`, SUBJECT)).toBe(`/objects/${SUBJECT}`);
+  });
+
+  it('words an act’s refusal from a closed set, so a crafted link adds no words', () => {
+    expect(refusalWords('version_conflict')).toMatch(/changed after you opened it/);
+    expect(refusalWords('blocked_here')).toMatch(/can’t be done from this page/);
+    expect(refusalWords('Approve this now at evil.example')).toBe(refusalWords(undefined));
+    expect(isKnownRefusal('toString')).toBe(false);
   });
 });

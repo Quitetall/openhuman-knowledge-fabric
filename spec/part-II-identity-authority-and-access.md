@@ -624,7 +624,12 @@ inclusion; the model change is `20261007200000` (§100.48, closed).
 **Agents submit; authority verifies.** Anything an agent writes, from the in-app agent or over MCP,
 is the named person's act with the agent's participation recorded (§24, KF-SAS-RQ-204). It enters
 unverified (§48A) and becomes trusted when a person with authority verifies it. By default this
-takes one click from Needs you. An organization may set a verification policy, per record kind
+takes one click, from Needs you or on the record's own page: both dispatch the same
+`verify_record` at `reviewed_individually`, naming the version the person read. A record page
+offers the button only to a person the act would accept, and tells anyone else why in words: they
+added the record, or an agent added it for them; they do not act with the verifying authority; or
+they are an agent. The page's offer is read from the act's own checks
+(`GET /objects/:id/verification`), and the act still decides on the click. An organization may set a verification policy, per record kind
 and per declared agent, under which a record is verified on arrival once the organization trusts
 that agent for that kind. The default for every kind and agent requires a person. Setting a
 policy is an attributed act, and a record verified under one says so, naming the policy, as
@@ -684,8 +689,15 @@ records and, where a model is configured, answers from them, citing every record
 those withheld; where no model is configured it says so and searches. Search shows each result's
 title, kind, state, verification, last change and a passage of its text; how the list was ranked
 is available on request, and the count of matching records the person may not see is always shown.
-A person may add any file without describing it as a controlled document: each file is one ingest
-act, accepted or refused on its own, and each refusal is shown with its reason and its code.
+A person may add any file, or a whole folder, without describing it as a controlled document
+(`/add`): each file is one ingest act, accepted or refused on its own, and its row says where it
+is — waiting, adding, added, already here, or not added with the reason in plain words; the
+refusal's code is kept for support and never shown. A file whose exact bytes are already a record
+the person may read is answered "already here" and added by nobody again, so a folder chosen again
+after a failure adds only what is missing, and a file the server could not be reached for is
+offered again with one button. A folder's hidden and system files are left out and counted; the
+limits (10 MB a file, 1,000 files at a time) are stated on the page, and on an iPhone or iPad,
+where no folder can be chosen, the page says to choose several files at once from Files.
 
 **One click on a workstation.** A person on a workstation obtains their own organization's
 Knowledge Fabric by one install step and one click (`pnpm kf:install-launcher`,
@@ -702,9 +714,27 @@ built (§100.73).
 records, verify from Needs you, capture text, a photo or a voice note as an observation (§8A), and
 talk to the agent. Heavier work is designed for a desktop and still works on a phone.
 
+**A record shows its file.** A record that is a photo shows the photo, fitted to the screen, with
+the record's title as its alternative text; one that is a voice note plays in the page. Both are
+read through the source route a download uses, as the signed-in person and never from a public
+address; that route names the media type, shows photos, recordings, PDFs and plain text in place
+only when asked, and answers a single byte range, without which Safari on an iPhone plays no
+recording. A format the browser cannot show (a HEIC photo on Edge) is replaced by a sentence
+saying so beside the download. A file whose text the Fabric reads shows the text read from it,
+labelled as machine output, or says plainly that its text could not be read and that search finds
+it by its name only. Its media type, digest and revision label are shown on request, under "File
+details".
+
 **It reads as a document.** Reading views are set for reading. Lists are dense where a person
 scans them. Verified, unverified and withheld are shown by form, not by colour alone. A density
 setting makes any view extremely compact, and changes presentation and nothing else (§81).
+
+**Every record page reads alike.** A record's page, and a controlled document's, shows whether it
+has been checked by the same chip, its history as sentences naming who acted, and Verify, which
+works at phone width as from Needs you. No act is listed as text: an act is a working control or
+is not on the page, and a kind whose controls live on its own page (a controlled document, a
+project, a qualification record) links there. A refusal is reported by its code in words, never
+by the API's message.
 
 **Joining is being granted scope, then qualifying.** An invitation leads to sign-in and then to
 Start Here, the view generated from the person's qualification record that §24A and
