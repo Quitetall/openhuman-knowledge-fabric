@@ -38,6 +38,7 @@ import {
 import { AnswerCard } from './components/answer-card';
 import { AskBox } from './components/ask-box';
 import { NoModelNotice } from './components/no-model-notice';
+import { SignInChoices } from './components/sign-in-choices';
 import { agentFabric, answerQuestion, answeringModelConfigured } from './agent/answer';
 import type { AnswerEntry } from './agent/state';
 import { SearchPreview } from './search/search-results';
@@ -115,7 +116,7 @@ async function searchFor(
   }
 }
 
-function SignedOut() {
+function SignedOut({ identityProviders }: { readonly identityProviders: readonly string[] }) {
   return (
     <main className="kf-page kf-page-narrow">
       <section className="kf-landing">
@@ -124,11 +125,7 @@ function SignedOut() {
           Your organization’s documents and records in one place: ask a question or search, and see
           only what you are allowed to see.
         </p>
-        <p>
-          <a href="/auth/login?next=/" className="kf-button kf-button-primary kf-button-large">
-            Sign in
-          </a>
-        </p>
+        <SignInChoices identityProviders={identityProviders} />
       </section>
     </main>
   );
@@ -141,7 +138,7 @@ export default async function Home({
 }) {
   const identity = loadWebIdentityConfig();
   if (identity.profile === 'dogfood' && (await currentWebSession()) === undefined) {
-    return <SignedOut />;
+    return <SignedOut identityProviders={identity.identityProviderHints} />;
   }
   const params = await searchParams;
   const question = typeof params['q'] === 'string' ? params['q'].trim().slice(0, 512) : '';

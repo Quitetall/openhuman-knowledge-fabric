@@ -133,12 +133,27 @@ export async function discoverOidc(
   };
 }
 
+/**
+ * The identity provider a sign-in asked for, when the deployment lists it (`KF_WEB_IDP_HINTS`);
+ * undefined for anything else, which then signs in on Keycloak's own page. Never forwarded
+ * unlisted: the value comes from a URL anybody can write.
+ */
+export function identityProviderHint(
+  config: DogfoodIdentityConfig,
+  requested: string | null | undefined,
+): string | undefined {
+  if (typeof requested !== 'string') return undefined;
+  return config.identityProviderHints.includes(requested) ? requested : undefined;
+}
+
 export function authorizationUrl(
   metadata: OidcMetadata,
   config: DogfoodIdentityConfig,
   transaction: OidcTransaction,
+  identityProvider?: string | null,
 ): URL {
   const url = new URL(metadata.authorizationEndpoint);
+  const hint = identityProviderHint(config, identityProvider);
   url.search = new URLSearchParams({
     response_type: 'code',
     client_id: config.clientId,
@@ -148,6 +163,9 @@ export function authorizationUrl(
     nonce: transaction.nonce,
     code_challenge: transaction.challenge,
     code_challenge_method: 'S256',
+    // Keycloak's identity-provider redirector sends the person straight to that provider; an
+    // alias the realm does not have falls back to Keycloak's own sign-in page.
+    ...(hint === undefined ? {} : { kc_idp_hint: hint }),
   }).toString();
   return url;
 }

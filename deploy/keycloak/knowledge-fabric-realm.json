@@ -554,6 +554,147 @@
       "topLevel": false
     },
     {
+      "alias": "kf first broker login",
+      "authenticationExecutions": [
+        {
+          "authenticator": "idp-detect-existing-broker-user",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 0,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "flowAlias": "kf first broker login - verify the existing account",
+          "priority": 1,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        }
+      ],
+      "builtIn": false,
+      "description": "First sign-in through an identity provider. Never creates an account: it finds the account the identity provider's email belongs to and links it only after the person signs in as that account.",
+      "id": "2c2d87e2-926e-43f1-9fe8-02b9a7e303d6",
+      "providerId": "basic-flow",
+      "topLevel": true
+    },
+    {
+      "alias": "kf first broker login - no second factor",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-sub-flow-executed",
+          "authenticatorConfig": "kf-first-broker-login-code-not-asked",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 0,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "deny-access-authenticator",
+          "authenticatorConfig": "kf-first-broker-login-refuse-without-code",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 1,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        }
+      ],
+      "builtIn": false,
+      "description": "The account has no one-time code: refuse to link it.",
+      "id": "06c2639b-5540-4f65-b8ef-416e89a76ab4",
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "kf first broker login - one-time code",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 0,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 1,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        }
+      ],
+      "builtIn": false,
+      "description": "The account has a one-time code: ask for it.",
+      "id": "da1527bb-abe1-4f2a-95bc-83b271b2e417",
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "kf first broker login - second factor",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-credential",
+          "authenticatorConfig": "kf-first-broker-login-no-passkey",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 0,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "flowAlias": "kf first broker login - one-time code",
+          "priority": 1,
+          "requirement": "CONDITIONAL",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "flowAlias": "kf first broker login - no second factor",
+          "priority": 2,
+          "requirement": "CONDITIONAL",
+          "userSetupAllowed": false
+        }
+      ],
+      "builtIn": false,
+      "description": "Unless a passkey was used: the one-time code, and no link for an account that has none.",
+      "id": "143ddc62-1ae7-4e1d-96e7-3124e157bfd7",
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "kf first broker login - verify the existing account",
+      "authenticationExecutions": [
+        {
+          "authenticator": "idp-username-password-form",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "priority": 0,
+          "requirement": "REQUIRED",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "flowAlias": "kf first broker login - second factor",
+          "priority": 1,
+          "requirement": "CONDITIONAL",
+          "userSetupAllowed": false
+        }
+      ],
+      "builtIn": false,
+      "description": "Sign in as the account found: password and one-time code, or a passkey.",
+      "id": "4b744bd2-eca4-4b04-bc00-dee00c159841",
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
       "alias": "registration",
       "authenticationExecutions": [
         {
@@ -696,6 +837,29 @@
         "credentials": "webauthn-passwordless"
       },
       "id": "3d57358b-4624-4cd7-9db8-44bfee9584b2"
+    },
+    {
+      "alias": "kf-first-broker-login-code-not-asked",
+      "config": {
+        "check_result": "not-executed",
+        "flow_to_check": "kf first broker login - one-time code"
+      },
+      "id": "e22ab99a-2584-485b-b0d6-d571f836f4bd"
+    },
+    {
+      "alias": "kf-first-broker-login-no-passkey",
+      "config": {
+        "credentials": "webauthn-passwordless",
+        "included": "false"
+      },
+      "id": "0ac5622e-ed22-46f0-8e57-aebe65f5697d"
+    },
+    {
+      "alias": "kf-first-broker-login-refuse-without-code",
+      "config": {
+        "denyErrorMessage": "kfLinkNeedsOneTimeCodeMessage"
+      },
+      "id": "83f42629-9ce1-40fe-8b18-946ebe184397"
     },
     {
       "alias": "review profile config",
@@ -2006,14 +2170,19 @@
   "eventsEnabled": false,
   "eventsListeners": ["jboss-logging"],
   "failureFactor": 10,
-  "firstBrokerLoginFlow": "first broker login",
+  "firstBrokerLoginFlow": "kf first broker login",
   "groups": [],
   "id": "9a0200bf-ca21-4d5f-96dc-cc20b2be709d",
   "identityProviderMappers": [],
   "identityProviders": [],
   "internationalizationEnabled": false,
   "keycloakVersion": "26.4.7",
-  "localizationTexts": {},
+  "localizationTexts": {
+    "en": {
+      "federatedIdentityUnavailableMessage": "There is no Knowledge Fabric account for the Google address {0}, so nothing was signed in and nothing was created. Ask whoever invited you to Knowledge Fabric which address your account uses.",
+      "kfLinkNeedsOneTimeCodeMessage": "Your account has no one-time code yet, so Google was not linked to it. Sign in to Knowledge Fabric once with your password and set up the code, then sign in with Google again."
+    }
+  },
   "loginWithEmailAllowed": true,
   "maxDeltaTimeSeconds": 43200,
   "maxFailureWaitSeconds": 900,
