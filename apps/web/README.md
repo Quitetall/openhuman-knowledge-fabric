@@ -178,12 +178,12 @@ Get the browser once with `pnpm --filter @kf/web exec playwright-core install ch
 **Mocked** suites serve their own OIDC provider, API and model from the test process and build and
 start this application themselves (`next build` into `.next-e2e-<pid>`, then `next start`), so
 they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `experience`,
-`gestures-capture`, `joining` (Start Here, its evidence picked from a search), `pages` (the pages
-held to the owner's rule), `people` (roles and invitations in words), `notifications` (the settings
-page, its test push and its words) and `work-items`.
-`house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a raw id, a
-digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be reported. Build the workspace packages they import once, then
-run them all or one:
+`gestures-capture`, `joining` (Start Here, its evidence picked from a search), `notifications`
+(the settings page, its test push and its words), `pages` (the pages held to the owner's rule, and
+Install the app with the Home Screen metadata), `people` (roles and invitations in words) and
+`work-items`. `house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a
+raw id, a digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be
+reported. Build the workspace packages they import once, then run them all or one:
 
 ```sh
 pnpm --filter "@kf/web^..." build

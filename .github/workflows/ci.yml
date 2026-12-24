@@ -316,7 +316,7 @@ jobs:
   # only the web application's workspace packages and Chromium. house-rule needs no build: it
   # plants each offence the owner's rule refuses in a page and requires the check to report it.
   # The floor is every mocked test: one each for browser, experience, gestures-capture, joining,
-  # notifications, people and work-items, two for house-rule and four for pages. Every e2e file runs, so a new
+  # notifications, people and work-items, two for house-rule and five for pages. Every e2e file runs, so a new
   # mocked suite is gated the day it lands; the live ones skip here, for their own reason only,
   # and run below.
   browser-mocked:
@@ -358,7 +358,7 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 13 --allow-skip 'live stack walk'
+            --min-pass 14 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live and done-when-live (the owner's rule: every
