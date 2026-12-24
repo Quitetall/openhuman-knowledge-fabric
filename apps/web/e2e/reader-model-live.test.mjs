@@ -3,17 +3,19 @@
  * REQ-277 to REQ-279): Keycloak's login form, the API's context source over the Véracier
  * sample, and a browser that reaches a model on 127.0.0.1 itself.
  *
- * Opt-in only (`KF_READER_MODEL_LIVE=1`). It needs a fixture stack loaded with the sample
- * (`fixtures/veracier/stack/stack.sh up` then `load --sample`) whose web application is at
- * `KF_READER_MODEL_LIVE_WEB` (default http://localhost:3600). The web needs no model of its own.
- * This test serves the reader's model itself: an OpenAI-compatible STAND-IN on 127.0.0.1 that
- * allows only the web's origin, streams its answer and keeps every request. That way, what the
- * model received is read from the model, and nothing is installed. Passwords are read from the
- * personas file and typed into Keycloak's form only.
+ * Opt-in only (`KF_READER_MODEL_LIVE=1`). It needs a stack with the Véracier sample loaded
+ * (`fixtures/veracier/stack/stack.sh up` then `load --sample`, or `fixtures/multi/stack.sh`, as CI
+ * runs it) whose web application is at `KF_VERACIER_WEB` (default http://localhost:3100), as the
+ * other Véracier suites read it. The web application needs no model and no setting for this.
+ * The test serves the reader's model itself: an OpenAI-compatible STAND-IN on 127.0.0.1 that
+ * allows only the web's origin, streams its answer and keeps every request. So what the model
+ * received is read from the model, and nothing is installed. Passwords are read from the personas
+ * file (`KF_VERACIER_PERSONAS`) and typed into Keycloak's form only.
  *
- * With the stack's semantic retrieval off (`KF_VERACIER_SEMANTIC=0`) the context source retrieves
- * nothing, so a first question finds nothing and asks no model. A follow-up then carries the
- * conversation and is answered by the model. With retrieval on, the first is answered and cited.
+ * With semantic ranking off (`KF_VERACIER_SEMANTIC=0`, as in CI) the context source refuses to
+ * retrieve (KF-CTX-006), so a first question finds nothing and asks no model. The follow-up then
+ * carries the conversation and is answered by the model. With ranking on, the first question is
+ * answered and cited.
  */
 
 import assert from 'node:assert/strict';
@@ -24,7 +26,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const LIVE = process.env.KF_READER_MODEL_LIVE === '1';
-const WEB = (process.env.KF_READER_MODEL_LIVE_WEB ?? 'http://localhost:3600').replace(/\/$/u, '');
+const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/u, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
 const USERNAME = process.env.KF_READER_MODEL_LIVE_USER ?? 'helene.daubrac';
@@ -68,7 +70,7 @@ function startModel(received) {
     }
     const value = await body(request);
     received.push({ body: value, headers: request.headers });
-    const sources = /\[1\]/u.test(JSON.stringify(value.messages));
+    const sources = JSON.stringify(value.messages).includes('<source n=\\"1\\"');
     const text = sources
       ? 'Answered on your computer from the first source [1].'
       : 'Answered on your computer from the conversation so far.';
