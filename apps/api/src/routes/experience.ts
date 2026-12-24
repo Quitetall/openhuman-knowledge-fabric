@@ -18,7 +18,7 @@
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { listRolePresets } from '@kf/authorization';
+import { listRolePresets, reaches, readCoverage } from '@kf/authorization';
 import { setResolvedAccessContext, withTransaction, type Pool, type Tx } from '@kf/database';
 import { readOrganizationOverview } from '@kf/documents';
 import type { ProjectionDefinitionSet } from '@kf/projections';
@@ -148,7 +148,8 @@ export function registerExperienceRoutes(
       const roles = await listRolePresets(tx, caller.organizationId);
       // Each scope by its title, as far as the reader may read the record: a page names what a
       // role reaches in words, and a scope the reader cannot read stays unnamed (null), never
-      // guessed and never its id.
+      // guessed and never its id. Row security on core.object admits the whole organization up to
+      // the reader's clearance, so a title is given only where one of their grants reaches it.
       const scopeIds = [
         ...new Set(
           roles.flatMap((role) =>
@@ -156,17 +157,20 @@ export function registerExperienceRoutes(
           ),
         ),
       ];
-      const titles = new Map(
-        scopeIds.length === 0
-          ? []
-          : (
-              await tx.query<{ id: string; title: string }>(
-                `select /* roles.scope-titles */ id::text, title
-                   from core.object where id = any($1::uuid[])`,
-                [scopeIds],
-              )
-            ).map((row) => [row.id, row.title]),
-      );
+      const titles = new Map<string, string>();
+      if (scopeIds.length > 0) {
+        const coverage = await readCoverage(tx, caller);
+        const rows = await tx.query<{ id: string; title: string; classification: string }>(
+          `select /* roles.scope-titles */ id::text, title, classification
+             from core.object where id = any($1::uuid[])`,
+          [scopeIds],
+        );
+        for (const row of rows) {
+          if (reaches(coverage, { id: row.id, classification: row.classification })) {
+            titles.set(row.id, row.title);
+          }
+        }
+      }
       return reply.header('cache-control', 'private, no-store').send({
         format: 'kf-role-presets-v1',
         organizationId: caller.organizationId,
