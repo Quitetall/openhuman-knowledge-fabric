@@ -2046,7 +2046,7 @@
   "registrationAllowed": false,
   "registrationEmailAsUsername": false,
   "registrationFlow": "registration",
-  "rememberMe": false,
+  "rememberMe": true,
   "requiredActions": [
     {
       "alias": "CONFIGURE_TOTP",
@@ -2534,9 +2534,9 @@
   "smtpServer": {},
   "sslRequired": "external",
   "ssoSessionIdleTimeout": 1800,
-  "ssoSessionIdleTimeoutRememberMe": 0,
+  "ssoSessionIdleTimeoutRememberMe": 604800,
   "ssoSessionMaxLifespan": 36000,
-  "ssoSessionMaxLifespanRememberMe": 0,
+  "ssoSessionMaxLifespanRememberMe": 2592000,
   "userManagedAccessAllowed": false,
   "verifiableCredentialsEnabled": false,
   "verifyEmail": false,
@@ -2553,6 +2553,7 @@
   "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
   "webAuthnPolicyPasswordlessCreateTimeout": 0,
   "webAuthnPolicyPasswordlessExtraOrigins": [],
+  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
   "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
   "webAuthnPolicyPasswordlessRpEntityName": "keycloak",
   "webAuthnPolicyPasswordlessRpId": "",

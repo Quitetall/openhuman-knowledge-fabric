@@ -50,7 +50,15 @@ interface RealmExport {
   readonly realm: string;
   readonly clients?: readonly Client[];
   readonly users?: readonly unknown[];
+  readonly accessTokenLifespan?: number;
+  readonly rememberMe?: boolean;
+  readonly ssoSessionIdleTimeoutRememberMe?: number;
+  readonly ssoSessionMaxLifespanRememberMe?: number;
+  readonly webAuthnPolicyPasswordlessPasskeysEnabled?: boolean;
+  readonly webAuthnPolicyPasswordlessUserVerificationRequirement?: string;
 }
+
+const DAY_SECONDS = 24 * 60 * 60;
 
 function realm(): RealmExport {
   return JSON.parse(readFileSync(REALM_PATH, 'utf8')) as RealmExport;
@@ -159,6 +167,28 @@ describe('the committed Keycloak realm', () => {
       .filter((candidate) => candidate.attributes?.[STANDARD_TOKEN_EXCHANGE] === 'true')
       .map((candidate) => candidate.clientId);
     expect(exchanging).toStrictEqual([AGENT_CLIENT]);
+  });
+
+  // Owner decision 2026-12-24: a code at every sign-in was too much. "Remember me" keeps the
+  // provider's session on that device for up to 30 days (7 unused), and that session re-issues the
+  // five-minute access token without a prompt; the token's own lifetime does not change.
+  it('remembers a device for at most 30 days, 7 unused, without lengthening the token', () => {
+    const exported = realm();
+    expect(exported.rememberMe).toBe(true);
+    expect(exported.ssoSessionIdleTimeoutRememberMe).toBeGreaterThan(0);
+    expect(exported.ssoSessionIdleTimeoutRememberMe).toBeLessThanOrEqual(7 * DAY_SECONDS);
+    expect(exported.ssoSessionMaxLifespanRememberMe).toBeGreaterThan(0);
+    expect(exported.ssoSessionMaxLifespanRememberMe).toBeLessThanOrEqual(30 * DAY_SECONDS);
+    expect(exported.accessTokenLifespan).toBe(300);
+  });
+
+  // A passkey sign-in skips the password and the code: the browser flow's `Condition - credential`
+  // counts it as both factors. That holds only while the authenticator verifies the person (face,
+  // fingerprint or PIN); a passkey without user verification would be one factor standing in for two.
+  it('offers passkeys only with user verification required', () => {
+    const exported = realm();
+    expect(exported.webAuthnPolicyPasswordlessPasskeysEnabled).toBe(true);
+    expect(exported.webAuthnPolicyPasswordlessUserVerificationRequirement).toBe('required');
   });
 });
 
