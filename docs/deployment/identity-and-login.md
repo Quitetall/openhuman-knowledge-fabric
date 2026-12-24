@@ -469,3 +469,141 @@ leaves it unset.
 account it creates, so that account does not enrol a second factor. It refuses any non-loopback
 Keycloak, which is what keeps that exception on the workstation. Its password must now satisfy
 the realm policy: 14 characters or more.
+
+## Sign in with Google (owner decision 2026-12-24; ADR 0048)
+
+People who already have a Knowledge Fabric account can sign in with their Google account as
+well as with a password and code, a remembered session or a passkey. **Google never makes an
+account.** An invitation still makes every account (`kf invite`). Google only becomes a second
+way into an account that already exists, and only after the person has signed in to that
+account completely once.
+
+**Status.** The realm flow, the script and the web button were **verified** on a local fixture
+stack (Keycloak 26.4.7), with a second Keycloak realm standing in for Google, by
+`apps/web/e2e/google-sign-in-live.test.mjs`. **Derived, not yet walked:** Google's own pages, and
+the change on kf-vps-1.
+
+### What a person sees
+
+- **First time.** The person chooses **Sign in with Google** on the Fabric's page, or **Google**
+  on Keycloak's, and signs in at Google. Back at Keycloak a page says _Authenticate to link your
+  account with Google_, with their username filled in. They enter their password and then their
+  one-time code (or use a passkey), and they are in. Google is now linked to that account.
+- **Every later time.** Sign in with Google, and they are in. Keycloak asks for nothing more.
+- **No account for that Google address:** _There is no Knowledge Fabric account for the Google
+  address …, so nothing was signed in and nothing was created. Ask whoever invited you to
+  Knowledge Fabric which address your account uses._ No account is made.
+- **An account with no one-time code yet:** _Your account has no one-time code yet, so Google was
+  not linked to it. Sign in to Knowledge Fabric once with your password and set up the code, then
+  sign in with Google again._
+- **A Keycloak account the Fabric has no person for** (any sign-in method, for example an
+  invitation whose link step failed): the web shows _No Knowledge Fabric account for this
+  sign-in_ (`/auth/error?code=unknown_subject`), with **Sign out** to end the Keycloak session.
+  A withdrawn link shows `revoked_identity`.
+
+A linked person can see and remove the link in the account console
+(`/realms/knowledge-fabric/account`, **Linked accounts**).
+
+### How it works
+
+The realm's own first-login flow, `kf first broker login`, replaces Keycloak's stock
+`first broker login`, which makes an account for any Google address it has not seen. That happens
+even with `registrationAllowed: false`. The Fabric then refuses the new account as
+`unknown_subject`, but the account exists. The committed flow has no step that makes or links an
+account by itself:
+
+1. `idp-detect-existing-broker-user` finds the account whose email is the Google address. If
+   there is none, it shows the no-account page and stops.
+2. `idp-username-password-form` asks for that account's password. The username is filled in and
+   can be changed; whichever account the person then proves is the account that gets linked.
+3. Unless a passkey was used, the one-time code is asked for (`auth-otp-form`). An account that
+   has no code is refused (`deny-access-authenticator`).
+
+The link records Google's subject identifier, not the address. Later sign-ins match that
+identifier, so changing the address at either end does not move the link, and a different Google
+account with the same address is not the linked one. The Fabric's API sees no difference: the
+token is the same Keycloak account's, so the same (issuer, subject) names the same person.
+
+`tests/deployment/keycloak-realm.test.ts` fails if the flow is unbound, if it gains
+`idp-create-user-if-unique` or `idp-auto-link`, or if the second factor stops being required.
+Commissioning (`identity_provider_policy`) refuses a realm where any identity provider's
+first-login flow has either step.
+
+### Why this is safe enough
+
+- **The first link proves the account.** Linking needs the full sign-in of the account it links:
+  password and one-time code, or a passkey with user verification. A matching email proves
+  nothing by itself. Google lets an account use an address outside Gmail, and the stock flow's
+  automatic link on a verified email would hand the account to whoever holds that Google
+  account. So `trustEmail` does nothing here: nothing is created to trust it on.
+- **After linking, Google's sign-in protects the account.** Keycloak no longer asks for the
+  Fabric's code, so that account is as strong as the person's Google sign-in, including Google's
+  2-Step Verification if they turned it on. The owner accepted this to remove the code from
+  everyday sign-in. A person who does not want it can remove the link. Requiring the code after
+  Google too is a one-step change to the realm (a post-login flow) if this proves wrong.
+- **The answer says whether an account exists.** A Google address with an account reaches the
+  password page; one without gets the no-account page. The owner asked for the plain message.
+  While the Google client stays in Testing, only the test users the owner listed get past
+  Google at all, so only they can ask.
+- **Keycloak keeps no Google token** (`storeToken: false`). The link signs a person in and does
+  nothing else. It gives no access to their Google data.
+
+### What the owner creates at Google
+
+In Google Cloud Console → **Google Auth Platform** (derived from Google's documentation; not
+walked here):
+
+1. **Branding:** the app name _Knowledge Fabric_ and a support email.
+2. **Audience:** user type **External**, publishing status **Testing**, and each person's Google
+   address under **Test users**.
+3. **Data access:** the scopes `openid`, `email` and `profile`. Nothing sensitive is requested.
+4. **Clients → Create client → Web application**, with one authorized redirect URI, exactly:
+   `https://kf-vps-1.taildf1017.ts.net:8444/realms/knowledge-fabric/broker/google/endpoint`.
+5. Store the client's ID and secret on the workstation: `secrets set KF_GOOGLE_OAUTH_CLIENT_ID`
+   and `secrets set KF_GOOGLE_OAUTH_CLIENT_SECRET`, each value on stdin.
+
+Google redirects the browser, so it never connects to the tailnet host itself. Keycloak on the
+host calls Google's token endpoint, so the host needs outbound HTTPS.
+
+### Applying it to the running Keycloak
+
+A running realm does not re-import this file, so `scripts/deploy/configure-google-idp.mjs` adds
+the flow, its two messages, the realm's binding and the `google` provider through the admin API.
+Then it reads each back, because the admin API answers 204 to some fields it ignores. It takes
+the Google client and the master-realm admin password (user `kf-admin`, or `--admin-user`) only
+from the environment, and it never prints any of them:
+
+```sh
+secrets run --only KF_GOOGLE_OAUTH_CLIENT_ID,KF_GOOGLE_OAUTH_CLIENT_SECRET,KF_KEYCLOAK_ADMIN_PASSWORD -- \
+  node scripts/deploy/configure-google-idp.mjs --keycloak https://kf-vps-1.taildf1017.ts.net:8444 --dry-run
+# then the same without --dry-run
+```
+
+Running it again changes nothing and says so. It refuses, and writes nothing, in these cases:
+a live flow of the same name that differs from the committed one (it names each difference); a
+`google` alias that is not Google; a realm file whose flow could make an account; and a
+cleartext or credential-bearing `--keycloak`. It does not overwrite a stored client secret unless
+given `--replace-secret`, because Keycloak never reads a secret back to compare.
+
+Then add `KF_WEB_IDP_HINTS=google` to `/etc/kf/web.env` and restart `kf-web`, so the Fabric's
+page shows **Sign in with Google**. The web sends `kc_idp_hint` only for an alias that list
+names. Without it, Keycloak's own page still offers **Google**. Commissioning reviews a realm
+export on disk, pinned by digest. Once a re-export of the host's realm is reviewed and pinned, it
+also checks the `google` provider's first-login flow. The current file has no provider, so it
+passes as before.
+
+### Testing it without Google
+
+`KF_GOOGLE_LIVE=1 node --test apps/web/e2e/google-sign-in-live.test.mjs` runs against a fixture
+stack with its sample loaded. Start the web with `KF_WEB_IDP_HINTS=google` to walk the Fabric's
+button as well. It creates the stand-in realm and the `google` provider with the same code the
+script runs, and walks one persona (`KF_GOOGLE_LIVE_PERSONA`, default `claire.fontaine`) through
+these steps:
+
+1. Refused without a code.
+2. Sets up a code.
+3. Links after the password and the code.
+4. Signs in with Google alone.
+
+Then an unknown Google account is refused, and the test checks through the admin API that the
+realm's account count did not move. Finally it removes the stand-in, the code and the link.
