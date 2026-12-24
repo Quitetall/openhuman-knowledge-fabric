@@ -602,7 +602,12 @@ inclusion; the model change is `20261007200000` (§100.48, closed).
 **Agents submit; authority verifies.** Anything an agent writes, from the in-app agent or over MCP,
 is the named person's act with the agent's participation recorded (§24, KF-SAS-RQ-204). It enters
 unverified (§48A) and becomes trusted when a person with authority verifies it. By default this
-takes one click from Needs you. An organization may set a verification policy, per record kind
+takes one click, from Needs you or on the record's own page: both dispatch the same
+`verify_record` at `reviewed_individually`, naming the version the person read. A record page
+offers the button only to a person the act would accept, and tells anyone else why in words: they
+added the record, or an agent added it for them; they do not act with the verifying authority; or
+they are an agent. The page's offer is read from the act's own checks
+(`GET /objects/:id/verification`), and the act still decides on the click. An organization may set a verification policy, per record kind
 and per declared agent, under which a record is verified on arrival once the organization trusts
 that agent for that kind. The default for every kind and agent requires a person. Setting a
 policy is an attributed act, and a record verified under one says so, naming the policy, as
@@ -701,6 +706,13 @@ details".
 **It reads as a document.** Reading views are set for reading. Lists are dense where a person
 scans them. Verified, unverified and withheld are shown by form, not by colour alone. A density
 setting makes any view extremely compact, and changes presentation and nothing else (§81).
+
+**Every record page reads alike.** A record's page, and a controlled document's, shows whether it
+has been checked by the same chip, its history as sentences naming who acted, and Verify, which
+works at phone width as from Needs you. No act is listed as text: an act is a working control or
+is not on the page, and a kind whose controls live on its own page (a controlled document, a
+project, a qualification record) links there. A refusal is reported by its code in words, never
+by the API's message.
 
 **Joining is being granted scope, then qualifying.** An invitation leads to sign-in and then to
 Start Here, the view generated from the person's qualification record that §24A and

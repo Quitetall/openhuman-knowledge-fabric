@@ -4,7 +4,8 @@
  * It renders a projection Result: the record itself, then everything that touches it in
  * either direction, from the same engine that sections the master record. Nothing here is
  * type-specific; a new object type appears on this page the moment it is in the ontology.
- * History and available actions are facets read from the audit chain and the state machines.
+ * History is a facet read from the audit chain; whether the reader may verify it is read live
+ * (`GET /objects/:id/verification`) and offered as one click, or explained in words.
  *
  * No editable field: every change is a named action elsewhere.
  */
@@ -33,6 +34,9 @@ import { webCaller } from '../../../lib/session';
 import { loadObjectView } from './object-view-load';
 import { ObjectViewContent } from './object-view-content';
 import type { ArtifactPanelData, ArtifactTextOutcome } from './artifact-panel';
+import { getRecordStanding } from '../../../lib/api/record-standing';
+import { verifyFromRecord } from '../../components/record-verify-action';
+import { verifyOutcome } from '../../components/record-verify-outcome';
 
 /**
  * The file panel for an artifact: its own retained version, the extraction pair around it, and
@@ -110,7 +114,13 @@ export async function generateMetadata({
   });
 }
 
-export default async function ObjectPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ObjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ verify?: string | string[] }>;
+}) {
   const { id } = await params;
   const { caller, outcome } = await readObjectView(id);
   if (outcome.kind === 'stale') {
@@ -138,5 +148,19 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
   const artifact =
     view.subject.objectType === 'artifact' ? await artifactPanelData(view, caller) : undefined;
 
-  return <ObjectViewContent view={view} {...(artifact === undefined ? {} : { artifact })} />;
+  // Read live, not from the projection, so the button names the version the act will check; a
+  // failed read offers no button and says so.
+  const standing = await getRecordStanding(id, caller).catch(() => undefined);
+  const verified = verifyOutcome((await searchParams).verify);
+  return (
+    <ObjectViewContent
+      view={view}
+      {...(artifact === undefined ? {} : { artifact })}
+      verify={{
+        standing,
+        action: verifyFromRecord,
+        ...(verified === undefined ? {} : { outcome: verified }),
+      }}
+    />
+  );
 }
