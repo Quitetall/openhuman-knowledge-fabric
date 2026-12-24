@@ -442,6 +442,29 @@ flow's conditional 2FA then demands it), revokes a refresh token once used, caps
 sessions at 3 days idle and 7 days in total, and disables the password grant on `admin-cli`.
 Commissioning (`identity_provider_policy`) refuses a realm that reverts any of these.
 
+### Remember me and passkeys (owner decision 2026-12-24)
+
+Entering a code at every sign-in was too much, so the sign-in page has a **Remember me** box.
+Ticked, that browser's Keycloak session lasts up to 30 days, or 7 days unused
+(`ssoSessionMaxLifespanRememberMe`, `ssoSessionIdleTimeoutRememberMe`). Unticked, the session
+keeps its usual limits: 30 minutes idle and 10 hours at most. Either way the access token still
+lives five minutes. The web session still ends with it, and the remembered Keycloak session
+issues the next token without asking for anything. Untick the box on a shared computer.
+
+Passkeys are on (`webAuthnPolicyPasswordlessPasskeysEnabled`, a supported feature in 26.4).
+The username field offers saved passkeys, and a **Sign in with Passkey** button appears beside
+it. Signing in with a passkey skips both the password and the code: `Condition - credential` in
+the browser flow's conditional 2FA counts the passkey as both factors. That is sound only while
+the passwordless policy requires user verification (face, fingerprint or PIN), which
+`tests/deployment/keycloak-realm.test.ts` checks. A person adds a passkey from the account console
+(`/realms/knowledge-fabric/account`, **Signing in**). TOTP stays the second factor every new
+account enrols.
+
+A realm that is already running does not re-import this file. On kf-vps-1 the four fields were
+set through the admin API on 2026-12-24, by a GET of the realm followed by a PUT of the whole
+representation. A PUT carrying only `webAuthnPolicyPasswordlessPasskeysEnabled` returns 204 and
+leaves it unset.
+
 `scripts/deploy/create-dev-user.sh` clears required actions on the loopback development
 account it creates, so that account does not enrol a second factor. It refuses any non-loopback
 Keycloak, which is what keeps that exception on the workstation. Its password must now satisfy
