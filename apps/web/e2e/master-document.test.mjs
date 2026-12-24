@@ -433,6 +433,8 @@ test(
         ) {
           return json(response, 401, { error: 'unidentified', message: 'context refused' });
         }
+        // The sign-in confirms its one context by reading the documents (lib/session.ts).
+        if (url.pathname === '/api/documents') return json(response, 200, { documents: [] });
         if (url.pathname === '/api/needs-you') {
           const none = { items: [], total: 0 };
           return json(response, 200, { toVerify: none, awaitingOthers: none, proposals: none });

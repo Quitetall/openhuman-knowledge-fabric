@@ -1034,7 +1034,10 @@ test(
       await shoot(page, 'master-document-compact');
       await page.getByRole('button', { name: 'Refresh' }).waitFor();
       await page.getByRole('link', { name: /Show more of documents/ }).waitFor();
-      await page.getByText(/One record compiled here is no longer yours to read/).waitFor();
+      await page
+        .locator('[data-no-longer="1"]')
+        .getByText(/one record put together here you may no longer read — not shown/)
+        .waitFor();
 
       // (d) phone width: read the dashboard and the master document, open a record, capture.
       for (const density of ['compact', 'comfortable']) {
