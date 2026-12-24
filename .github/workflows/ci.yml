@@ -357,8 +357,9 @@ jobs:
             --min-pass 6 --allow-skip 'live stack walk'
           exit "${status}"
 
-  # LIVE: veracier-live, experience-live and multi-org-live sign in through Keycloak's own form and
-  # walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the multi stack's
+  # LIVE: veracier-live, experience-live and multi-org-live sign in through Keycloak's own form,
+  # google-sign-in-live through a second realm standing in for Google (it makes the stand-in and
+  # the provider itself, and removes them), and all four walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the multi stack's
   # project and ports), built from this checkout, with every corpus's --sample loaded as its own
   # organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
   # fixtures/veracier/fetch-sample.mjs fetches it from the EDiTh dataset at a pinned revision and
@@ -387,6 +388,10 @@ jobs:
       KF_STACK_PG_PORT: '15532'
       KF_STACK_OBJECTS_PORT: '19100'
       KF_VERACIER_SEMANTIC: '0'
+      # The web lists Google (ADR 0048), so google-sign-in-live walks the Fabric's own button. The
+      # realm has no `google` provider until that suite makes its stand-in, and a hint the realm
+      # does not have falls back to Keycloak's form, which is all the other suites use.
+      KF_WEB_IDP_HINTS: google
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -445,6 +450,7 @@ jobs:
           KF_VERACIER_LIVE: '1'
           KF_EXPERIENCE_LIVE: '1'
           KF_MULTI_LIVE: '1'
+          KF_GOOGLE_LIVE: '1'
           KF_RECORD_MEDIA_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
         run: |
@@ -454,9 +460,12 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
+            e2e/google-sign-in-live.test.mjs \
             e2e/record-media-live.test.mjs \
             || status=$?
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 4
+          # 4, one per suite above, and 6 for google-sign-in-live: its test and the five steps
+          # it names (no code, enrol, link, later, unknown), each counted by node.
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 10
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

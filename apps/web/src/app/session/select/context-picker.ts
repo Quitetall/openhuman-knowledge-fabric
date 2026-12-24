@@ -128,5 +128,11 @@ export function contextsFailure(error: unknown): string {
   if (error instanceof ApiError && error.code === 'no_live_assignment') {
     return 'You hold no live role assignment in any organization, so there is nothing to choose.';
   }
+  if (error instanceof ApiError && error.code === 'unknown_subject') {
+    return 'This sign-in is not linked to anyone in Knowledge Fabric. Ask whoever invited you to link it, or sign out and use another account.';
+  }
+  if (error instanceof ApiError && error.code === 'revoked_identity') {
+    return 'The link between this sign-in and your place in Knowledge Fabric was withdrawn. Ask whoever manages access.';
+  }
   return assignmentsFailure(error);
 }

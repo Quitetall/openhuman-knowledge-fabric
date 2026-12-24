@@ -5,6 +5,7 @@ import {
   authorizationUrl,
   discoverOidc,
   exchangeAuthorizationCode,
+  identityProviderHint,
   type OidcMetadata,
 } from './oidc.js';
 
@@ -93,6 +94,25 @@ describe('OIDC authorization code client', () => {
     expect(url.searchParams.get('nonce')).toBe(transaction.nonce);
     expect(url.searchParams.get('code_challenge')).toBe(transaction.challenge);
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+  });
+
+  it('names an identity provider only when the deployment lists it', () => {
+    const transaction = makePkceTransaction('/');
+    expect(authorizationUrl(metadata, config, transaction).searchParams.has('kc_idp_hint')).toBe(
+      false,
+    );
+    // Listed nowhere: a hint from the address bar is dropped, not forwarded.
+    expect(
+      authorizationUrl(metadata, config, transaction, 'google').searchParams.has('kc_idp_hint'),
+    ).toBe(false);
+    const listing = { ...config, identityProviderHints: ['google'] };
+    expect(
+      authorizationUrl(metadata, listing, transaction, 'google').searchParams.get('kc_idp_hint'),
+    ).toBe('google');
+    expect(
+      authorizationUrl(metadata, listing, transaction, 'saml-evil').searchParams.has('kc_idp_hint'),
+    ).toBe(false);
+    expect(identityProviderHint(listing, null)).toBeUndefined();
   });
 
   it('exchanges verifier, validates signed ID token nonce, and bounds session expiry', async () => {

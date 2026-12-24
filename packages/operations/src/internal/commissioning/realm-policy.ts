@@ -144,6 +144,90 @@ function tokenExchangeWeaknesses(realm: Json, clients: readonly unknown[]): stri
   return weaknesses;
 }
 
+/**
+ * Authenticators that give an external identity a Keycloak account without the person proving
+ * they own one: `idp-create-user-if-unique` creates an account for any identity it does not
+ * recognise, and `idp-auto-link` links an existing account on a matching email alone. Keycloak's
+ * stock "first broker login" flow runs the first.
+ */
+export const ACCOUNT_MAKING_AUTHENTICATORS: readonly string[] = [
+  'idp-create-user-if-unique',
+  'idp-auto-link',
+];
+
+/** The authenticators a flow runs, subflows included, by alias; undefined if a flow is missing. */
+function flowAuthenticators(
+  flows: readonly Json[],
+  alias: string,
+  seen: Set<string> = new Set(),
+): string[] | undefined {
+  if (seen.has(alias)) return [];
+  seen.add(alias);
+  const flow = flows.find((candidate) => candidate['alias'] === alias);
+  if (flow === undefined) return undefined;
+  const executions = Array.isArray(flow['authenticationExecutions'])
+    ? flow['authenticationExecutions'].filter(isRecord)
+    : [];
+  const found: string[] = [];
+  for (const execution of executions) {
+    if (execution['authenticatorFlow'] === true && typeof execution['flowAlias'] === 'string') {
+      const nested = flowAuthenticators(flows, execution['flowAlias'], seen);
+      if (nested === undefined) return undefined;
+      found.push(...nested);
+    } else if (typeof execution['authenticator'] === 'string') {
+      found.push(execution['authenticator']);
+    }
+  }
+  return found;
+}
+
+/**
+ * Signing in through an identity provider never makes an account (identity-and-login.md, "Sign
+ * in with Google"). A person is linked to an account by the owner's recorded act, and an account
+ * is linked to an external identity only after the person signs in as it. So the first-login
+ * flow each identity provider runs (the one it names, else the realm's) must exist and run
+ * neither authenticator in ACCOUNT_MAKING_AUTHENTICATORS.
+ *
+ * A realm with no identity provider never runs a first-login flow, so its default alone is not
+ * refused here: a provider added later appears in the next reviewed export, and is read then.
+ * (The committed realm's own default is held to the same rule by keycloak-realm.test.ts.)
+ */
+function brokeringWeaknesses(realm: Json): string[] {
+  const flows = Array.isArray(realm['authenticationFlows'])
+    ? realm['authenticationFlows'].filter(isRecord)
+    : [];
+  const providers = Array.isArray(realm['identityProviders'])
+    ? realm['identityProviders'].filter(isRecord)
+    : [];
+  const bindings = providers.map((provider) => {
+    const named = provider['firstBrokerLoginFlowAlias'];
+    return {
+      owner: `identity provider ${JSON.stringify(provider['alias'] ?? null)}`,
+      alias: typeof named === 'string' && named !== '' ? named : realm['firstBrokerLoginFlow'],
+    };
+  });
+  const weaknesses: string[] = [];
+  for (const { owner, alias } of bindings) {
+    if (typeof alias !== 'string' || alias === '') {
+      weaknesses.push(`${owner} has no first-login flow named, and the realm names none`);
+      continue;
+    }
+    const authenticators = flowAuthenticators(flows, alias);
+    if (authenticators === undefined) {
+      weaknesses.push(`${owner}'s first-login flow ${JSON.stringify(alias)} is not in the export`);
+      continue;
+    }
+    const making = authenticators.filter((id) => ACCOUNT_MAKING_AUTHENTICATORS.includes(id));
+    if (making.length > 0) {
+      weaknesses.push(
+        `${owner}'s first-login flow ${JSON.stringify(alias)} runs ${making.join(', ')}: an ` +
+          'external account nobody linked would get a Keycloak account of its own',
+      );
+    }
+  }
+  return weaknesses;
+}
+
 /** Every reason this realm export is too weak to commission; empty when it is not. */
 export function realmPolicyWeaknesses(text: string): string[] {
   let realm: unknown;
@@ -272,6 +356,7 @@ export function realmPolicyWeaknesses(text: string): string[] {
   }
 
   weaknesses.push(...tokenExchangeWeaknesses(realm, clients));
+  weaknesses.push(...brokeringWeaknesses(realm));
 
   return weaknesses;
 }
