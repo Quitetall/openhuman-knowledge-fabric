@@ -2029,3 +2029,32 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Notification settings: one section per way of being told, the steps on request, the choices. */
+.kf-notify-section {
+  margin-top: 1.75rem;
+}
+
+.kf-notify-steps {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.kf-notify-steps ol {
+  padding-left: 1.25rem;
+}
+
+.kf-notify-form {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+}
+
+.kf-notify-choices {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}

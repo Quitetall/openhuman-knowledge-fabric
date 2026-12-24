@@ -626,7 +626,9 @@ highest classification in an answer's context decides, and every answer names it
 **Notifications are quiet by default.** A daily email digest lists what needs the person, and an
 immediate ntfy push is sent only for an urgent item: a person blocked on the organization, a failed
 alert, or an act someone is waiting on. The push shares the path the operational alerts use
-(§87). Each person may set their own push destination, which is stored sealed (§100.57). A
+(§87). Each person may set their own push destination, which is stored sealed (§100.57), on
+`/settings/notifications`, where they also turn the digest and the push on or off; a server that
+cannot yet send a push or an email says so there in words rather than offering it. A
 notification leaves the host, so it names the item and links to it, and carries no record content
 the preceding paragraph would keep from a provider.
 

@@ -569,6 +569,7 @@ export async function buildApp(
       identify,
       execute,
       ...(config.pushDestination === undefined ? {} : { pushDestination: config.pushDestination }),
+      ...(config.emailDigest === undefined ? {} : { emailDigest: config.emailDigest }),
     });
     // One gesture, one observation (ADR 0034): the seam `kf note`, the web form and agents share.
     registerCaptureRoutes(app, { pool, execute, identify });

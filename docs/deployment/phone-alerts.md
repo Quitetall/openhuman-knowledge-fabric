@@ -25,12 +25,19 @@ the daily e-mail digest. The notifier reads the same endpoint from
 `/etc/kf/notify/alert-webhook-url` (owner `kf-notify`, mode 0600), because the script refuses a file
 readable by more than its owner. See [`../agents/in-app-agent.md`](../agents/in-app-agent.md).
 
-Anyone else, the owner included, may set their own ntfy topic with `PUT /notification-destination`
-(`20261011500000`). kf-notify then posts each urgent item there itself, not through this script. The
+Anyone else, the owner included, may set their own ntfy topic on the web application's
+**Notifications** page (`/settings/notifications`, in the **More** menu), which sends one test
+message first and saves the topic only once the test is accepted, or with
+`PUT /notification-destination` (`20261011500000`). kf-notify then posts each urgent item there itself, not through this script. The
 topic must be 24 to 64 random characters on a server named in `KF_NOTIFY_PUSH_SERVERS`. The URL is
 sealed to `/etc/kf/notify/destination-key` before anything records it. A title is sent only for an
 item at or below the organization's provider ceiling, and otherwise the same fixed line as above.
 The same caution applies: a free topic is public to whoever learns it.
+
+The same page turns the daily e-mail and the urgent push on or off. Until the digest's relay is in
+place (`/etc/kf/notify/smtp.json`), it says that e-mail is not connected yet; once a digest has
+arrived, set `KF_EMAIL_DIGEST=connected` in `/etc/kf/api.env` and restart the API, and it says
+when the e-mail goes instead (07:00, `kf-notify-digest.timer`).
 
 ## Owner setup
 
