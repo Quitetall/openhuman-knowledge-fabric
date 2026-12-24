@@ -33,7 +33,7 @@ import {
 } from '@kf/authorization';
 import {
   createDocumentActionAtoms,
-  PandocDocumentParser,
+  createDocumentParser,
   type DocumentParser,
 } from '@kf/documents';
 import {
@@ -469,7 +469,7 @@ export async function buildApp(
     }
     const objectStore = stores?.get('working');
     const storageAtoms = stores === undefined ? undefined : createStorageActionAtoms(stores);
-    const parser = dependencies.documentParser ?? new PandocDocumentParser();
+    const parser = dependencies.documentParser ?? createDocumentParser();
     const documentAtoms =
       objectStore === undefined
         ? undefined

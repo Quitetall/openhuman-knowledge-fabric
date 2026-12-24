@@ -28,9 +28,10 @@ realm's protocol refuse. Existing six wire protocols remain unchanged.
 
 Root-only `drill-b2-receive` and `drill-b2-status` accept no additional
 argument. `drill-b2-send CONFIG` and `drill-b2-sync CONFIG` use the same
-four-field public config and digest-pinned SSH contract as
+public config and digest-pinned SSH contract as
 [preservation delivery](preservation-credential-delivery.md). There is no
-arbitrary environment-name list, realm or destination selector.
+arbitrary environment-name list or realm selector, and the destination is the
+closed set [phone alerts](phone-alerts.md) describes, never an arbitrary host.
 
 ## Guest storage and recovery
 

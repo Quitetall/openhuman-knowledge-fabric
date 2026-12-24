@@ -3,6 +3,7 @@ import { DEFAULT_REASON_REQUIRED, OBJECT_HISTORY_SQL } from '@kf/actions';
 import { readGranted, readGrantedSubset } from '@kf/authorization';
 import { bindPrincipal, PrincipalRefused, withTransaction, type Pool, type Tx } from '@kf/database';
 import { projectProgress } from '@kf/work-control';
+import { withActorNames } from '../actor-names.js';
 import { refuseUnidentified } from './auth.js';
 import type { Caller, IdentifyCaller } from './contracts.js';
 
@@ -153,24 +154,11 @@ function registerHistoryRoute(app: FastifyInstance, options: ReadRouteOptions): 
         return reply.code(404).send({ error: 'not_found' });
       }
 
-      const events = await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [
-        request.params.id,
-      ]);
-      // Who acted, by name, as far as the reader's row security lets them read the person: a
-      // page shows "Audrey Lescure", never an id. An actor the reader cannot read stays null.
-      const names = new Map(
-        (
-          await tx.query<{ id: string; display_name: string }>(
-            `select /* history.actor-names */ id::text, display_name
-               from org.person where id = any($1::uuid[])`,
-            [[...new Set(events.map((e) => String(e['actor_id'])))]],
-          )
-        ).map((row) => [row.id, row.display_name]),
+      const events = await withActorNames(
+        tx,
+        await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [request.params.id]),
       );
-      return reply.send({
-        objectId: request.params.id,
-        events: events.map((e) => ({ ...e, actor_name: names.get(String(e['actor_id'])) ?? null })),
-      });
+      return reply.send({ objectId: request.params.id, events });
     });
   });
 }

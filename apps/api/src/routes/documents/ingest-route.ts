@@ -10,6 +10,13 @@
  *
  * One file per request, inline as base64, up to the size its bytes can be downloaded back at
  * (`INGEST_MAX_SOURCE_BYTES`).
+ *
+ * `skipIfPresent: true` asks first whether these exact bytes are already a record the sender may
+ * read (`ingest/existing.ts`). If they are, the answer is 200 naming that record with
+ * `existing: true`, and nothing is stored, parsed or recorded; if not — including when such a
+ * record exists but the sender may not read it — the file is added as it would have been. It is
+ * what makes a folder import resumable without duplicates. Absent, nothing changes: the same bytes
+ * under another title are another record, as they always were.
  * The classification is the record's own and is refused above the session's ceiling by the
  * insert policy, exactly as everywhere else.
  */
@@ -23,11 +30,13 @@ import { withTransaction } from '@kf/database';
 import {
   DocumentParseRefused,
   evidenceStorageKey,
+  parsedTextState,
   preparseDocument,
   withPreparsedDocuments,
 } from '@kf/documents';
 import { OBJECT_TITLE_MAX_CHARACTERS, objectTitleProblem } from '@kf/record-atoms';
 import { deniedPathRule, formatContentRefusal, scanContent } from '../../ingest/content-policy.js';
+import { readableArtifactWithBytes } from '../../ingest/existing.js';
 import { refuseUnidentified } from '../actions.js';
 import { documentParseRefusalBody } from '../actions/errors.js';
 import {
@@ -52,6 +61,8 @@ export interface IngestBody {
    * act as `source_path` beside the readable `title`, and the name the deny list is applied to.
    */
   readonly sourcePath?: unknown;
+  /** `true`: answer with the readable record these exact bytes already are, adding nothing. */
+  readonly skipIfPresent?: unknown;
 }
 
 const ARTIFACT_KINDS = new Set([
@@ -82,6 +93,7 @@ interface ParsedIngest {
   readonly idempotencyKey?: string;
   readonly derivedFrom?: string;
   readonly sourcePath?: string;
+  readonly skipIfPresent: boolean;
 }
 
 const CLASSIFICATION_RANK: Readonly<Record<string, number>> = {
@@ -130,6 +142,9 @@ export function parseIngest(body: IngestBody): ParsedIngest {
   if (typeof body.contentBase64 !== 'string' || body.contentBase64 === '') {
     throw new TypeError('contentBase64 must be the file, base64-encoded');
   }
+  if (body.skipIfPresent !== undefined && typeof body.skipIfPresent !== 'boolean') {
+    throw new TypeError('skipIfPresent must be true or false');
+  }
   const bytes = Buffer.from(body.contentBase64, 'base64');
   if (bytes.length === 0) throw new TypeError('contentBase64 decodes to nothing');
   if (bytes.length > INGEST_MAX_SOURCE_BYTES) {
@@ -147,6 +162,7 @@ export function parseIngest(body: IngestBody): ParsedIngest {
     mediaType,
     bytes,
     sha256: digestBytes(bytes),
+    skipIfPresent: body.skipIfPresent === true,
     ...(body.revisionLabel === undefined
       ? {}
       : { revisionLabel: text(body.revisionLabel, 'revisionLabel', 128) }),
@@ -244,6 +260,23 @@ export function registerIngestRoute(app: FastifyInstance, options: DocumentRoute
             ],
           ),
         );
+        // Already here? Asked after the rehearsal, so a caller who may not add files is refused as
+        // before, and before the parse and the put, so a file that is already a record costs
+        // neither. Only a record this person may read is named (ingest/existing.ts).
+        if (source.skipIfPresent) {
+          const existing = await withTransaction(options.pool, (tx) =>
+            readableArtifactWithBytes(tx, identity, source.sha256),
+          );
+          if (existing !== undefined) {
+            return reply.code(200).send({
+              artifactId: existing.artifactId,
+              existing: true,
+              sha256: source.sha256,
+              sizeBytes: source.bytes.length,
+              replayed: false,
+            });
+          }
+        }
         // Parsed now, with no transaction open and before a byte is stored: a source pandoc
         // refuses is refused here, and the act's transaction below only checks that this parse
         // is bound to the exact bytes it verifies. In-process only; the payload cannot carry it.
@@ -316,6 +349,12 @@ export function registerIngestRoute(app: FastifyInstance, options: DocumentRoute
           sizeBytes: source.bytes.length,
           classification: source.classification,
           replayed: result.replayed,
+          // Whether its text was read: `read`, `unreadable` (a PDF with no text layer, say — kept
+          // all the same) or `not_applicable` (a photo). From the pre-parse the act was bound to;
+          // absent only when no parser is configured and the act parsed inside its transaction.
+          ...(preparsed === undefined
+            ? {}
+            : { text: parsedTextState(preparsed.parsed, source.mediaType) }),
         });
       } catch (error: unknown) {
         if (error instanceof TypeError) {

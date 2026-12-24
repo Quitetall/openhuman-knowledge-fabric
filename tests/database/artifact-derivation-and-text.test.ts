@@ -4,11 +4,13 @@ import { withTransaction } from '@kf/database';
 import {
   atomsFromPandoc,
   createDocumentActionAtoms,
+  createDocumentParser,
   documentConversionLossDigest,
   documentProjectionDigest,
   type DocumentParser,
 } from '@kf/documents';
 import { createFabricDispatcher } from '@kf/orchestrator';
+import { readableArtifactWithBytes } from '../../apps/api/src/ingest/existing.js';
 import {
   bindContext,
   bindReader,
@@ -18,6 +20,7 @@ import {
   type Fixtures,
   type Harness,
 } from './harness.js';
+import { minimalPdf } from '../fixtures/pdf/minimal-pdf.js';
 
 /**
  * A file's text reaches search, and a derived file names what it came from (2026-09-24).
@@ -30,6 +33,10 @@ import {
  *      artifact must be one the actor can READ: an artifact they are not granted, a record that is
  *      not an artifact, or an id that names nothing are all the same refusal, and nothing is
  *      written.
+ *
+ *   3. A file's bytes find the record they already are (`ingest/existing.ts`, behind
+ *      `skipIfPresent` on `POST /ingest` and every `kf ingest <folder>`), and only for a person
+ *      who may READ that record: to anyone else nothing is named and the file is added anew.
  *
  * What this does not cover: how good the extracted text is, or which parser produced it. The
  * text here is a fixture; the corpus extraction is fixtures/veracier/extract-text.mjs.
@@ -75,8 +82,8 @@ const parser: DocumentParser = {
   },
 };
 
-const execute = () =>
-  createFabricDispatcher(harness.pool, createDocumentActionAtoms({ store, parser }));
+const execute = (using: DocumentParser = parser) =>
+  createFabricDispatcher(harness.pool, createDocumentActionAtoms({ store, parser: using }));
 
 async function attach(
   actor: { actorId: string; actingRoleId: string },
@@ -84,11 +91,12 @@ async function attach(
   bytes: Buffer,
   mediaType: string,
   extra: Record<string, unknown> = {},
+  using: DocumentParser = parser,
 ) {
   const sha256 = digestOf(bytes);
   const storageUri = `ingest/${fixtures.organizationId}/${sha256}`;
   await store.put(storageUri, bytes, mediaType);
-  return execute()({
+  return execute(using)({
     ...actor,
     organizationId: fixtures.organizationId,
     maxClassification: 'restricted',
@@ -278,5 +286,119 @@ describe('an artifact is found by its text, and a derived artifact names its sou
         }),
       ).rejects.toMatchObject({ failure: 'precondition_failed' });
     }
+  });
+});
+
+/**
+ * A PDF's own text layer reaches search (SAS §52.5, 2026-12-24), read by the Fabric's real parser
+ * — poppler's pdftotext — rather than by a person attaching an extraction beside it. A scanned
+ * PDF with no text layer is still kept, with no parse, and found by its title alone (§100.83).
+ */
+describe('a PDF is found by the words of its text layer', () => {
+  const fabricParser = createDocumentParser();
+
+  const parseOf = (artifactId: string) =>
+    withTransaction(harness.pool, async (tx) => {
+      await bindReader(tx, fixtures, fixtures.reviewerId);
+      return tx.query<{ parser: string; projection_contract: string }>(
+        `select p.parser, p.projection_contract
+           from content.document_parse p
+           join content.artifact_version v on v.id = p.artifact_version_id
+          where v.artifact_id = $1`,
+        [artifactId],
+      );
+    });
+
+  const found = (artifactId: string, words: string) =>
+    withTransaction(harness.pool, async (tx) => {
+      await bindReader(tx, fixtures, fixtures.reviewerId);
+      await tx.query('select search.index_object($1)', [artifactId]);
+      return tx.query<{ object_id: string }>(
+        `select object_id from search.document
+          where object_id = $1 and document @@ websearch_to_tsquery('english', $2)`,
+        [artifactId, words],
+      );
+    });
+
+  it('parses a text PDF with pdftotext and finds it by a word on its second page', async () => {
+    const bytes = minimalPdf([
+      ['Weld inspection report', '', 'Ultrasonic testing of seam 14.'],
+      ['Findings', '', 'Porosity cluster near the quokkaseam weld toe.'],
+    ]);
+    const result = await attach(
+      reviewer(),
+      'pdf-text-layer-0001',
+      bytes,
+      'application/pdf',
+      {},
+      fabricParser,
+    );
+    const artifactId = result.objectIds[0]!;
+    expect(await parseOf(artifactId)).toEqual([
+      { parser: 'pdftotext', projection_contract: 'kf.pdftotext-atoms.v1' },
+    ]);
+    expect(await found(artifactId, 'quokkaseam')).toEqual([{ object_id: artifactId }]);
+  });
+
+  it('keeps a scanned PDF with no text layer: stored, no parse, not found by words it shows', async () => {
+    const result = await attach(
+      reviewer(),
+      'pdf-text-layer-0002',
+      minimalPdf([{ image: true }]),
+      'application/pdf',
+      { title: 'Scanned weld radiograph' },
+      fabricParser,
+    );
+    expect(result.status).toBe('applied');
+    const artifactId = result.objectIds[0]!;
+    expect(await parseOf(artifactId)).toEqual([]);
+    expect(await found(artifactId, 'radiograph')).toEqual([{ object_id: artifactId }]);
+    expect(await found(artifactId, 'quokkaseam')).toEqual([]);
+  });
+});
+
+describe('a file already here is named by its bytes, only to a person who may read it', () => {
+  const lookup = (actor: { actorId: string; actingRoleId: string }, sha256: string) =>
+    withTransaction(harness.pool, (tx) =>
+      readableArtifactWithBytes(
+        tx,
+        { ...actor, organizationId: fixtures.organizationId, maxClassification: 'restricted' },
+        sha256,
+      ),
+    );
+
+  it('names the oldest readable record with those bytes, and nothing to anyone else', async () => {
+    const bytes = Buffer.from('%PDF-1.4 a scan saved twice in one folder');
+    const first = await attach(reviewer(), 'folder-import-0001', bytes, 'application/pdf');
+    // The same bytes under another name, by another act: still one record named, the first.
+    await attach(reviewer(), 'folder-import-0002', bytes, 'application/pdf');
+    expect(await lookup(reviewer(), digestOf(bytes))).toEqual({
+      artifactId: first.objectIds[0],
+      title: 'folder-import-0001',
+    });
+
+    // Cleared for it, but granted only `public`: the internal record is not named, so the
+    // answer is the same as for bytes nobody ever added. "Already here, but not for you" would
+    // say that someone holds this file.
+    const asCapped = { actorId: capped.personId, actingRoleId: capped.assignmentId };
+    expect(await lookup(asCapped, digestOf(bytes))).toBeUndefined();
+    expect(await lookup(reviewer(), digestOf(Buffer.from('never added')))).toBeUndefined();
+    // Not a digest at all: nothing is asked.
+    expect(await lookup(reviewer(), 'not-a-digest')).toBeUndefined();
+
+    // Granted, the same person is told: it is the grant that decides.
+    await execute()({
+      ...reviewer(),
+      organizationId: fixtures.organizationId,
+      maxClassification: 'restricted',
+      targetIds: [first.objectIds[0]!],
+      actionType: 'grant_access',
+      idempotencyKey: 'folder-import-grant-0001',
+      reason: 'the capped reader files this scan',
+      payload: { principal_kind: 'person', principal_id: capped.personId, capability: 'read' },
+    });
+    expect(await lookup(asCapped, digestOf(bytes))).toMatchObject({
+      artifactId: first.objectIds[0],
+    });
   });
 });

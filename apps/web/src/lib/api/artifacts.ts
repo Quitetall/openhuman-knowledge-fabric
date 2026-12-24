@@ -1,5 +1,5 @@
 import { getDocumentDownload } from './document-operations';
-import type { Caller } from './client';
+import { get, type Caller } from './client';
 import type { ObjectView, ObjectViewMember } from './object-views';
 import { nonNegativeInteger, record } from './validation';
 
@@ -107,5 +107,116 @@ export async function getArtifactText(
     }
     received += value.byteLength;
     text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * The text the Fabric read out of a file when it was added (`GET /objects/:id/text`): its newest
+ * version's parse, the text search finds it by. `text` is null when that version has no parse —
+ * the parser does not read this kind of file, or could not read this one.
+ */
+export interface ParsedText {
+  readonly text: string | null;
+  readonly truncated: boolean;
+}
+
+export function parseParsedText(value: unknown): ParsedText {
+  const body = record(value);
+  const text = body?.['text'];
+  if (body === undefined || (text !== null && typeof text !== 'string')) {
+    throw new Error('parsed text response did not match its contract');
+  }
+  return { text, truncated: body['truncated'] === true };
+}
+
+export async function getParsedText(id: string, caller: Caller): Promise<ParsedText> {
+  return get(`/objects/${encodeURIComponent(id)}/text`, caller, parseParsedText);
+}
+
+/**
+ * What a file is, in the words a person uses, decided by its media type alone. `photo` and
+ * `voice` are the kinds a record page shows in place (an `<img>`, an `<audio>`); `document` is a
+ * kind whose text the Fabric reads when it is added, so a page can say plainly when it could not.
+ */
+export type FileKind = 'photo' | 'voice' | 'pdf' | 'document' | 'text' | 'other';
+
+const PHOTO_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+]);
+
+const VOICE_TYPES: ReadonlySet<string> = new Set([
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/aac',
+  'audio/wav',
+  'audio/x-m4a',
+]);
+
+const DOCUMENT_TYPES: ReadonlySet<string> = new Set([
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.oasis.opendocument.text',
+  'text/markdown',
+]);
+
+/** The bare media type: lower case, without parameters (`audio/webm;codecs=opus` → `audio/webm`). */
+export function bareMediaType(mediaType: string): string {
+  return (mediaType.split(';', 1)[0] ?? '').trim().toLowerCase();
+}
+
+export function fileKind(mediaType: string): FileKind {
+  const type = bareMediaType(mediaType);
+  if (PHOTO_TYPES.has(type)) return 'photo';
+  if (VOICE_TYPES.has(type)) return 'voice';
+  if (type === 'application/pdf') return 'pdf';
+  if (DOCUMENT_TYPES.has(type)) return 'document';
+  if (type === 'text/plain') return 'text';
+  return 'other';
+}
+
+const FORMAT_WORDS: Readonly<Record<string, string>> = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/webp': 'WebP',
+  'image/gif': 'GIF',
+  'image/heic': 'HEIC',
+  'image/heif': 'HEIF',
+  'audio/webm': 'WebM',
+  'audio/ogg': 'Ogg',
+  'audio/mp4': 'MP4',
+  'audio/x-m4a': 'M4A',
+  'audio/mpeg': 'MP3',
+  'audio/aac': 'AAC',
+  'audio/wav': 'WAV',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
+  'application/vnd.oasis.opendocument.text': 'OpenDocument',
+  'text/markdown': 'Markdown',
+  'text/csv': 'CSV',
+  'application/json': 'JSON',
+};
+
+/** "Photo (JPEG)", "Voice note (WebM)", "PDF document", "Word document", "File". */
+export function fileKindLabel(mediaType: string): string {
+  const type = bareMediaType(mediaType);
+  const format = FORMAT_WORDS[type];
+  switch (fileKind(type)) {
+    case 'photo':
+      return format === undefined ? 'Photo' : `Photo (${format})`;
+    case 'voice':
+      return format === undefined ? 'Voice note' : `Voice note (${format})`;
+    case 'pdf':
+      return 'PDF document';
+    case 'document':
+      return format === undefined ? 'Document' : `${format} document`;
+    case 'text':
+      return 'Plain text';
+    default:
+      return format === undefined ? 'File' : `${format} file`;
   }
 }
