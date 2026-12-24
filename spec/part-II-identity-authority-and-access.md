@@ -691,7 +691,8 @@ first day. There is no onboarding system besides grants and qualification.
 
 **People, in words.** The People page names the reader's role and what it grants, read or act, on
 which record by its title, up to which classification, and the roles it includes; the Roles page
-says the same of every role in the organization. It lists the invitations the reader may follow —
+says the same of every role in the organization, counting a role's records where it holds more
+than three of a kind and listing them, and why each was granted, on request. It lists the invitations the reader may follow —
 their own, those they sent and those naming them as the contact — and where each stands: waiting
 to be used, working through Start Here, qualified, or expired. Inviting a person and granting a
 role stay owner-credential acts (KF-SAS-RQ-236); the page shows the owner's `kf invite` command on
