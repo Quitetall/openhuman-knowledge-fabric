@@ -276,9 +276,12 @@ export async function startWeb({
         .locator('body')
         .innerText({ timeout: 2_000 })
         .catch(() => '(no page)');
-      error.message =
-        `${error.message}\nsign-in stopped at ${signedIn.url()}: ${text.slice(0, 600)}` +
+      const detail =
+        `sign-in stopped at ${signedIn.url()}: ${text.slice(0, 600)}` +
         `\n--- next logs ---\n${logs.slice(-3000)}`;
+      // The test runner prints the stack, written when the error was made, not the message.
+      error.message = `${error.message}\n${detail}`;
+      error.stack = `${error.stack}\n${detail}`;
       throw error;
     }
     return signedIn;
