@@ -310,14 +310,15 @@ jobs:
   # scripts/browser-suite-gate.mjs decides from it: a floor on what passed, and no skip but the one
   # reason the job allows (tests/deployment/browser-suite-gate.test.ts).
   #
-  # MOCKED: browser, experience, gestures-capture, joining, pages and work-items serve their own
-  # OIDC provider, API and model from the test process, and build and start the web application
-  # themselves (`next build` into .next-e2e-<pid>, then `next start`), so they need only the web
-  # application's workspace packages and Chromium. house-rule needs no build: it plants each
-  # offence the owner's rule refuses in a page and requires the check to report it. The floor is
-  # every mocked test: one each for browser, experience, gestures-capture, joining and work-items,
-  # two for house-rule and four for pages. Every e2e file runs, so a new mocked suite is
-  # gated the day it lands; the live ones skip here, for their own reason only, and run below.
+  # MOCKED: browser, experience, gestures-capture, joining, pages, people and work-items serve
+  # their own OIDC provider, API and model from the test process, and build and start the web
+  # application themselves (`next build` into .next-e2e-<pid>, then `next start`), so they need
+  # only the web application's workspace packages and Chromium. house-rule needs no build: it
+  # plants each offence the owner's rule refuses in a page and requires the check to report it.
+  # The floor is every mocked test: one each for browser, experience, gestures-capture, joining,
+  # people and work-items, two for house-rule and four for pages. Every e2e file runs, so a new
+  # mocked suite is gated the day it lands; the live ones skip here, for their own reason only,
+  # and run below.
   browser-mocked:
     name: browser · mocked
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -357,7 +358,7 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 11 --allow-skip 'live stack walk'
+            --min-pass 12 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live and done-when-live (the owner's rule: every
