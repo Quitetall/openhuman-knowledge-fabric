@@ -75,7 +75,7 @@ async function captureNote(page, body) {
   await page.getByLabel('What happened').fill(body);
   await page.getByRole('button', { name: 'Record observation' }).click();
   const recorded = page.locator('[data-observation]');
-  await recorded.waitFor({ timeout: 60_000 });
+  await shows(page, recorded, 'the recorded observation');
   const href = await recorded.locator('a').first().getAttribute('href');
   assert.match(href ?? '', /^\/objects\/[0-9a-f-]{36}$/);
   return href;
@@ -92,8 +92,26 @@ async function noSidewaysScroll(page, what) {
 /** Open a record and wait for its Verify section, refreshing a stale master record on the way. */
 async function openRecord(page, href) {
   await page.goto(`${WEB}${href}`);
-  await page.locator('[data-record-verify]').waitFor({ timeout: 60_000 });
+  await shows(page, page.locator('[data-record-verify]'), 'the record’s Verification section');
   return page.locator('main').innerText();
+}
+
+/** Wait for what a page should show; when it doesn't, say what the page showed instead. */
+async function shows(page, locator, what, timeout = 60_000) {
+  try {
+    await locator.waitFor({ timeout });
+  } catch (error) {
+    const path = new URL(page.url()).pathname;
+    const text = (
+      await page
+        .locator('body')
+        .innerText()
+        .catch(() => '')
+    ).replace(/\s+/g, ' ');
+    throw new Error(`${what} did not appear on ${path}; the page said: ${text.slice(0, 600)}`, {
+      cause: error,
+    });
+  }
 }
 
 test(
@@ -137,7 +155,11 @@ test(
         'done',
         'the verification was accepted',
       );
-      await verifier.page.locator('[data-verify="verified"]').waitFor();
+      await shows(
+        verifier.page,
+        verifier.page.locator('[data-verify="verified"]'),
+        'who checked it',
+      );
       assert.match(
         await verifier.page.locator('[data-verify="verified"]').innerText(),
         /^Checked by .+ on /,
