@@ -241,7 +241,13 @@ test(
         .getByLabel('Your ntfy address')
         .fill(`http://127.0.0.1:${String(NTFY_PORT)}/${topic}`);
       await page.getByRole('button', { name: 'Send a test and connect' }).click();
-      await page.waitForURL(/done=/);
+      // The address still says "Saved." from the choices above, so wait for this outcome itself.
+      await page.waitForURL(
+        (url) =>
+          url.searchParams.has('refused') ||
+          (url.searchParams.get('done') ?? '').startsWith('Your phone is connected'),
+      );
+      assert.equal(new URL(page.url()).searchParams.get('refused'), null, 'the test was refused');
       assert.deepEqual(
         ntfy.received.map(({ path, title }) => [path, title]),
         [[`/${topic}`, 'Knowledge Fabric']],
