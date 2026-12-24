@@ -709,8 +709,10 @@ describe('every re-checked verdict is the whole comparison’s', { timeout: 180_
 
   it('a grant to somebody else, a record the reader cannot see, and an edge, each leave it current', async () => {
     expect((await compile()).status).toBe('applied');
+    // On the owner's login: on the application's, only grant_access records a grant to
+    // somebody else (REQ-281), and this is a fixture write, not an act under test.
     const grantOf = (scope: string) =>
-      asReviewer(
+      asOwner(
         `insert into org.access_grant
            (organization_id, principal_kind, principal_id, capability, scope_object_id,
             granted_by, granted_by_action, reason)

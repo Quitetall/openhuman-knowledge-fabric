@@ -1110,6 +1110,20 @@ by its sources and its agent turns only. So a person who pastes restricted text 
 can have it sent to a provider, on the server path as on the reader's. This predates ADR 0046; no
 seal can close it, because the server cannot know what the person knows. Bears on KF-SAS-RQ-271.
 
+**100.84 What the author's read grant does not cover.** Opened 2026-12-24 (REQ-280, REQ-281).
+`issue_acceptance` and `amend_work_order` create their record, an acceptance record or a work order
+amendment, in their effect after the target is locked, not in a materializer, so the dispatcher does
+not see it as created and records no author grant for it. Both are restricted commercial records
+made by a person with act authority on the work, who usually reads the organization at that level
+already; one who does not cannot open the record they made. `tests/conformance/create-act-coverage.test.ts`
+names both and fails on a third. The grant is recorded when the record is made, so an author whose
+reach covered the record then and is narrowed later loses it with the rest of what that reach gave.
+A capture carries no classification and is `internal`, so a person cleared only to `public` cannot
+capture at all; they are told so. And the database checks a grant's shape, not that its record was
+created by the act that grants it: a caller that bypasses the dispatcher could re-grant an author's
+read that an authority revoked, by targeting the record with another act of theirs, though never
+more than read at the record's classification. Bears on REQ-280 and REQ-281.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
@@ -1630,6 +1644,13 @@ from evidence, never recorded here (§97.3).
 | REQ-277 | A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prompt from records the reader may read now, every read a disclosure naming it; it is not a model off the host under RQ-271 |
 | REQ-278 | An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the reader's ceiling, not its sources' label |
 | REQ-279 | Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so |
+
+### A person reads what they added, 2026-12-24 (native records, no `legacy.id`)
+
+| ID | Requirement |
+|---|---|
+| REQ-280 | A person reads what they add: its creating act grants them read at its classification when nothing else reaches it, and a record above them is refused in words |
+| REQ-281 | The database refuses a grant recorded by any act but grant_access, except a creating act's grant to its own actor on the record it created |
 
 ## REQ-001 · requirement — One coherent typed graph over records whose authorities remain distinct
 statement: One coherent typed graph over records whose authorities remain distinct
@@ -2467,3 +2488,9 @@ statement: An answer from the reader's computer is accepted only with an unexpir
 
 ## REQ-279 · requirement — Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records...
 statement: Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so
+
+## REQ-280 · requirement — A person reads what they add: its creating act grants them read at its classification when nothing else reaches it, a...
+statement: A person reads what they add: its creating act grants them read at its classification when nothing else reaches it, and a record above them is refused in words
+
+## REQ-281 · requirement — The database refuses a grant recorded by any act but grant_access, except a creating act's grant to its own actor on ...
+statement: The database refuses a grant recorded by any act but grant_access, except a creating act's grant to its own actor on the record it created

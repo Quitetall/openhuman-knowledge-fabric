@@ -7251,4 +7251,4 @@ Every command here has been judged by the act's dry run (`war sign <target> --dr
 | authorize | KF-WAR-0007 | `war sign KF-WAR-0007` | would record | revision 1 awaits authorization |
 | authorize | KF-WAR-0008 | `war sign KF-WAR-0008` | would record | revision 1 awaits authorization |
 | authorize | KF-WAR-0009 | `war sign KF-WAR-0009` | would record | revision 1 awaits authorization |
-| accept | specification | `war sign spec` | would record | 318 of 318 specification record(s) await acceptance (0 edited since accepted, 318 new) |
+| accept | specification | `war sign spec` | would record | 320 of 320 specification record(s) await acceptance (0 edited since accepted, 320 new) |

@@ -114,6 +114,7 @@ export {
   endPersonAuthority,
   type OrganizationLifecycleAtoms,
 } from './organization-lifecycle.js';
+export { AUTHOR_READ_REASON, grantAuthorRead } from './author-read.js';
 export {
   classificationsOf,
   reaches,

@@ -358,9 +358,9 @@ jobs:
             --min-pass 6 --allow-skip 'live stack walk'
           exit "${status}"
 
-  # LIVE: veracier-live, experience-live, multi-org-live and reader-model-live sign in through
-  # Keycloak's own form, google-sign-in-live through a second realm standing in for Google (it
-  # makes the stand-in and the provider itself, and removes them), and all five walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the multi stack's
+  # LIVE: veracier-live, experience-live, multi-org-live, reader-model-live and author-reads-live
+  # sign in through Keycloak's own form, google-sign-in-live through a second realm standing in for
+  # Google (it makes the stand-in and the provider itself, and removes them), and all six walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the multi stack's
   # project and ports), built from this checkout, with every corpus's --sample loaded as its own
   # organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
   # fixtures/veracier/fetch-sample.mjs fetches it from the EDiTh dataset at a pinned revision and
@@ -456,6 +456,7 @@ jobs:
           KF_MULTI_LIVE: '1'
           KF_READER_MODEL_LIVE: '1'
           KF_GOOGLE_LIVE: '1'
+          KF_AUTHOR_READS_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
         run: |
           set -euo pipefail
@@ -465,10 +466,11 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
             e2e/reader-model-live.test.mjs e2e/google-sign-in-live.test.mjs \
+            e2e/author-reads-live.test.mjs \
             || status=$?
-          # 4, one per suite above, and 6 for google-sign-in-live: its test and the five steps
+          # 5, one per suite above, and 6 for google-sign-in-live: its test and the five steps
           # it names (no code, enrol, link, later, unknown), each counted by node.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 10
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 11
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

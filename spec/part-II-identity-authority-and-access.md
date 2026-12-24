@@ -205,6 +205,54 @@ overlap in time.
 **KF-SAS-RQ-246.** A delegated role assignment or access grant SHALL NOT be delegated again, and
 every new role assignment and project membership SHALL end within 366 days of its start.
 
+**A person reads what they added** (2026-12-24). New records default to `internal`, and a
+person's grants may reach only `public` ones: Véracier's entity-scoped staff read `public`
+organization-wide and their entity's records by grant, and on a host whose roles carry no preset
+grants every member but the owner reads little more. Such a person captured a note or uploaded a
+file and was then told it did not exist. Now the act that creates a record also records a read
+grant on it to its author, when no grant already reaches it at its classification. The grant goes
+to the act's actor and nobody else; it is `read` and never `act`; it is capped at the record's
+classification and open-ended; and its reason says the author reads what they added. It is a row in
+`org.access_grant` granted by the creating act, so it is on the audit chain with that act, the
+record's history shows the act, and `revoke_access` revokes it like any grant. Every reader sees it
+through `org.effective_access_grant` as it sees any direct grant: the read gate, search and its
+withheld count, the master document, Ask, the dashboard and the explanation, with no rule of their
+own. The dispatcher writes it once, for every act, over the records the act's materializer created
+(`createdRecords`, composed in `@kf/orchestrator`), so a create path added later is covered without
+being wired. `tests/conformance/create-act-coverage.test.ts` names the two acts whose records their
+effect creates, which it does not cover (§100.84).
+
+Three other designs were weighed. A standing rule in the coverage, that an author reads their own
+records, is simpler but implicit: there is no row to revoke when the organization decides an author
+should no longer read something they added, and every reader that applies coverage in SQL (the
+notification digest, the dashboard's candidate query) would need the clause as well. When an author
+leaves, the two end alike, because a revoked identity link reads nothing. Granting every time,
+covered or not, adds a row for every record anyone adds. Classifying a new record down to what its
+author's grants reach widens who reads it: a note moved from `internal` to `public` is read by every
+member.
+
+A person never adds a record above what they may read. The insert policy already refused it, as a
+row-security violation that reached a person capturing a note as a 500. The refusal now comes first,
+in words, before anything is recorded: `classification_not_granted` (403), "A record classified
+internal is above what you may read (public), so it was not added." The record is refused rather
+than classified down, for the reason above.
+
+The database checks the shape of every grant an act records (`20261224233000`). `grant_access`
+makes any grant on its targets, its authority decided on the ledger row (§20). `create_work_list`
+makes its creator's read and act on the list (KF-ADR-0044). Any other act makes only its actor's read
+on a record of the act that the actor created, capped at that record's classification. Before this,
+any act's transaction could write any grant, to anyone: a caller that bypassed the dispatcher could
+record a note and grant itself organization-wide `act` beside it.
+
+**REQ-280.** When a person's act creates a record that no grant of theirs reaches at its
+classification, the same act SHALL record a read grant on that record to that person, capped at the
+record's classification and revocable like any grant. A person SHALL NOT create a record above what
+they may read, and SHALL be told so in words.
+
+**REQ-281.** The database SHALL refuse an access grant recorded by an act other than `grant_access`,
+except the creating act's grant to its own actor on a record that actor created: read at the
+record's classification, or read and act on a work list.
+
 ## 19. Explaining a denial
 
 A denial that cannot be explained is indistinguishable from a bug, and it teaches people to ask

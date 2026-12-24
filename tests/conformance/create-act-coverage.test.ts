@@ -17,7 +17,9 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DOCUMENT_ACTION_IDS } from '@kf/documents';
+import { InMemoryObjectStore } from '@kf/artifacts';
+import { grantAuthorRead } from '@kf/authorization';
+import { createDocumentActionAtoms, DOCUMENT_ACTION_IDS } from '@kf/documents';
 import { loadOntology } from '@kf/ontology-compiler';
 import { fabricDispatcherOptions } from '@kf/orchestrator';
 
@@ -86,6 +88,19 @@ const NO_CREATE_ACT: Readonly<Record<string, string>> = {
     'created by the owner-credential admin tool grant-authority; the same draft.8 work item.',
 };
 
+/**
+ * Create acts whose record is written by their EFFECT, not their materializer (REQ-280, §100.84).
+ * The dispatcher grants an author read on what an act's materializer created; it cannot see what an
+ * effect creates, so a record made here is read by its author only if their reach already covers
+ * it. Each needs its target locked before it can number or check what it creates.
+ */
+const CREATED_IN_EFFECT: Readonly<Record<string, string>> = {
+  issue_acceptance:
+    'the acceptance record checks the accepted value against the locked work execution’s claim',
+  amend_work_order:
+    'the amendment numbers itself from the locked work order’s amendments, so it follows the lock',
+};
+
 describe('every object type has a create act, or a recorded reason it has none', () => {
   const ontology = loadOntology(join(ROOT, 'ontology'));
   const declaredActions = new Set(ontology.actionTypes.map((a) => a.id));
@@ -130,5 +145,29 @@ describe('every object type has a create act, or a recorded reason it has none',
     for (const [type, reason] of Object.entries(NO_CREATE_ACT)) {
       expect(reason.length, `${type} needs a reason`).toBeGreaterThan(40);
     }
+  });
+
+  it('creates each record in a materializer, so its author can read it (REQ-280)', () => {
+    // With the document group composed, as the API composes it: its handlers are closures over a
+    // store and a parser, and building them touches neither.
+    const composed = fabricDispatcherOptions(
+      createDocumentActionAtoms({
+        store: new InMemoryObjectStore(),
+        parser: {
+          async parse() {
+            return undefined;
+          },
+        },
+      }),
+    );
+    expect(composed.createdRecords, 'every act that creates grants its author read').toBe(
+      grantAuthorRead,
+    );
+    const inEffect = [...new Set(Object.values(CREATED_BY).flat())]
+      .filter((action) => composed.materializers[action] === undefined)
+      .sort();
+    expect(inEffect, 'a create act whose record its effect writes, unnamed here').toEqual(
+      Object.keys(CREATED_IN_EFFECT).sort(),
+    );
   });
 });
