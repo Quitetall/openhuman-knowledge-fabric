@@ -75,17 +75,29 @@ export async function visibleText(page) {
 }
 
 /** Each offence in `text`, with a short excerpt around the first match. */
+/** How many distinct offences of one kind are quoted from one page. */
+const MAX_EACH = 5;
+
 export function offencesIn(text) {
   const found = [];
   for (const { name, pattern } of OFFENCES) {
-    const match = pattern.exec(text);
-    if (match === null) continue;
-    const start = Math.max(0, match.index - 30);
-    const excerpt = text
-      .slice(start, match.index + match[0].length + 30)
-      .replace(/\s+/g, ' ')
-      .trim();
-    found.push({ name, excerpt });
+    // Every distinct offence of each kind, up to a few, so one walk lists what is left to fix.
+    const seen = new Set();
+    const every = new RegExp(
+      pattern.source,
+      pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`,
+    );
+    for (const match of text.matchAll(every)) {
+      if (seen.has(match[0])) continue;
+      seen.add(match[0]);
+      const start = Math.max(0, match.index - 30);
+      const excerpt = text
+        .slice(start, match.index + match[0].length + 30)
+        .replace(/\s+/g, ' ')
+        .trim();
+      found.push({ name, excerpt });
+      if (seen.size === MAX_EACH) break;
+    }
   }
   return found;
 }

@@ -267,8 +267,20 @@ export async function startWeb({
     const context = await browser.newContext({ viewport });
     context.setDefaultTimeout(30_000);
     const signedIn = await context.newPage();
-    await signedIn.goto(`${webOrigin}/auth/login?next=/status`);
-    await signedIn.waitForURL(`${webOrigin}/status`);
+    try {
+      await signedIn.goto(`${webOrigin}/auth/login?next=/status`);
+      await signedIn.waitForURL(`${webOrigin}/status`);
+    } catch (error) {
+      // Where sign-in stopped, and what the page and the server said, rather than a bare timeout.
+      const text = await signedIn
+        .locator('body')
+        .innerText({ timeout: 2_000 })
+        .catch(() => '(no page)');
+      error.message =
+        `${error.message}\nsign-in stopped at ${signedIn.url()}: ${text.slice(0, 600)}` +
+        `\n--- next logs ---\n${logs.slice(-3000)}`;
+      throw error;
+    }
     return signedIn;
   };
   return { webOrigin, page, close, logs: () => logs };
