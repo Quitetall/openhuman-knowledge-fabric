@@ -3,7 +3,7 @@
  * a dead end, a raw error or a data dump" — walked in a real browser, through the real realm, as
  * a person with the widest reach, at desktop width and at 390 px.
  *
- * Opt-in (`KF_VERACIER_LIVE=1`, as veracier-live.test.mjs): it needs the fixture stack running and
+ * Opt-in (`KF_DONE_WHEN_LIVE=1`, as veracier-live.test.mjs is by its own): it needs the fixture stack running and
  * the persona passwords on this machine. Every page the primary navigation offers (the "More" menu
  * included) is opened and held to house-rule.mjs: a main region, no sideways scroll, and no raw
  * id, digest, snake_case code, error or JSON in anything a person can see. Every failing page is
@@ -11,7 +11,7 @@
  * the check is shown to fail on an offence planted in a live page, so a green walk is not a check
  * that could not fail.
  *
- *   KF_VERACIER_LIVE=1 KF_VERACIER_WEB=http://localhost:3900 \
+ *   KF_DONE_WHEN_LIVE=1 KF_VERACIER_WEB=http://localhost:3900 \
  *     KF_VERACIER_PERSONAS=<file> node --test e2e/done-when-live.test.mjs
  *
  * Passwords are read from the personas file and typed into Keycloak's form; they are never logged
@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { houseRuleProblems, navigationPaths } from './house-rule.mjs';
 
-const LIVE = process.env.KF_VERACIER_LIVE === '1';
+const LIVE = process.env.KF_DONE_WHEN_LIVE === '1';
 const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
@@ -102,7 +102,7 @@ async function open(page, path) {
 
 const skip = LIVE
   ? false
-  : 'live stack walk; set KF_VERACIER_LIVE=1 with the Véracier fixture stack running';
+  : 'live stack walk; set KF_DONE_WHEN_LIVE=1 with the Véracier fixture stack running';
 
 test(
   'every page in the navigation keeps the house rule, at desktop width and at 390 px',
