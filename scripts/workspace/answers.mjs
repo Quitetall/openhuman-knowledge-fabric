@@ -35,7 +35,13 @@ export const CLOUD_PROVIDERS = Object.freeze({
     name: 'Anthropic',
     transport: 'anthropic',
     // @kf/agent PROVIDER_MODELS; the first is its default.
-    models: ['claude-opus-5-5', 'claude-sonnet-5'],
+    models: [
+      'claude-opus-5-6',
+      'claude-sonnet-5-6',
+      'claude-haiku-5-5',
+      'claude-opus-5-5',
+      'claude-sonnet-5',
+    ],
   },
   openai: { name: 'OpenAI', transport: 'openai_compatible', baseUrl: 'https://api.openai.com/v1' },
   gemini: {
