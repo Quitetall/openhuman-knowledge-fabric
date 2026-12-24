@@ -407,14 +407,25 @@ describe('the master document', () => {
 
     const compiled = await act('compile_master_record', [engineer.id], {}, engineer);
     expect(compiled.status).toBe('applied');
-    const body = (await get(engineer, '/master-document')).body as {
+    interface Reading {
+      format: string;
       claim: { status: string; memberCount: number; currency: string };
-      sections: { objectType: string; items: { objectId: string }[]; noLongerInScope: number }[];
-    };
+      scope: { readable: number; noLongerInScope: number };
+      outline: {
+        status: string;
+        subjects: { parts: { items: { objectId: string }[] }[] }[];
+      };
+    }
+    const shown = (reading: Reading) =>
+      reading.outline.subjects.flatMap((s) =>
+        s.parts.flatMap((p) => p.items.map((i) => i.objectId)),
+      );
+    const body = (await get(engineer, '/master-document')).body as unknown as Reading;
+    expect(body.format).toBe('kf-master-document-v2');
     expect(body.claim.status).toBe('compiled');
     expect(body.claim.currency).toBe('current');
-    const items = body.sections.flatMap((s) => s.items.map((i) => i.objectId));
-    expect(items).toEqual(expect.arrayContaining([project, risk, overviewId]));
+    expect(body.outline.status).toBe('ready');
+    expect(shown(body)).toEqual(expect.arrayContaining([project, risk, overviewId]));
 
     // Revoke the engineer's reach to the risk after compiling: the page stops showing it at once,
     // counts it, and never names it.
@@ -425,11 +436,10 @@ describe('the master document', () => {
       ),
     }));
     await act('revoke_role_scope', [f.organizationId], { preset_grant_id: templates[0]!.id });
-    const after = (await get(engineer, '/master-document?type=risk')).body as typeof body;
+    const after = (await get(engineer, '/master-document')).body as unknown as Reading;
     expect(after.claim.currency).toBe('unknown');
-    const riskSection = after.sections.find((s) => s.objectType === 'risk')!;
-    expect(riskSection.items).toEqual([]);
-    expect(riskSection.noLongerInScope).toBe(1);
+    expect(shown(after)).not.toContain(risk);
+    expect(after.scope.noLongerInScope).toBe(body.scope.noLongerInScope + 1);
     expect(JSON.stringify(after)).not.toContain('Seal wear');
   });
 });

@@ -1,9 +1,9 @@
 <!-- GENERATED from ontology/ — do not edit. -->
-<!-- ontology_version: 1.2.0-draft.1 · source_digest: cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db -->
+<!-- ontology_version: 1.2.0-draft.1 · source_digest: a3d1ef4468fadfcd864d6b3b3cfa19410387719347a094d416d6205ce3407f36 -->
 
 # Ontology reference
 
-Compiled from `ontology/`. 45 object types, 42 relation types, 198 action types, 30 state machines, 16 invariants, 5 corpus projections.
+Compiled from `ontology/`. 45 object types, 42 relation types, 198 action types, 30 state machines, 16 invariants, 6 corpus projections.
 
 ## Object types
 
@@ -817,3 +817,4 @@ stateDiagram-v2
 | `agent_context` | 1 | person anchors ≤ 8 | `relevant` (reached), `organization` (unreached) | `raw_corpus` |
 | `object_view` | 1 | all relations ≤ 1 | `subject` (anchor), `relationships` (reached) | `other` |
 | `organization_overview` | 1 | — | `organization` (all), `projects` (all), `work` (all), `decisions` (all), `risks` (all), `products` (all), `documents` (all), `people` (all) | `other` |
+| `master_document` | 1 | — | `purpose` (all), `current_state` (all), `requirements` (all), `design` (all), `risks` (all), `verification` (all), `open_issues` (all), `documents` (all), `people` (all) | `other` |

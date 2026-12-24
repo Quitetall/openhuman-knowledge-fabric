@@ -6,8 +6,10 @@
  *   GET /overview          the living organization overview as this reader may read it (RQ-268);
  *                          404 when no grant reaches the overview record, which says nothing
  *                          about whether one exists
- *   GET /master-document   the reader's scope compiled, overview first when in scope (RQ-267);
- *                          `?type=<object type>&after=<object id>&limit=<n>` pages one section
+ *   GET /master-document   the reader's scope compiled as one document, overview first when in
+ *                          scope (RQ-267; KF-ADR-0045): the outline by subject and part;
+ *                          `?subject=<key>&part=<id>&after=<object id>&limit=<n>` pages one part;
+ *                          `?type=<object type>` pages the catalogue an over-budget claim reads as
  *   GET /roles             the organization's role presets and inclusions, as far as the reader
  *                          can see their scopes (RQ-269)
  *
@@ -105,42 +107,55 @@ export function registerExperienceRoutes(
     }),
   );
 
-  app.get<{ Querystring: { type?: string; after?: string; limit?: string } }>(
-    '/master-document',
-    async (request, reply) => {
-      const { type, after, limit } = request.query;
-      if (type !== undefined && !OBJECT_TYPE.test(type)) {
-        return reply
-          .code(400)
-          .send({ error: 'invalid_parameter', message: 'type is an object type' });
-      }
-      if (after !== undefined && (type === undefined || !UUID.test(after))) {
-        return reply.code(400).send({
-          error: 'invalid_parameter',
-          message: 'after is an object id, and pages one section: name it with type',
-        });
-      }
-      const size = limit === undefined ? undefined : Number(limit);
-      if (
-        size !== undefined &&
-        (!Number.isInteger(size) || size < 1 || size > MASTER_DOCUMENT_PAGE_LIMIT)
-      ) {
-        return reply.code(400).send({
-          error: 'invalid_parameter',
-          message: `limit is 1 to ${String(MASTER_DOCUMENT_PAGE_LIMIT)}`,
-        });
-      }
-      return asReader(options, request, reply, async (tx, caller) =>
-        reply.header('cache-control', 'private, no-store').send(
-          await readMasterDocument(tx, caller, options.projections, {
-            ...(type === undefined ? {} : { objectType: type }),
-            ...(after === undefined ? {} : { after }),
-            ...(size === undefined ? {} : { limit: size }),
-          }),
-        ),
-      );
-    },
-  );
+  app.get<{
+    Querystring: {
+      type?: string;
+      subject?: string;
+      part?: string;
+      after?: string;
+      limit?: string;
+    };
+  }>('/master-document', async (request, reply) => {
+    const { type, subject, part, after, limit } = request.query;
+    const invalid = (message: string) =>
+      reply.code(400).send({ error: 'invalid_parameter', message });
+    if (type !== undefined && !OBJECT_TYPE.test(type)) {
+      return invalid('type is an object type');
+    }
+    if (subject !== undefined && subject !== 'organization' && !UUID.test(subject)) {
+      return invalid('subject is organization or an object id');
+    }
+    if (part !== undefined && !OBJECT_TYPE.test(part)) {
+      return invalid('part is a part of the master document');
+    }
+    if ((subject === undefined) !== (part === undefined)) {
+      return invalid('subject and part page one part of one subject: name both');
+    }
+    if (type !== undefined && subject !== undefined) {
+      return invalid('type pages the catalogue, subject and part the outline: name one');
+    }
+    if (after !== undefined && (!UUID.test(after) || (type === undefined && part === undefined))) {
+      return invalid('after is an object id, and pages one part or one kind: name it');
+    }
+    const size = limit === undefined ? undefined : Number(limit);
+    if (
+      size !== undefined &&
+      (!Number.isInteger(size) || size < 1 || size > MASTER_DOCUMENT_PAGE_LIMIT)
+    ) {
+      return invalid(`limit is 1 to ${String(MASTER_DOCUMENT_PAGE_LIMIT)}`);
+    }
+    return asReader(options, request, reply, async (tx, caller) =>
+      reply.header('cache-control', 'private, no-store').send(
+        await readMasterDocument(tx, caller, options.projections, {
+          ...(type === undefined ? {} : { objectType: type }),
+          ...(subject === undefined ? {} : { subject }),
+          ...(part === undefined ? {} : { part }),
+          ...(after === undefined ? {} : { after }),
+          ...(size === undefined ? {} : { limit: size }),
+        }),
+      ),
+    );
+  });
 
   app.get('/roles', async (request, reply) =>
     asReader(options, request, reply, async (tx, caller) =>

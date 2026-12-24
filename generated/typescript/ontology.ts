@@ -1,11 +1,11 @@
 // GENERATED from ontology/ — do not edit.
 // ontology_version: 1.2.0-draft.1
-// source_digest: cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db
+// source_digest: a3d1ef4468fadfcd864d6b3b3cfa19410387719347a094d416d6205ce3407f36
 
 /* eslint-disable */
 
 export const SCHEMA_VERSION = '1.2.0-draft.1' as const;
-export const ONTOLOGY_SOURCE_DIGEST = 'cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db' as const;
+export const ONTOLOGY_SOURCE_DIGEST = 'a3d1ef4468fadfcd864d6b3b3cfa19410387719347a094d416d6205ce3407f36' as const;
 
 export const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'restricted'] as const;
 export type Classifications = (typeof CLASSIFICATIONS)[number];
@@ -1182,6 +1182,146 @@ export const PROJECTION_DEFINITIONS = [
     "budgets": {
       "maxMembers": 20000,
       "maxRuntimeMs": 2000
+    }
+  },
+  {
+    "id": "master_document",
+    "title": "Master document",
+    "version": 1,
+    "anchor": "person",
+    "parameters": [],
+    "sections": [
+      {
+        "id": "purpose",
+        "title": "Purpose",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "organization",
+            "organization_overview",
+            "product_system",
+            "initiative_project"
+          ]
+        }
+      },
+      {
+        "id": "current_state",
+        "title": "Current state",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "milestone",
+            "work_package",
+            "work_order",
+            "work_order_amendment",
+            "work_execution",
+            "deliverable",
+            "acceptance_record",
+            "release",
+            "baseline",
+            "engagement"
+          ]
+        }
+      },
+      {
+        "id": "requirements",
+        "title": "Requirements",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "requirement"
+          ]
+        }
+      },
+      {
+        "id": "design",
+        "title": "Design and decisions",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "decision_record",
+            "change_record",
+            "configuration_item",
+            "interface_contract",
+            "physical_binding"
+          ]
+        }
+      },
+      {
+        "id": "risks",
+        "title": "Risks",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "risk",
+            "risk_control"
+          ]
+        }
+      },
+      {
+        "id": "verification",
+        "title": "Verification",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "test",
+            "test_definition",
+            "test_execution"
+          ]
+        }
+      },
+      {
+        "id": "open_issues",
+        "title": "Open issues",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "work_list",
+            "work_item",
+            "nonconformity",
+            "capa",
+            "complaint",
+            "observation"
+          ]
+        }
+      },
+      {
+        "id": "documents",
+        "title": "Documents",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "controlled_document",
+            "document_composition",
+            "authored_fragment",
+            "artifact"
+          ]
+        }
+      },
+      {
+        "id": "people",
+        "title": "People",
+        "select": "all",
+        "filter": {
+          "objectTypes": [
+            "person",
+            "role_assignment"
+          ]
+        }
+      }
+    ],
+    "remainder": {
+      "id": "other",
+      "title": "Other records"
+    },
+    "sort": [
+      "object_type",
+      "title",
+      "object_id"
+    ],
+    "budgets": {
+      "maxMembers": 10000,
+      "maxRuntimeMs": 5000
     }
   }
 ] as const;
