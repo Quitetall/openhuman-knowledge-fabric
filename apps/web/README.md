@@ -193,12 +193,13 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite             | opt in                 | needs                                                                               |
-| ----------------- | ---------------------- | ----------------------------------------------------------------------------------- |
-| `veracier-live`   | `KF_VERACIER_LIVE=1`   | the Véracier sample loaded                                                          |
-| `experience-live` | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                       |
-| `multi-org-live`  | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
-| `agent-live`      | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header) |
+| suite                  | opt in                      | needs                                                                               |
+| ---------------------- | --------------------------- | ----------------------------------------------------------------------------------- |
+| `veracier-live`        | `KF_VERACIER_LIVE=1`        | the Véracier sample loaded                                                          |
+| `experience-live`      | `KF_EXPERIENCE_LIVE=1`      | the Véracier sample loaded (its role presets)                                       |
+| `multi-org-live`       | `KF_MULTI_LIVE=1`           | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
+| `master-document-live` | `KF_MASTER_DOCUMENT_LIVE=1` | the Véracier sample loaded; it files one work list and item as the CEO              |
+| `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header) |
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the

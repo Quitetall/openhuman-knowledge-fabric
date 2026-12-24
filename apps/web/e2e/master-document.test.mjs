@@ -14,7 +14,11 @@
 //   (e) no id, digest or snake-case code is on the page;
 //   (f) "Show more" pages one part of one subject;
 //   (g) at phone width (390 × 844) nothing scrolls sideways, and a printed page drops the
-//       navigation.
+//       navigation;
+//   (h) the first visit starts the reader's cursor, and the API is then asked what changed since
+//       it: the title block counts it and the changed record is marked where it stands;
+//   (i) Mark as read moves the cursor to the reading's own instant;
+//   (j) both downloads arrive as files, asked of the API with this origin and the cursor.
 //
 // Run with the other browser tests: `pnpm --filter @kf/web test:browser`.
 
@@ -281,6 +285,23 @@ function documentBody(page) {
   };
 }
 
+/** What the API says when asked `?since=`: the work package changed, one record left. */
+function sinceMarked(body, since) {
+  if (since === null) return body;
+  const mark = (item) => (item.objectId === WP_ID ? { ...item, change: 'changed' } : item);
+  return {
+    ...body,
+    since: { cursor: since, changed: 1, added: 0, left: 1 },
+    outline: {
+      ...body.outline,
+      subjects: body.outline.subjects.map((subject) => ({
+        ...subject,
+        parts: subject.parts.map((part) => ({ ...part, items: part.items.map(mark) })),
+      })),
+    },
+  };
+}
+
 function json(response, status, body) {
   const data = JSON.stringify(body);
   response.writeHead(status, {
@@ -344,6 +365,7 @@ test(
     const jwk = await exportJWK(publicKey);
     const codes = new Map();
     const reads = [];
+    const exports = [];
     let fixtureOrigin = '';
     let webOrigin = '';
     let issuer = '';
@@ -444,7 +466,28 @@ test(
           const paged =
             url.searchParams.get('subject') === PRODUCT_ID &&
             url.searchParams.get('part') === 'open_issues';
-          return json(response, 200, documentBody(paged ? 'open_issues' : undefined));
+          return json(
+            response,
+            200,
+            sinceMarked(
+              documentBody(paged ? 'open_issues' : undefined),
+              url.searchParams.get('since'),
+            ),
+          );
+        }
+        if (url.pathname === '/api/master-document/export') {
+          exports.push(Object.fromEntries(url.searchParams));
+          const pdf = url.searchParams.get('format') === 'pdf';
+          const body = pdf
+            ? Buffer.from('%PDF-1.4\n% fixture\n%%EOF\n', 'latin1')
+            : Buffer.from('# Master document — Véracier SAS\n', 'utf8');
+          response.writeHead(200, {
+            'content-type': pdf ? 'application/pdf' : 'text/markdown; charset=utf-8',
+            'content-disposition': `attachment; filename="master-document-2026-12-24.${pdf ? 'pdf' : 'md'}"`,
+            'content-length': body.length,
+            'cache-control': 'private, no-store',
+          });
+          return response.end(body);
         }
         return json(response, 404, { error: 'not_found', message: url.pathname });
       } catch (error) {
@@ -518,7 +561,7 @@ test(
         launch.executablePath = process.env.KF_BROWSER_EXECUTABLE;
       if (process.env.KF_BROWSER_CHANNEL) launch.channel = process.env.KF_BROWSER_CHANNEL;
       browser = await playwright.chromium.launch(launch);
-      const context = await browser.newContext();
+      const context = await browser.newContext({ acceptDownloads: true });
       const page = await context.newPage();
       const shoot = async (target, name) => {
         const dir = process.env.KF_E2E_SCREENSHOTS;
@@ -648,10 +691,63 @@ test(
         'none',
       );
       assert.equal(
-        await phone.locator('form.kf-md-actions').evaluate((n) => getComputedStyle(n).display),
+        await phone
+          .locator('.kf-md-actions')
+          .first()
+          .evaluate((n) => getComputedStyle(n).display),
         'none',
       );
       await phone.close();
+
+      // (h) The first visit started the cursor at the reading's instant; the next reading asks
+      // what changed since it, counts it, and marks the changed record in place.
+      const AS_OF = '2026-12-24T10:30:00.000Z';
+      const cursorCookie = async () =>
+        (await context.cookies(webOrigin)).find((c) => c.name.startsWith('kf-md-read-'));
+      for (let i = 0; i < 100 && (await cursorCookie()) === undefined; i += 1) await delay(100);
+      const cookie = await cursorCookie();
+      assert.ok(cookie, 'the first visit sets the read cursor');
+      assert.equal(decodeURIComponent(cookie.value), AS_OF);
+      assert.equal(cookie.httpOnly, true);
+      assert.doesNotMatch(cookie.name, UUID);
+      await page.goto(`${webOrigin}/master-document`);
+      const since = main.locator('.kf-md-titleblock [data-since-changed]');
+      await since.waitFor();
+      assert.equal(reads.at(-1).since, AS_OF);
+      assert.equal(await since.getAttribute('data-since-changed'), '1');
+      assert.match(await since.innerText(), /1 changed, 0 added.*1 no longer in it/);
+      const changed = main.locator(`[data-record="${WP_ID}"]`).first();
+      assert.equal(await changed.getAttribute('data-change'), 'changed');
+      await changed
+        .locator('[data-mark="change"]')
+        .getByText('Changed since you last read')
+        .waitFor();
+
+      // (i) Mark as read: the cursor moves to the instant of the reading shown.
+      await context.addCookies([{ ...cookie, value: '2026-12-01T00:00:00.000Z' }]);
+      await page.goto(`${webOrigin}/master-document`);
+      await main.getByRole('button', { name: 'Mark as read' }).click();
+      await page.waitForURL(/read=1/);
+      await main.locator('[data-marked-read]').waitFor();
+      assert.equal(decodeURIComponent((await cursorCookie()).value), AS_OF);
+
+      // (j) Both downloads, asked of the API with this deployment's origin and the cursor.
+      for (const [format, name, head] of [
+        ['pdf', 'PDF', '%PDF-'],
+        ['markdown', 'Markdown', '# Master document'],
+      ]) {
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          main.locator(`a[data-download="${format}"]`).getByText(name).click(),
+        ]);
+        assert.equal(
+          download.suggestedFilename(),
+          `master-document-2026-12-24.${format === 'pdf' ? 'pdf' : 'md'}`,
+        );
+        const file = await download.path();
+        assert.ok(readFileSync(file).toString('utf8').startsWith(head), `${format} file`);
+        assert.deepEqual(exports.at(-1), { format, base: webOrigin, since: AS_OF });
+      }
     } finally {
       await browser?.close();
       if (web !== undefined) await stopChild(web);

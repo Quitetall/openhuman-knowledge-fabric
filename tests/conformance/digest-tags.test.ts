@@ -120,6 +120,12 @@ const ALLOWED: readonly Allowed[] = [
       'raw bytes: hashes bytes as received or stored, never canonical JSON — exempt by design',
   },
   {
+    path: 'apps/web/src/lib/read-cursor.ts',
+    line: "const digest = createHash('sha256')",
+    reason:
+      'self-tagged: a cookie name, kf-master-document-read-v1 as its first input, so the name carries neither the person nor the organization id',
+  },
+  {
     path: 'apps/web/src/lib/auth/context.ts',
     line: "challenge: createHash('sha256').update(verifier).digest('base64url'),",
     reason: 'protocol: PKCE S256 code challenge, fixed by RFC 7636',

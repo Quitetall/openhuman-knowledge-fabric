@@ -357,10 +357,11 @@ jobs:
             --min-pass 6 --allow-skip 'live stack walk'
           exit "${status}"
 
-  # LIVE: veracier-live, experience-live and multi-org-live sign in through Keycloak's own form and
-  # walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the multi stack's
-  # project and ports), built from this checkout, with every corpus's --sample loaded as its own
-  # organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
+  # LIVE: veracier-live, experience-live, multi-org-live and master-document-live sign in through
+  # Keycloak's own form and walk a real stack: fixtures/multi/stack.sh (the Véracier stack script
+  # under the multi stack's project and ports), built from this checkout, with every corpus's
+  # --sample loaded as its own organization. master-document-live runs last: it writes (one work
+  # list and item, as the CEO), and the suites before it read counts. The Véracier sample is not committed (80 PDFs, 69 MB), so
   # fixtures/veracier/fetch-sample.mjs fetches it from the EDiTh dataset at a pinned revision and
   # checks every PDF against the overlay's digest; the PDFs and their extracted text are cached
   # under that pin, and checked again on every restore.
@@ -445,6 +446,7 @@ jobs:
           KF_VERACIER_LIVE: '1'
           KF_EXPERIENCE_LIVE: '1'
           KF_MULTI_LIVE: '1'
+          KF_MASTER_DOCUMENT_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
         run: |
           set -euo pipefail
@@ -453,8 +455,9 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
+            e2e/master-document-live.test.mjs \
             || status=$?
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 3
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 4
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',
