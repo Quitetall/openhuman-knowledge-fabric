@@ -129,6 +129,7 @@ test(
     const launchOptions = { headless: true };
     if (process.env.KF_BROWSER_EXECUTABLE)
       launchOptions.executablePath = process.env.KF_BROWSER_EXECUTABLE;
+    let client;
     const browser = await playwright.chromium.launch(launchOptions);
     try {
       const { page } = await signIn(browser, PERSONA, password(PERSONA));
@@ -174,7 +175,7 @@ test(
 
       // The official client over Streamable HTTP. The context headers are an attempt to widen
       // the person's reach; the server acts in the connection's own context whatever they say.
-      const client = new Client({ name: 'kf-hosted-mcp-live', version: '1.0.0' });
+      client = new Client({ name: 'kf-hosted-mcp-live', version: '1.0.0' });
       await client.connect(
         new StreamableHTTPClientTransport(new URL(url), {
           requestInit: {
@@ -248,8 +249,9 @@ test(
       );
       assert.equal((await after.json()).error, 'connection_revoked');
       await assert.rejects(client.callTool({ name: 'search', arguments: { query: QUERY } }));
-      await client.close().catch(() => undefined);
     } finally {
+      // Closed whatever failed: an open client keeps the test process alive until its timeout.
+      await client?.close().catch(() => undefined);
       await browser.close();
     }
   },
