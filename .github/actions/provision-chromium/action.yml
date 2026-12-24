@@ -1,0 +1,31 @@
+name: Provision Chromium for the browser suites
+description: >-
+  The Chromium build the installed playwright-core drives, and the system libraries it links.
+  Shared by ci.yml's browser-mocked and browser-live jobs, so both run the browser the lockfile
+  names. The download is cached under the playwright-core version, which fixes the browser
+  revision (its browsers.json); the libraries are apt packages and are installed on every run.
+
+runs:
+  using: composite
+  steps:
+    # The version the workspace resolved, read from the installed package rather than the
+    # lockfile's text, so the key moves exactly when the browser revision can.
+    - name: Name the playwright-core version
+      id: version
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="$(node -p 'require("./apps/web/node_modules/playwright-core/package.json").version')"
+        echo "playwright-core ${version}"
+        echo "playwright=${version}" >> "${GITHUB_OUTPUT}"
+
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: chromium-${{ runner.os }}-playwright-core-${{ steps.version.outputs.playwright }}
+
+    # Downloads only on a cache miss; `--with-deps` installs the libraries Chromium links through
+    # apt every time, since those are not in the cache.
+    - name: Install Chromium and the libraries it links
+      shell: bash
+      run: apps/web/node_modules/.bin/playwright-core install --with-deps chromium
