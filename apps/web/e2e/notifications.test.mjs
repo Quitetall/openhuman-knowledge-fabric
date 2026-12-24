@@ -48,6 +48,8 @@ before(
     h = await startWeb({
       api: async (request, url, raw) => {
         const body = raw === undefined || raw === '' ? undefined : JSON.parse(raw);
+        // Sign-in confirms the one live assignment by reading the documents (lib/session.ts).
+        if (url.pathname === '/api/documents') return { body: { documents: [] } };
         if (url.pathname === '/api/notification-preference' && request.method === 'GET') {
           return { body: settings };
         }
