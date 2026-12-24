@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionRejected } from '@kf/actions';
 import { InMemoryObjectStore } from '@kf/artifacts';
@@ -8,12 +8,15 @@ import { digestBytes } from '@kf/canonicalization';
 import type { Pool } from '@kf/database';
 import { activePreparsedDocuments, type DocumentParser } from '@kf/documents';
 import {
+  namesFolders,
   parseIngestArgs,
   parseReferenceManifest,
   runIngest,
   runIngestCommand,
+  runIngestFolders,
   runIngestViaApi,
 } from './cli.js';
+import { isLeftOut, listFolders } from './folder.js';
 
 describe('kf ingest argument boundary', () => {
   it('parses explicit mode, identity, metadata, and paths', () => {
@@ -413,5 +416,300 @@ describe('kf ingest --via=api refuses content before uploading anything', () => 
     expect((error as { refusals?: readonly string[] }).refusals?.[0]).toMatch(/rule iban/);
     expect(String((error as Error).message)).not.toContain('WEST');
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+/** A folder tree under a fresh temporary directory; returns the directory holding the folder. */
+async function folderTree(files: Readonly<Record<string, string>>): Promise<string> {
+  const parent = await mkdtemp(join(tmpdir(), 'kf-ingest-folder-'));
+  for (const [path, body] of Object.entries(files)) {
+    await mkdir(join(parent, path, '..'), { recursive: true });
+    await writeFile(join(parent, path), body);
+  }
+  return parent;
+}
+
+function sink(): { stream: NodeJS.WritableStream; text: () => string } {
+  let text = '';
+  return {
+    stream: {
+      write(chunk: string | Uint8Array): boolean {
+        text += chunk.toString();
+        return true;
+      },
+    } as unknown as NodeJS.WritableStream,
+    text: () => text,
+  };
+}
+
+describe('kf ingest <folder>: which files a folder holds', () => {
+  it('walks every subfolder, keeps paths from the folder’s parent, and leaves out system files and links', async () => {
+    const parent = await folderTree({
+      'Contracts/offer.md': '# Offer\n',
+      'Contracts/2024/renewal.md': '# Renewal\n',
+      'Contracts/.DS_Store': 'x',
+      'Contracts/Thumbs.db': 'x',
+      'Contracts/desktop.ini': 'x',
+      'Contracts/~$offer.docx': 'x',
+      'Contracts/.git/config': 'x',
+      'Contracts/__MACOSX/offer.md': 'x',
+    });
+    await symlink('/etc/hostname', join(parent, 'Contracts', 'elsewhere'));
+    await symlink(join(parent, 'Contracts', '2024'), join(parent, 'Contracts', 'loop'));
+    const listing = await listFolders(['Contracts'], parent);
+    expect(listing.files.map((file) => file.sourcePath)).toEqual([
+      'Contracts/2024/renewal.md',
+      'Contracts/offer.md',
+    ]);
+    // .DS_Store, Thumbs.db, desktop.ini, ~$offer.docx, .git, __MACOSX and both links.
+    expect(listing.leftOut).toBe(8);
+    expect(['.env', '~$lock.xlsx', 'THUMBS.DB', 'Desktop.ini'].every(isLeftOut)).toBe(true);
+    expect(isLeftOut('offer.pdf')).toBe(false);
+  });
+
+  it('refuses a folder over the file cap or the depth cap, and a link named as the folder', async () => {
+    const parent = await folderTree({
+      'F/a.md': 'a',
+      'F/b.md': 'b',
+      'F/c.md': 'c',
+      'D/1/2/x.md': 'x',
+    });
+    await expect(listFolders(['F'], parent, { maxFiles: 2 })).rejects.toThrow(
+      /holds more than 2 files/,
+    );
+    await expect(listFolders(['D'], parent, { maxDepth: 1 })).rejects.toThrow(
+      /more than 1 folders deep/,
+    );
+    await symlink(join(parent, 'F'), join(parent, 'L'));
+    await expect(listFolders(['L'], parent)).rejects.toThrow(/symbolic link/);
+  });
+
+  it('refuses folders mixed with files, reference mode and Drive, before reading anything', async () => {
+    const parent = await folderTree({ 'F/a.md': 'a', 'one.md': 'one' });
+    await expect(namesFolders(['F', 'one.md'], parent)).rejects.toThrow(
+      'name folders or files, not both',
+    );
+    expect(await namesFolders(['one.md'], parent)).toBe(false);
+    expect(await namesFolders(['F'], parent)).toBe(true);
+    const base = {
+      classification: 'internal',
+      identity: 'dev' as const,
+      json: false,
+      paths: ['F'],
+    };
+    await expect(runIngestFolders({ ...base, mode: 'reference' }, {}, parent)).rejects.toThrow(
+      /copy only/,
+    );
+    await expect(
+      runIngestFolders({ ...base, mode: 'copy', driveRefs: ['F1234567890'] }, {}, parent),
+    ).rejects.toThrow(/reads the folder only/);
+    await expect(runIngestFolders({ ...base }, {}, parent)).rejects.toThrow(/no --mode given/);
+    const err = sink();
+    expect(
+      await runIngestCommand(
+        ['--mode=copy', '--classification=internal', '--identity=dev', 'F', 'one.md'],
+        {},
+        sink().stream,
+        err.stream,
+        parent,
+      ),
+    ).toBe(1);
+    expect(err.text()).toContain('name folders or files, not both');
+  });
+});
+
+describe('kf ingest <folder> --via=api', () => {
+  /** An API that remembers what it holds by digest, refuses one name, and answers skipIfPresent. */
+  function fakeApi() {
+    const held = new Map<string, string>();
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      const bytes = Buffer.from(String(body['contentBase64']), 'base64');
+      const sha256 = digestBytes(bytes);
+      const json = (status: number, value: unknown) =>
+        new Response(JSON.stringify(value), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      if (String(body['sourcePath']).endsWith('refused.md')) {
+        return json(422, {
+          error: 'document_refused',
+          message: 'the document could not be parsed',
+        });
+      }
+      const existing = held.get(sha256);
+      if (existing !== undefined && body['skipIfPresent'] === true) {
+        return json(200, {
+          artifactId: existing,
+          existing: true,
+          sha256,
+          sizeBytes: bytes.length,
+          replayed: false,
+        });
+      }
+      const artifactId = `art-${String(held.size + 1)}`;
+      held.set(sha256, artifactId);
+      return json(201, {
+        artifactId,
+        actionId: `act-${String(held.size)}`,
+        sha256,
+        sizeBytes: bytes.length,
+        replayed: false,
+        ...(String(body['sourcePath']).endsWith('.pdf') ? { text: 'unreadable' } : {}),
+      });
+    }) as typeof fetch;
+    return { held, bodies, fetchImpl };
+  }
+
+  it('adds each file on its own, answers a duplicate "already present", and goes on past a refusal', async () => {
+    const parent = await folderTree({
+      'Plant/a.md': '# A\n',
+      'Plant/b/copy-of-a.md': '# A\n',
+      'Plant/b/refused.md': '# R\n',
+      'Plant/scan.pdf': '%PDF-1.4',
+      'Plant/.DS_Store': 'x',
+    });
+    await writeFile(join(parent, 'token'), 'tok.en\n', { mode: 0o600 });
+    const api = fakeApi();
+    const out = sink();
+    const argv = [
+      '--mode=copy',
+      '--classification=internal',
+      '--identity=oidc',
+      `--organization=${DEV_ORG}`,
+      '--acting-role=66666666-6666-7666-8666-666666666666',
+      `--token-file=${join(parent, 'token')}`,
+      'Plant',
+    ];
+    const env = { KF_API_ORIGIN: 'https://api.kf.internal' };
+    const status = await runIngestCommand(argv, env, out.stream, sink().stream, parent, {
+      fetch: api.fetchImpl,
+    });
+    expect(status).toBe(1);
+    expect(out.text().split('\n')).toEqual([
+      'importing 4 file(s), leaving out 1 hidden or system',
+      'added\tPlant/a.md\tart-1',
+      'already present\tPlant/b/copy-of-a.md\tart-1',
+      'refused\tPlant/b/refused.md\tthe document could not be parsed',
+      'added\tPlant/scan.pdf\tart-2 (kept, but its text could not be read, so it is found by its name only)',
+      '2 added, 1 already present, 1 refused; 1 hidden or system item(s) or link(s) left out',
+      '',
+    ]);
+    // Every file asks first, and keeps its path from the folder's parent as provenance.
+    expect(api.bodies.every((body) => body['skipIfPresent'] === true)).toBe(true);
+    expect(api.bodies.map((body) => body['sourcePath'])).toEqual([
+      'Plant/a.md',
+      'Plant/b/copy-of-a.md',
+      'Plant/b/refused.md',
+      'Plant/scan.pdf',
+    ]);
+
+    // Run again after the failure: nothing lands twice, and --json says so file by file.
+    const again = sink();
+    const second = await runIngestCommand(
+      [...argv.slice(0, -1), '--json', 'Plant'],
+      env,
+      again.stream,
+      sink().stream,
+      parent,
+      { fetch: api.fetchImpl },
+    );
+    expect(second).toBe(1);
+    const result = JSON.parse(again.text()) as {
+      added: number;
+      alreadyPresent: number;
+      refused: number;
+      items: { path: string; outcome: string; code?: string }[];
+    };
+    expect(result).toMatchObject({ added: 0, alreadyPresent: 3, refused: 1 });
+    expect(result.items.find((item) => item.outcome === 'refused')).toMatchObject({
+      path: 'Plant/b/refused.md',
+      code: 'document_refused',
+    });
+    expect(api.held.size).toBe(2);
+  });
+
+  it('exits 0 when nothing was refused', async () => {
+    const parent = await folderTree({ 'Notes/one.md': '# one\n', 'Notes/two.md': '# two\n' });
+    await writeFile(join(parent, 'token'), 'tok.en\n', { mode: 0o600 });
+    const status = await runIngestCommand(
+      [
+        '--mode=copy',
+        '--classification=internal',
+        '--identity=oidc',
+        `--organization=${DEV_ORG}`,
+        '--acting-role=66666666-6666-7666-8666-666666666666',
+        `--token-file=${join(parent, 'token')}`,
+        'Notes',
+      ],
+      { KF_API_ORIGIN: 'https://api.kf.internal' },
+      sink().stream,
+      sink().stream,
+      parent,
+      { fetch: fakeApi().fetchImpl },
+    );
+    expect(status).toBe(0);
+  });
+});
+
+describe('kf ingest <folder> over the database path', () => {
+  it('runs each file through the single-file path, skipping bytes already readable, refusing one alone', async () => {
+    const header = ['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' ');
+    const parent = await folderTree({
+      'Plant/a.md': '# A\n',
+      'Plant/b.md': '# B\n',
+      'Plant/copy-of-a.md': '# A\n',
+      'Plant/key.md': `# key\n${header}\n`,
+    });
+    const store = new InMemoryObjectStore();
+    const held = new Map<string, string>();
+    const execute = vi.fn(async (_tx: unknown, request: { payload: Record<string, unknown> }) => {
+      const artifactId = `art-${String(held.size + 1)}`;
+      held.set(String(request.payload['sha256']), artifactId);
+      return {
+        actionId: `act-${String(held.size)}`,
+        status: 'applied' as const,
+        replayed: false,
+        objectIds: [artifactId],
+        auditDigest: 'd',
+      };
+    });
+    const sourcePaths: unknown[] = [];
+    const preflight = vi.fn(async (_tx: unknown, request: { payload: Record<string, unknown> }) => {
+      sourcePaths.push(request.payload['source_path']);
+    });
+    const result = await runIngestFolders(
+      { mode: 'copy', classification: 'internal', identity: 'dev', json: false, paths: ['Plant'] },
+      DEV_ENV,
+      parent,
+      {
+        ownerPool: fakePool(),
+        appPool: fakePool(),
+        store,
+        parser: { parse: async () => undefined },
+        executeInTransaction: execute as never,
+        preflightInTransaction: preflight as never,
+        findExisting: async (sha256) => {
+          const artifactId = held.get(sha256);
+          return artifactId === undefined ? undefined : { artifactId, title: null };
+        },
+      },
+    );
+    expect(result.items.map((item) => [item.path, item.outcome, item.artifactId])).toEqual([
+      ['Plant/a.md', 'added', 'art-1'],
+      ['Plant/b.md', 'added', 'art-2'],
+      ['Plant/copy-of-a.md', 'already_present', 'art-1'],
+      ['Plant/key.md', 'refused', undefined],
+    ]);
+    expect(result.items[3]!.reason).toMatch(/rule private-key/);
+    expect(result.items[3]!.reason).not.toContain('RSA');
+    expect(result).toMatchObject({ added: 2, alreadyPresent: 1, refused: 1 });
+    expect(sourcePaths).toEqual(['Plant/a.md', 'Plant/b.md']);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(
+      await store.head(`ingest/${DEV_ORG}/${digestBytes(Buffer.from('# A\n'))}`),
+    ).toBeDefined();
   });
 });

@@ -65,6 +65,26 @@ artifact (`derivedFrom` on `POST /ingest`), which the act draws as an edge, and 
 actor cannot read, in another organization, or the artifact itself, writing nothing
 (`tests/database/artifact-derivation-and-text.test.ts`).
 
+**A folder is many files, never one item** (2026-12-24). A person may choose a folder — on
+`/add` ("Choose a folder", or a folder dropped on the page) or as `kf ingest <folder>` — and it is
+admitted as §48A allows: one gesture, one act per file. Each file takes the path an explicitly named
+file takes (deny list, content scan, rehearsal, parse, act) and is accepted or refused on its own:
+a refused file does not refuse the rest, where an explicit list of files stays one batch, admitted
+all or nothing, at most 250. Hidden entries and an operating system's litter (`.DS_Store`,
+`Thumbs.db`, `desktop.ini`, Office's `~$` lock files, `__MACOSX`) are left out and counted; the
+command follows no symbolic link, reads only regular files and goes at most 32 folders deep. One
+import takes at most 1,000 files and is refused whole above that, and `/add` takes at most 10 MB a
+file. Copy mode only: reference mode records named external documents against a manifest, which a
+walk cannot write, and a Drive source is not in a folder. The command prints each file's outcome as
+it settles (text or `--json`) and exits 0 when none was refused, 1 otherwise. **Each file asks
+first, so an import is resumable**: `skipIfPresent` on `POST /ingest`, and the same lookup on the
+command's database path (`apps/api/src/ingest/existing.ts`), answers a file whose exact bytes are
+already a record the person may read with that record — 200, `existing: true` — and stores and
+records nothing. A record with those bytes that they may not read is never named: the file is added
+as a new record, exactly as if that one did not exist (`tests/database/artifact-derivation-and-text.test.ts`).
+None of this is a sync (§8.8): it runs when the person runs it, and watches, mirrors and removes
+nothing.
+
 **Reference** (`--mode=reference`) — the Fabric does not hold the bytes. It records governed
 metadata, the digest, and a versioned external locator through `register_external_artifact`.
 The file is still hashed, because the digest is the whole point of a reference.

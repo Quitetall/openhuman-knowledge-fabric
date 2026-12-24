@@ -642,8 +642,15 @@ records and, where a model is configured, answers from them, citing every record
 those withheld; where no model is configured it says so and searches. Search shows each result's
 title, kind, state, verification, last change and a passage of its text; how the list was ranked
 is available on request, and the count of matching records the person may not see is always shown.
-A person may add any file without describing it as a controlled document: each file is one ingest
-act, accepted or refused on its own, and each refusal is shown with its reason and its code.
+A person may add any file, or a whole folder, without describing it as a controlled document
+(`/add`): each file is one ingest act, accepted or refused on its own, and its row says where it
+is — waiting, adding, added, already here, or not added with the reason in plain words; the
+refusal's code is kept for support and never shown. A file whose exact bytes are already a record
+the person may read is answered "already here" and added by nobody again, so a folder chosen again
+after a failure adds only what is missing, and a file the server could not be reached for is
+offered again with one button. A folder's hidden and system files are left out and counted; the
+limits (10 MB a file, 1,000 files at a time) are stated on the page, and on an iPhone or iPad,
+where no folder can be chosen, the page says to choose several files at once from Files.
 
 **One click on a workstation.** A person on a workstation obtains their own organization's
 Knowledge Fabric by one install step and one click (`pnpm kf:install-launcher`,
