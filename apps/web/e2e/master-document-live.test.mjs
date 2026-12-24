@@ -205,7 +205,11 @@ test(
       const text = md.bytes.toString('utf8');
       assert.ok(text.startsWith('# Master document — '), 'a Markdown document');
       // Below the deployment's configured origin, which on a stack is the address it is reached at.
-      assert.match(text, /\]\(https?:\/\/[^)\s/]+\/objects\/[0-9a-f-]{36}\)/, 'citations link back');
+      assert.match(
+        text,
+        /\]\(https?:\/\/[^)\s/]+\/objects\/[0-9a-f-]{36}\)/,
+        'citations link back',
+      );
       const line = text.split('\n').find((l) => l.includes(`Master document live check ${key}`));
       assert.ok(line !== undefined, 'the new item is in the file');
       assert.match(line, /New since you last read/);
