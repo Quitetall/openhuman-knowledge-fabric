@@ -4,7 +4,7 @@ import { ActionRejected } from '@kf/actions';
 import { InMemoryObjectStore } from '@kf/artifacts';
 import { digestBytes } from '@kf/canonicalization';
 import type { Pool } from '@kf/database';
-import { DocumentParseRefused } from '@kf/documents';
+import { createDocumentParser, DocumentParseRefused } from '@kf/documents';
 import { registerIngestRoute } from './documents/ingest-route.js';
 import {
   DEFAULT_DOCUMENT_SOURCE_DOWNLOAD_MAX_BYTES,
@@ -12,6 +12,7 @@ import {
   INGEST_MAX_SOURCE_BYTES,
   type DocumentRoutesOptions,
 } from './documents/contracts.js';
+import { minimalPdf } from '../../../../tests/fixtures/pdf/minimal-pdf.js';
 
 /**
  * `POST /ingest` is the CLI's copy path as a request a session can make: the bytes land
@@ -424,5 +425,223 @@ describe('POST /ingest', () => {
     expect(refused.statusCode).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_ingest' });
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * The answer says what became of the file's TEXT, so the page that sent it can say "its words
+   * are searchable" or "kept, but its text could not be read" rather than nothing. Run through the
+   * real parser — pandoc and pdftotext — because the state is only as true as the parse it reads.
+   */
+  describe('says whether the file’s text was read', () => {
+    const ingest = async (mediaType: string, bytes: Buffer, title: string) => {
+      const execute = vi.fn(async () => ({
+        actionId: 'a4',
+        status: 'applied' as const,
+        replayed: false,
+        objectIds: ['artifact-4'],
+        auditDigest: 'd4',
+      }));
+      const app = Fastify({ logger: false });
+      registerIngestRoute(app, {
+        ...options(
+          new InMemoryObjectStore(),
+          execute as DocumentRoutesOptions['executeInTransaction'],
+        ),
+        documentParser: createDocumentParser(),
+      });
+      return app.inject({
+        method: 'POST',
+        url: '/ingest',
+        payload: { ...VALID, title, mediaType, contentBase64: bytes.toString('base64') },
+      });
+    };
+
+    it('read: a PDF with a text layer, and a Markdown note', async () => {
+      const report = minimalPdf([['Porosity found by ultrasonic inspection.']]);
+      const pdf = await ingest('application/pdf', report, 'inspection.pdf');
+      expect(pdf.statusCode, pdf.body).toBe(201);
+      expect(pdf.json()).toMatchObject({ text: 'read' });
+      const note = await ingest('text/markdown', FILE, 'truck-7.md');
+      expect(note.json()).toMatchObject({ text: 'read' });
+    });
+
+    it('unreadable: a scanned PDF and a damaged one are KEPT (201), never refused', async () => {
+      const scanned = await ingest('application/pdf', minimalPdf([{ image: true }]), 'scan.pdf');
+      expect(scanned.statusCode, scanned.body).toBe(201);
+      expect(scanned.json()).toMatchObject({ artifactId: 'artifact-4', text: 'unreadable' });
+      const damaged = await ingest(
+        'application/pdf',
+        Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog'),
+        'damaged.pdf',
+      );
+      expect(damaged.statusCode, damaged.body).toBe(201);
+      expect(damaged.json()).toMatchObject({ text: 'unreadable' });
+    });
+
+    it('not_applicable: a photo is a kind the Fabric does not read text from', async () => {
+      const photo = await ingest('image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'bench.jpg');
+      expect(photo.statusCode, photo.body).toBe(201);
+      expect(photo.json()).toMatchObject({ text: 'not_applicable' });
+    });
+  });
+});
+
+const EXISTING = '77777777-7777-7777-8777-777777777777';
+
+/**
+ * A pool that answers the "already here?" lookup as the database would: the bind, the records
+ * holding these bytes in the organization, their classification, and what the person is granted.
+ * `granted: false` is a person cleared to see the record who holds no grant reaching it.
+ */
+function lookupPool(found: { granted: boolean } | undefined): { pool: Pool; asked: string[] } {
+  const asked: string[] = [];
+  const query = vi.fn(async (sql: string, params: unknown[] = []) => {
+    if (sql.includes('core.bind_principal')) return { rows: [{ ceiling: params[3] }] };
+    if (sql.includes('ingest.existing-by-digest')) {
+      asked.push(String(params[0]));
+      return { rows: found === undefined ? [] : [{ id: EXISTING, title: 'Brake service log' }] };
+    }
+    if (sql.includes('read-grant.classifications')) {
+      return { rows: [{ id: EXISTING, classification: 'internal' }] };
+    }
+    if (sql.includes('access-grants.coverage')) {
+      return {
+        rows:
+          found?.granted === true
+            ? [
+                {
+                  source: 'role_assignment',
+                  source_id: ROLE,
+                  scope_object_id: ORG,
+                  covers: ORG,
+                  classification_ceiling: 'internal',
+                  reason: 'fixture',
+                  role_path: null,
+                },
+              ]
+            : [],
+      };
+    }
+    return { rows: [] };
+  });
+  return {
+    asked,
+    pool: {
+      query,
+      connect: vi.fn(async () => ({ query, release: vi.fn() })),
+      end: vi.fn(async () => undefined),
+    } as unknown as Pool,
+  };
+}
+
+describe('POST /ingest with skipIfPresent', () => {
+  const body = (extra: Record<string, unknown> = {}) => ({
+    title: 'brake-service-log.md',
+    artifactKind: 'document',
+    classification: 'internal',
+    mediaType: 'text/markdown',
+    contentBase64: FILE.toString('base64'),
+    ...extra,
+  });
+  const applied = () =>
+    vi.fn(async () => ({
+      actionId: 'a1',
+      status: 'applied' as const,
+      replayed: false,
+      objectIds: ['artifact-1'],
+      auditDigest: 'd1',
+    }));
+
+  it('names the record these bytes already are, and stores and records nothing', async () => {
+    const store = new InMemoryObjectStore();
+    const execute = applied();
+    const { pool: lookup, asked } = lookupPool({ granted: true });
+    const app = Fastify({ logger: false });
+    registerIngestRoute(app, {
+      ...options(store, execute as DocumentRoutesOptions['executeInTransaction']),
+      pool: lookup,
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/ingest',
+      payload: body({ skipIfPresent: true }),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toEqual({
+      artifactId: EXISTING,
+      existing: true,
+      sha256: digestBytes(FILE),
+      sizeBytes: FILE.length,
+      replayed: false,
+    });
+    expect(asked).toEqual([digestBytes(FILE)]);
+    expect(execute).not.toHaveBeenCalled();
+    expect(await store.head(`ingest/${ORG}/${digestBytes(FILE)}`)).toBe(undefined);
+  });
+
+  it('adds the file as today when the record holding those bytes is one the person may not read', async () => {
+    const store = new InMemoryObjectStore();
+    const execute = applied();
+    const app = Fastify({ logger: false });
+    registerIngestRoute(app, {
+      ...options(store, execute as DocumentRoutesOptions['executeInTransaction']),
+      pool: lookupPool({ granted: false }).pool,
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/ingest',
+      payload: body({ skipIfPresent: true }),
+    });
+    // Nothing in the answer says another record holds these bytes.
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.json()).toMatchObject({ artifactId: 'artifact-1', replayed: false });
+    expect(response.body).not.toContain(EXISTING);
+    expect(response.json()).not.toHaveProperty('existing');
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask without the flag, and refuses a flag that is not true or false', async () => {
+    const store = new InMemoryObjectStore();
+    const execute = applied();
+    const { pool: lookup, asked } = lookupPool({ granted: true });
+    const app = Fastify({ logger: false });
+    registerIngestRoute(app, {
+      ...options(store, execute as DocumentRoutesOptions['executeInTransaction']),
+      pool: lookup,
+    });
+    const plain = await app.inject({ method: 'POST', url: '/ingest', payload: body() });
+    expect(plain.statusCode, plain.body).toBe(201);
+    expect(asked).toEqual([]);
+    const odd = await app.inject({
+      method: 'POST',
+      url: '/ingest',
+      payload: body({ skipIfPresent: 'yes' }),
+    });
+    expect(odd.statusCode).toBe(400);
+    expect(odd.json()).toMatchObject({ error: 'invalid_ingest' });
+    expect(asked).toEqual([]);
+  });
+
+  it('still refuses what may never enter before asking, so the lookup cannot be used to probe', async () => {
+    const header = ['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' ');
+    const { pool: lookup, asked } = lookupPool({ granted: true });
+    const app = Fastify({ logger: false });
+    registerIngestRoute(app, {
+      ...options(
+        new InMemoryObjectStore(),
+        vi.fn() as DocumentRoutesOptions['executeInTransaction'],
+      ),
+      pool: lookup,
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/ingest',
+      payload: body({
+        skipIfPresent: true,
+        contentBase64: Buffer.from(`${header}\n`).toString('base64'),
+      }),
+    });
+    expect(response.statusCode).toBe(422);
+    expect(asked).toEqual([]);
   });
 });

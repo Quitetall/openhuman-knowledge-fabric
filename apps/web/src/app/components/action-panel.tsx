@@ -49,9 +49,7 @@ export async function ActionPanel({
     'use server';
     const actionType = String(formData.get('actionType'));
     if (blockedActionTypes.includes(actionType)) {
-      redirect(
-        `${path}?refused=${encodeURIComponent('Human authority action is blocked in this workbench.')}`,
-      );
+      redirect(`${path}?refused=blocked_here`);
     }
     const toState = formData.get('toState');
     const reason = formData.get('reason');
@@ -72,7 +70,8 @@ export async function ActionPanel({
     } catch (error: unknown) {
       if (error instanceof ApiError && error.isRefusal) {
         revalidatePath(path);
-        redirect(`${path}?refused=${encodeURIComponent(error.message)}`);
+        // The code, never the message: the page words it (lib/refusal-words.ts).
+        redirect(`${path}?refused=${encodeURIComponent(error.code)}`);
       }
       throw error;
     }

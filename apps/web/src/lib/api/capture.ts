@@ -238,6 +238,8 @@ export function mediaOnlyBody(media: readonly CaptureMedia[]): string {
 
 export interface IngestedMedia {
   readonly kind: CaptureMedia['kind'];
+  /** The file's own name, as the person chose or recorded it: what the result names it by. */
+  readonly name: string;
   readonly artifactId: string;
   readonly sha256: string;
   readonly replayed: boolean;
@@ -282,5 +284,5 @@ export async function ingestCaptureMedia(
     cache: 'no-store',
   });
   const outcome = decodeSuccessfulResponse(await parseResponse(response), parseIngestOutcome);
-  return { kind: media.kind, sha256: input.sha256, ...outcome };
+  return { kind: media.kind, name: media.name, sha256: input.sha256, ...outcome };
 }
