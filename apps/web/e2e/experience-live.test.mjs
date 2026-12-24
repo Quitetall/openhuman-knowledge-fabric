@@ -125,8 +125,13 @@ test(
       assert.ok(ceoRecords.size > 0 && engineerRecords.length > 0, 'both read something');
       assert.notDeepEqual([...ceoRecords].sort(), [...engineerRecords].sort(), 'contents differ');
 
-      // Density: compact changes no record text.
+      // Density: compact changes no record text. The switch is in the masthead's "More" menu
+      // (layout.tsx), so it is opened first, as a person would and as experience.test.mjs does.
       const before = await records(engineer.page);
+      await engineer.page
+        .getByRole('navigation', { name: 'Primary' })
+        .getByText('More', { exact: true })
+        .click();
       await engineer.page.locator('[data-density-switch="compact"]').click();
       await engineer.page.waitForFunction(
         () => document.documentElement.dataset.density === 'compact',

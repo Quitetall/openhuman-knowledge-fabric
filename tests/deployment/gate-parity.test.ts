@@ -115,7 +115,11 @@ function gateCommands(): ReadonlySet<string> {
 }
 
 /**
- * Every job in `ci.yml`, split by whether it runs any pnpm command.
+ * Every job in `ci.yml`, split by whether it runs any pnpm command that is a gate.
+ *
+ * `pnpm install --frozen-lockfile` (NOT_A_GATE) does not count: it installs, it checks nothing.
+ * Counting it made a job whose checks are all shell (the browser jobs install the workspace, then
+ * run node and tsc) read as one `pnpm gate` reproduces, which the README would then have claimed.
  *
  * The job-name pattern is the whole set GitHub allows in a job id, not the set this file happens
  * to use. An earlier version accepted `[a-z][a-z0-9-]*`, which silently skipped `DB-Migration`
@@ -166,7 +170,9 @@ function ciJobs(): { readonly all: readonly string[]; readonly shellOnly: readon
     // handles both a whole-line comment and a trailing one. It also strips a `#` inside a
     // quoted argument, which can only cause a `pnpm ` AFTER that `#` to be missed — the job
     // then looks shell-only and is reported, which is the direction to be wrong in.
-    if (line.replace(/(^|\s)#.*$/, '').includes('pnpm ')) sawPnpm = true;
+    const code = line.replace(/(^|\s)#.*$/, '');
+    const command = code.replace(/^\s*-?\s*(?:run:\s*)?/, '').trim();
+    if (code.includes('pnpm ') && !NOT_A_GATE.includes(command)) sawPnpm = true;
   }
   finish();
   return { all, shellOnly };
@@ -239,7 +245,15 @@ describe('the local gate command and CI agree on what a gate is', () => {
     // (scripts/war-check-gate.mjs) and is tested in the suite (war-check-gate.test.ts), so only
     // the binary is CI-only.
     //
-    // So the exception is enumerated rather than reasoned about. A second shell-only job fails
+    // `browser-mocked` and `browser-live` are the third and fourth (Gate 5). They drive Chromium
+    // through playwright-core, which needs a browser build and its system libraries, and the live
+    // one brings up a whole fixture stack in containers and fetches the Véracier sample (1.5 GB
+    // archive) to load into it. None of that is on every machine, and a gate step that skips when
+    // it is missing is the silent skip this repository deletes. Their verdict logic is plain Node
+    // (scripts/browser-suite-gate.mjs, tested in browser-suite-gate.test.ts), and apps/web/README.md
+    // says how to run each suite on a machine that has a browser.
+    //
+    // So the exception is enumerated rather than reasoned about. Another shell-only job fails
     // here, and closing that failure means deciding: put it in `pnpm gate`, or add it to this
     // list and say why it cannot be.
     const { shellOnly } = ciJobs();
@@ -253,7 +267,7 @@ describe('the local gate command and CI agree on what a gate is', () => {
       'these CI jobs run no pnpm command, so neither comparison above can see them and ' +
         '`pnpm gate` cannot reproduce them. Add the job to `pnpm gate`, or add it here with a ' +
         'reason it has to stay CI-only.',
-    ).toEqual(['secrets', 'sas']);
+    ).toEqual(['secrets', 'sas', 'browser-mocked', 'browser-live']);
   });
 
   it('holds the README to the real number of CI jobs', () => {
