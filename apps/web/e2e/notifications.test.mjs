@@ -118,15 +118,19 @@ test(
         assert.deepEqual(await houseRuleProblems(page), [], `/settings/notifications at ${at}`);
 
         // A short topic is refused in words, and nothing is saved.
-        await page.getByLabel('Your ntfy address').fill('https://ntfy.sh/short');
+        await page.getByLabel('Your ntfy address').fill('https://ntfy.sh/kf-tiny');
         await page.getByRole('button', { name: 'Send a test and connect' }).click();
         await page.waitForURL(/refused=/);
         assert.match(
           await page.locator('p.kf-outcome[role="alert"]').innerText(),
           /24 to 64 letters/,
         );
-        assert.deepEqual(asked, [['test', 'https://ntfy.sh/short']]);
-        assert.ok(!page.url().includes('short'), 'the refused address is not in the page address');
+        assert.deepEqual(asked, [['test', 'https://ntfy.sh/kf-tiny']]);
+        // The refusal is said in the address (it mentions a "short name"); the topic is not.
+        assert.ok(
+          !decodeURIComponent(page.url()).includes('kf-tiny'),
+          'the refused address is not in the page address',
+        );
         assert.deepEqual(await houseRuleProblems(page), [], `refused address at ${at}`);
 
         // A good one: the test first, then the address, and the address shown nowhere after.

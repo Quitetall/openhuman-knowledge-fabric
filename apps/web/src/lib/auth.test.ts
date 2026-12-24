@@ -55,6 +55,28 @@ describe('web OIDC boundary', () => {
     });
   });
 
+  it('lists the identity providers the sign-in page may hint, and refuses a malformed list', () => {
+    const base = {
+      KF_DEPLOYMENT_PROFILE: 'dogfood',
+      KF_WEB_OIDC_ISSUER: 'https://id.example.test/realms/kf',
+      KF_WEB_OIDC_CLIENT_ID: 'knowledge-fabric-web',
+      KF_WEB_OIDC_REDIRECT_URI: 'https://kf.example.test/auth/callback',
+      KF_WEB_SESSION_SECRET: SESSION_SECRET,
+    } as const;
+    expect(loadWebIdentityConfig(base)).toMatchObject({ identityProviderHints: [] });
+    expect(loadWebIdentityConfig({ ...base, KF_WEB_IDP_HINTS: ' google ' })).toMatchObject({
+      identityProviderHints: ['google'],
+    });
+    expect(
+      loadWebIdentityConfig({ ...base, KF_WEB_IDP_HINTS: 'google,microsoft-entra,google' }),
+    ).toMatchObject({ identityProviderHints: ['google', 'microsoft-entra'] });
+    for (const bad of ['Google', 'google,', 'google;evil', '../google', 'a b']) {
+      expect(() => loadWebIdentityConfig({ ...base, KF_WEB_IDP_HINTS: bad })).toThrow(
+        /KF_WEB_IDP_HINTS/,
+      );
+    }
+  });
+
   it('permits cleartext OIDC only when every endpoint is loopback dogfood', () => {
     expect(() =>
       loadWebIdentityConfig({

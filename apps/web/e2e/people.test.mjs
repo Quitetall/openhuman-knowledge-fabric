@@ -47,6 +47,22 @@ const ROLES = {
       ],
       includes: [{ inclusionId: 'i1', roleId: 'staff' }],
     },
+    {
+      // A team granted its documents one by one, as a need-to-know matrix grants them, with the
+      // reasons such a load records: the page counts them and lists them only on request.
+      roleId: 'av3000_programme',
+      description: 'The AV-3000 servo-valve programme team.',
+      templates: [1, 2, 3, 4, 5].map((n) =>
+        template(
+          'read',
+          `01900000-0000-7000-8000-0000000000c${String(n)}`,
+          `Test report ${String(n)} — Aero · essais/rapport_essai_${String(n)}.pdf`,
+          null,
+          `Need-to-know matrix VER-GOV-RIM-001: av3000_programme reads pdf:DOC-927dec0${String(n)}`,
+        ),
+      ),
+      includes: [],
+    },
   ],
 };
 
@@ -152,11 +168,18 @@ test(
         const roles = await page
           .locator('[data-role-preset]')
           .evaluateAll((nodes) => nodes.map((n) => n.innerText));
-        assert.equal(roles.length, 2);
+        assert.equal(roles.length, 3);
         assert.match(roles[0], /^Staff/);
         assert.match(roles[0], /Reads a record you cannot see, up to Company\./);
         assert.match(roles[1], /Why: Accepts the programme’s work/);
+        assert.match(roles[2], /^Av3000 programme/);
+        assert.match(roles[2], /Reads 5 records, up to the person’s own clearance\./);
+        const which = page.locator('[data-role-preset]').nth(2).locator('details');
+        assert.equal(await which.getAttribute('open'), null, 'the records wait to be asked for');
         assert.deepEqual(await houseRuleProblems(page), [], `/people/roles at ${at}`);
+        await which.locator('summary', { hasText: 'Which records, and why' }).click();
+        assert.equal(await which.locator('li').count(), 5);
+        assert.match(await which.innerText(), /Test report 1 — Aero/);
 
         // None to show is said, not an empty box.
         invitations = { format: 'kf-invitation-list-v1', invitations: [] };

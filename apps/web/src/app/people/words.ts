@@ -28,6 +28,60 @@ export function grantSentence(grant: RoleGrant): string {
   return `${verb} ${what}, ${ceilingWords(grant.classificationCeiling)}.`;
 }
 
+/** Up to this many grants of one kind are each said in a line; more are counted, and listed on request. */
+export const GRANTS_SAID_EACH = 3;
+
+/** A line on the roles page: one grant, or several of one kind counted together. */
+export type GrantLine =
+  | { readonly kind: 'one'; readonly sentence: string; readonly reason: string }
+  | {
+      readonly kind: 'many';
+      readonly sentence: string;
+      /** Each record by title, with why it was granted: shown only when asked for. */
+      readonly each: readonly { readonly title: string; readonly reason: string }[];
+    };
+
+/**
+ * A role's grants as lines a person reads. Organization-wide grants and up to GRANTS_SAID_EACH
+ * scoped grants of one kind (read or act, up to one classification) are said one by one; a role
+ * that reads hundreds of records one by one says how many, so the page is not a list of them.
+ */
+export function grantLines(grants: readonly RoleGrant[]): readonly GrantLine[] {
+  const lines: GrantLine[] = [];
+  const kinds = new Map<string, RoleGrant[]>();
+  for (const grant of grants) {
+    if (grant.organizationWide) {
+      lines.push({ kind: 'one', sentence: grantSentence(grant), reason: grant.reason });
+      continue;
+    }
+    const key = `${grant.capability}\u0000${grant.classificationCeiling ?? ''}`;
+    kinds.set(key, [...(kinds.get(key) ?? []), grant]);
+  }
+  for (const group of kinds.values()) {
+    if (group.length <= GRANTS_SAID_EACH) {
+      for (const grant of group) {
+        lines.push({ kind: 'one', sentence: grantSentence(grant), reason: grant.reason });
+      }
+      continue;
+    }
+    const first = group[0]!;
+    const verb = first.capability === 'act' ? 'Can act on' : 'Reads';
+    const unseen = group.filter((grant) => grant.scopeTitle === null).length;
+    const hidden =
+      unseen === 0
+        ? ''
+        : ` (${String(unseen)} of them ${unseen === 1 ? 'is' : 'are'} not yours to see)`;
+    lines.push({
+      kind: 'many',
+      sentence: `${verb} ${String(group.length)} records${hidden}, ${ceilingWords(first.classificationCeiling)}.`,
+      each: group
+        .filter((grant) => grant.scopeTitle !== null)
+        .map((grant) => ({ title: grant.scopeTitle!, reason: grant.reason })),
+    });
+  }
+  return lines;
+}
+
 /** The roles a role includes, by name, and so everything they grant: "Includes Staff and Engineer." */
 export function includesSentence(role: RolePreset): string | null {
   if (role.includes.length === 0) return null;
