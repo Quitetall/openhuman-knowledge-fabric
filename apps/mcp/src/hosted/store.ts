@@ -100,6 +100,16 @@ export interface ConnectionStore {
   ): Promise<T>;
 }
 
+/**
+ * The text the person's advisory lock is taken on. A JSON array, so no subject and client id pair
+ * can collide with another; and never a NUL separator, which PostgreSQL refuses in any text
+ * parameter ("invalid byte sequence for encoding UTF8: 0x00"): the first connection made on a
+ * live stack failed on it.
+ */
+export function personLockKey(subject: string, agentClientId: string): string {
+  return JSON.stringify(['kf-mcp-person', subject, agentClientId]);
+}
+
 export interface PersonOps {
   /**
    * End `previous` (if any) as replaced, make `next` the person's live delegation, and move every
@@ -260,9 +270,9 @@ export function pgConnectionStore(pool: Pool): ConnectionStore {
       return withTransaction(pool, async (tx) => {
         // One person's connections change one at a time: a transaction-scoped advisory lock on
         // the subject, taken before the live row is read, so two tabs cannot both find no live
-        // delegation and both make one.
+        // delegation and both make one. The key is `personLockKey`: PostgreSQL text holds no NUL.
         await tx.query(`select pg_advisory_xact_lock(hashtextextended($1, 47))`, [
-          `kf-mcp-person\0${subject}\0${agentClientId}`,
+          personLockKey(subject, agentClientId),
         ]);
         const row = await tx.maybeOne<DelegationRowDb>(
           `select ${DELEGATION_COLUMNS} from org.agent_delegation d

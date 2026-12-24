@@ -566,6 +566,18 @@ const ALLOWED: readonly Allowed[] = [
     line: "sha256: createHash('sha256').update(item.bytes).digest('hex'),",
     reason: 'raw bytes: a captured photo or voice note as stored, keying its ingest idempotency',
   },
+  {
+    path: 'apps/mcp/src/hosted/connection-token.ts',
+    line: "return createHash('sha256')",
+    reason:
+      'self-tagged: the stored verifier of a connection token (KF-ADR-0047), over kf-connection-token-v1 and a NUL before the id and the secret; compared in constant time, never recorded as evidence',
+  },
+  {
+    path: 'apps/web/src/app/assistants/connect/route.ts',
+    line: "code_challenge: createHash('sha256').update(verifier).digest('base64url'),",
+    reason:
+      'protocol: PKCE S256 code_challenge = BASE64URL(SHA256(code_verifier)), fixed by RFC 7636',
+  },
 ];
 
 /**

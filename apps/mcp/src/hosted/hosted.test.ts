@@ -36,14 +36,15 @@ import {
   type HostedLogEntry,
   type HostedServers,
 } from './server.js';
-import type {
-  Connection,
-  ConnectionStore,
-  Delegation,
-  DelegationUpdate,
-  NewConnection,
-  NewDelegation,
-  PersonOps,
+import {
+  personLockKey,
+  type Connection,
+  type ConnectionStore,
+  type Delegation,
+  type DelegationUpdate,
+  type NewConnection,
+  type NewDelegation,
+  type PersonOps,
 } from './store.js';
 
 const ORG = '0d4b7b8e-1c2f-4e0a-9d61-5f0a2b9c7e11';
@@ -355,6 +356,13 @@ describe('connection token', () => {
 });
 
 describe('sealing', () => {
+  it('takes the person’s lock on a key PostgreSQL accepts, one per person and client', () => {
+    // PostgreSQL refuses a NUL in any text parameter; the first live connection failed on one.
+    const key = personLockKey('d4c3b2a1-0000-4000-8000-000000000001', 'knowledge-fabric-mcp');
+    expect(key).not.toMatch(/\0/);
+    expect(personLockKey('a,b', 'c')).not.toBe(personLockKey('a', 'b,c'));
+  });
+
   it('opens only for the row it was sealed to, and refuses a tampered envelope', () => {
     const sealer = sealerFromKey(KEY);
     const binding = { delegationId: 'd-1', subject: PERSON };

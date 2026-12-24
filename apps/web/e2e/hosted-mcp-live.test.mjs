@@ -83,6 +83,32 @@ async function pageCounts(page) {
   return { total, withheld };
 }
 
+/**
+ * Wait for `wanted` after a round trip through the sign-in service, and when it does not come, say
+ * where the browser stopped and what the page said: a refusal the app states, or the heading of
+ * whatever page it is on. Never the address's query, which carries the sign-in state.
+ */
+async function arrived(page, wanted, what) {
+  const refusal = page.locator('[role="alert"]');
+  try {
+    await wanted.or(refusal).first().waitFor({ timeout: 45_000 });
+  } catch (error) {
+    const at = new URL(page.url());
+    const heading = await page
+      .locator('h1, #kc-page-title')
+      .first()
+      .textContent({ timeout: 1_000 })
+      .catch(() => null);
+    throw new Error(
+      `${what}: stopped at ${at.origin}${at.pathname} (${heading?.trim() ?? 'no heading'})`,
+      { cause: error },
+    );
+  }
+  if ((await wanted.count()) === 0) {
+    assert.fail(`${what}: the app refused it: ${(await refusal.first().textContent())?.trim()}`);
+  }
+}
+
 const CLAUDE_CODE =
   /^claude mcp add --transport http --scope user knowledge-fabric (\S+) --header "Authorization: Bearer (kfc_[A-Za-z0-9_-]+)"$/;
 
@@ -114,9 +140,8 @@ test(
       await form.waitFor();
       await form.locator('input[name="name"]').fill(name);
       await form.getByRole('button', { name: 'Make connection token' }).click();
-      await page.waitForURL(`${WEB}/assistants**`);
       const fresh = page.locator('[data-new-connection]');
-      await fresh.waitFor();
+      await arrived(page, fresh, 'making a connection');
       const token = await fresh.getAttribute('data-connection-token');
       const command = await fresh.getAttribute('data-claude-code-command');
       const desktop = JSON.parse((await fresh.getAttribute('data-claude-desktop-config')) ?? '{}');
