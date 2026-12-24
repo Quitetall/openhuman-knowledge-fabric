@@ -453,8 +453,9 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
+            e2e/capture-pdf-live.test.mjs \
             || status=$?
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 3
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 4
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

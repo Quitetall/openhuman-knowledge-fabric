@@ -813,14 +813,14 @@
 - doc:spec/part-IX-operations.md · spec · - · Operations · spec/part-IX-operations.md:1
 - S-84-the-platform-contract · section · - · 84. The platform contract · spec/part-IX-operations.md:9
 - S-85-host-requirements · section · - · 85. Host requirements · spec/part-IX-operations.md:25
-- S-86-release-and-promotion · section · - · 86. Release and promotion · spec/part-IX-operations.md:88
-- S-87-services-and-timers · section · - · 87. Services and timers · spec/part-IX-operations.md:112
-- S-88-backup-and-restore · section · - · 88. Backup and restore · spec/part-IX-operations.md:160
-- S-89-checkpoints · section · - · 89. Checkpoints · spec/part-IX-operations.md:222
-- S-90-readiness-and-alerting · section · - · 90. Readiness and alerting · spec/part-IX-operations.md:237
-- S-91-commissioning · section · - · 91. Commissioning · spec/part-IX-operations.md:246
-- S-92-threat-model · section · - · 92. Threat model · spec/part-IX-operations.md:297
-- S-93-what-operations-cannot-supply · section · - · 93. What operations cannot supply · spec/part-IX-operations.md:321
+- S-86-release-and-promotion · section · - · 86. Release and promotion · spec/part-IX-operations.md:94
+- S-87-services-and-timers · section · - · 87. Services and timers · spec/part-IX-operations.md:118
+- S-88-backup-and-restore · section · - · 88. Backup and restore · spec/part-IX-operations.md:166
+- S-89-checkpoints · section · - · 89. Checkpoints · spec/part-IX-operations.md:228
+- S-90-readiness-and-alerting · section · - · 90. Readiness and alerting · spec/part-IX-operations.md:243
+- S-91-commissioning · section · - · 91. Commissioning · spec/part-IX-operations.md:252
+- S-92-threat-model · section · - · 92. Threat model · spec/part-IX-operations.md:303
+- S-93-what-operations-cannot-supply · section · - · 93. What operations cannot supply · spec/part-IX-operations.md:327
 
 ## spec/part-V-content-documents-and-preservation.md
 > Content, documents and preservation, from docs/sas/KF_Software_Architecture_Specification.md.
