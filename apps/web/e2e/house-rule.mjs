@@ -13,7 +13,9 @@
  *   a raw id          a UUID, in any case
  *   a digest          a run of 8 or more lower-case hex characters holding a digit and a letter
  *                     (a sha256, a short digest, the first 8 characters of an id)
- *   a code            a snake_case token (`controlled_document`, `role:technical_authority`)
+ *   a code            a snake_case token (`controlled_document`, `role:technical_authority`),
+ *                     except inside a file's name (`uk_01/nadcap_certificate_2024.pdf`): a
+ *                     person named that file, and a record's title may carry it
  *   an error          `Error:` or `TypeError:` and the like, or a stack frame (`at f (file:1:2)`)
  *   a data dump       JSON: an object or array whose first member is a quoted key
  * and, separately, sideways scrolling at the viewport's width.
@@ -75,12 +77,23 @@ export async function visibleText(page) {
     return parts.join('\n');
   });
 }
-
 /** How many distinct offences of one kind are quoted from one page. */
 const MAX_EACH = 5;
 
-/** Each distinct offence in `text`, up to MAX_EACH of a kind, with a short excerpt around it. */
+/** The end of a file's name: what a person saves a document, sheet, picture or mail as. */
+const FILE_NAME =
+  /\.(?:pdf|docx?|xlsx?|pptx?|odt|ods|rtf|txt|md|csv|json|xml|html?|png|jpe?g|gif|svg|zip|eml|msg)$/i;
 
+/** Whether the match at `index` is part of a file's name: the word around it ends like one. */
+function inFileName(text, index, length) {
+  let start = index;
+  while (start > 0 && !/\s/u.test(text[start - 1])) start -= 1;
+  let end = index + length;
+  while (end < text.length && !/\s/u.test(text[end])) end += 1;
+  return FILE_NAME.test(text.slice(start, end).replace(/[,.;:!?)\]]+$/u, ''));
+}
+
+/** Each distinct offence in `text`, up to MAX_EACH of a kind, with a short excerpt around it. */
 export function offencesIn(text) {
   const found = [];
   for (const { name, pattern } of OFFENCES) {
@@ -92,6 +105,7 @@ export function offencesIn(text) {
     );
     for (const match of text.matchAll(every)) {
       if (seen.has(match[0])) continue;
+      if (name === 'a code' && inFileName(text, match.index, match[0].length)) continue;
       seen.add(match[0]);
       const start = Math.max(0, match.index - 30);
       const excerpt = text
