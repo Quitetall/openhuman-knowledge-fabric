@@ -1524,7 +1524,14 @@ test(
       assert.equal(await noOverflow(), true, '/agent must not scroll sideways on a phone');
       await page.getByLabel(/Ask, or say/).fill('What did the bench rail measure?');
       await page.getByRole('button', { name: 'Ask' }).click();
-      await assert.doesNotReject(() => page.getByText(/LAMU on this host/).waitFor());
+      // The backend is named in the words a person reads (answers-setting.ts answeredBy), and the
+      // kind is on the element for a test to read: the stand-in LAMU on loopback is `on_host`.
+      await assert.doesNotReject(() =>
+        page
+          .locator('[data-backend="on_host"]')
+          .filter({ hasText: /^Answered on this computer$/ })
+          .waitFor(),
+      );
       await assert.doesNotReject(() =>
         page.getByRole('link', { name: '[1] Bench rail measured at 3.31 V' }).waitFor(),
       );
@@ -1584,7 +1591,12 @@ test(
           )
           .waitFor(),
       );
-      await assert.doesNotReject(() => homeAnswer.getByText(/running on this server/).waitFor());
+      await assert.doesNotReject(() =>
+        homeAnswer
+          .locator('[data-backend="on_host"]')
+          .filter({ hasText: /^Answered on this computer\.$/ })
+          .waitFor(),
+      );
       assert.equal(lamuRequests.length, lamuBefore + 1, 'one question, one model turn');
       const preview = page.locator('[data-list="preview"]');
       await assert.doesNotReject(() =>
