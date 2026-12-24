@@ -178,7 +178,9 @@ Get the browser once with `pnpm --filter @kf/web exec playwright-core install ch
 **Mocked** suites serve their own OIDC provider, API and model from the test process and build and
 start this application themselves (`next build` into `.next-e2e-<pid>`, then `next start`), so
 they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `experience`,
-`gestures-capture`, `joining` and `work-items`. Build the workspace packages they import once, then
+`gestures-capture`, `joining`, `pages` (the pages held to the owner's rule) and `work-items`.
+`house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a raw id, a
+digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be reported. Build the workspace packages they import once, then
 run them all or one:
 
 ```sh
@@ -199,6 +201,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `experience-live` | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                       |
 | `multi-org-live`  | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
 | `agent-live`      | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header) |
+| `done-when-live`  | `KF_DONE_WHEN_LIVE=1`  | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule    |
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the

@@ -9,10 +9,13 @@
 //   /ml/runs     the runs, each a link to its page; nothing to type unless there are none
 //   /projects/…  who did each change by name, what they did in words; ids and digests on request
 //
+// One production build serves every test here (before/after); a page's fixture answers are its
+// entries in `routes`.
+//
 // Run with the other browser tests: `pnpm --filter @kf/web test:browser`.
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import { startWeb } from './harness.mjs';
 import { houseRuleProblems } from './house-rule.mjs';
 
@@ -110,159 +113,174 @@ const RUNS = [
   },
 ];
 
-test(
-  'Service status, Search, Model training runs and a project keep the house rule',
-  { timeout: 900_000 },
-  async () => {
-    let runs = RUNS;
-    const searches = [];
-    const h = await startWeb({
-      api: async (_request, url) => {
-        if (url.pathname === '/api/readiness') return { status: 200, body: readiness() };
-        if (url.pathname === '/api/documents') return { body: { documents: [] } };
-        if (url.pathname === '/api/ml/runs') {
-          return { body: { format: 'kf-ml-run-list-v1', runs, more: false } };
-        }
-        if (url.pathname === `/api/projects/${PROJECT_ID}`) return { body: project };
-        if (url.pathname === `/api/objects/${PROJECT_ID}/history`) {
-          return {
-            body: {
-              objectId: PROJECT_ID,
-              events: [
-                event(1, 'create_project', ACTOR_ID, 'Hélène Daubrac', null),
-                event(2, 'start_project', HIDDEN_ACTOR_ID, null, 'Kick-off held on site.'),
-              ],
-            },
-          };
-        }
-        if (url.pathname === `/api/objects/${PROJECT_ID}/available-actions`) {
-          return {
-            body: {
-              objectId: PROJECT_ID,
-              objectType: 'project',
-              state: 'in_progress',
-              actions: [],
-            },
-          };
-        }
-        if (url.pathname === '/api/search') {
-          searches.push(Object.fromEntries(url.searchParams));
-          return {
-            body: {
-              ranked: { ranking: 'kf.fused.rrf.v2(k=60)', hits: [] },
-              lexical: {
-                ranking: 'kf.lexical',
-                exhaustive: true,
-                total: 0,
-                complete: true,
-                hits: [],
-              },
-              withheld: [],
-              withheldCount: 0,
-              hits: [],
-            },
-          };
-        }
-        return undefined;
+const fixture = { runs: RUNS, searches: [] };
+
+/**
+ * The fixture API, by path. One production build serves every test in this file (a build is the
+ * slow part), so each page's answers are registered here, beside the others.
+ */
+const routes = new Map([
+  ['/api/readiness', () => ({ status: 200, body: readiness() })],
+  ['/api/documents', () => ({ body: { documents: [] } })],
+  [
+    '/api/ml/runs',
+    () => ({ body: { format: 'kf-ml-run-list-v1', runs: fixture.runs, more: false } }),
+  ],
+  [`/api/projects/${PROJECT_ID}`, () => ({ body: project })],
+  [
+    `/api/objects/${PROJECT_ID}/history`,
+    () => ({
+      body: {
+        objectId: PROJECT_ID,
+        events: [
+          event(1, 'create_project', ACTOR_ID, 'Hélène Daubrac', null),
+          event(2, 'start_project', HIDDEN_ACTOR_ID, null, 'Kick-off held on site.'),
+        ],
       },
+    }),
+  ],
+  [
+    `/api/objects/${PROJECT_ID}/available-actions`,
+    () => ({
+      body: { objectId: PROJECT_ID, objectType: 'project', state: 'in_progress', actions: [] },
+    }),
+  ],
+  [
+    '/api/search',
+    (_request, url) => {
+      fixture.searches.push(Object.fromEntries(url.searchParams));
+      return {
+        body: {
+          ranked: { ranking: 'kf.fused.rrf.v2(k=60)', hits: [] },
+          lexical: { ranking: 'kf.lexical', exhaustive: true, total: 0, complete: true, hits: [] },
+          withheld: [],
+          withheldCount: 0,
+          hits: [],
+        },
+      };
+    },
+  ],
+]);
+
+let h;
+
+before(
+  async () => {
+    h = await startWeb({
+      api: async (request, url, body) => routes.get(url.pathname)?.(request, url, body),
     });
+  },
+  { timeout: 900_000 },
+);
+
+after(async () => {
+  await h?.close();
+});
+
+/** Run `check` at 390 px and at desktop width, each on a fresh signed-in page. */
+async function atEveryWidth(check) {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 900 },
+  ]) {
+    const page = await h.page(viewport);
     try {
-      for (const viewport of [
-        { width: 390, height: 844 },
-        { width: 1280, height: 900 },
-      ]) {
-        const at = `${viewport.width} px`;
-        const page = await h.page(viewport);
-
-        // Service status: four answers, in words, and the check list on request.
-        await page.goto(`${h.webOrigin}/status`);
-        const facts = await page
-          .locator('[data-host-facts] [data-fact]')
-          .evaluateAll((nodes) =>
-            nodes.map((n) => [n.dataset.fact, n.dataset.verdict, n.innerText]),
-          );
-        assert.deepEqual(
-          facts.map(([fact, verdict]) => [fact, verdict]),
-          [
-            ['working', 'good'],
-            ['backup', 'good'],
-            ['checkpoint', 'good'],
-            ['search', 'good'],
-          ],
-        );
-        assert.match(facts[1][2], /Finished 37 minutes ago/);
-        assert.match(facts[2][2], /2 hours ago/);
-        assert.match(facts[3][2], /every record can be found/);
-        assert.equal(await page.locator('[data-every-check]').getAttribute('open'), null);
-        assert.deepEqual(await houseRuleProblems(page), [], `/status at ${at}`);
-        // Asked for, the checks are listed by name; what each found is one more request away.
-        await page.locator('[data-every-check] > summary').click();
-        assert.equal(await page.locator('[data-check="backup_freshness"]').count(), 1);
-        assert.deepEqual(await houseRuleProblems(page), [], `/status, checks open, at ${at}`);
-
-        // Search: the kind and the state are picked, and the state follows the kind.
-        await page.goto(`${h.webOrigin}/search`);
-        const kind = page.locator('select[data-filter="kind"]');
-        const state = page.locator('select[data-filter="state"]');
-        assert.equal(await kind.count(), 1);
-        assert.equal(await page.locator('input[name="objectType"]').count(), 0);
-        assert.ok((await kind.locator('option').allTextContents()).includes('Controlled Document'));
-        assert.deepEqual(await houseRuleProblems(page), [], `/search at ${at}`);
-        await page.goto(`${h.webOrigin}/search?q=torque&objectType=capa`);
-        assert.deepEqual(await state.locator('option').allTextContents(), [
-          'Any state',
-          'Cancelled',
-          'Closed',
-          'Effectiveness check',
-          'Implementing',
-          'Open',
-          'Plan approved',
-        ]);
-        await state.selectOption({ label: 'Plan approved' });
-        await page.getByRole('button', { name: 'Search', exact: true }).click();
-        await page.waitForURL(/lifecycleState=plan_approved/);
-        assert.equal(searches.at(-1)?.q, 'torque');
-        assert.deepEqual(await houseRuleProblems(page), [], `/search with results at ${at}`);
-
-        // Model training runs: a list of links, not a form to fill from memory.
-        runs = RUNS;
-        await page.goto(`${h.webOrigin}/ml/runs`);
-        const link = page.getByRole('link', { name: 'training-run:encoder-2026-08' });
-        assert.equal(
-          await link.getAttribute('href'),
-          '/ml/runs/training-run%3Aencoder-2026-08/revisions/r02',
-        );
-        assert.equal(await page.getByLabel('Run authority').isVisible(), false);
-        assert.deepEqual(await houseRuleProblems(page), [], `/ml/runs at ${at}`);
-        runs = [];
-        await page.goto(`${h.webOrigin}/ml/runs`);
-        await page.locator('[data-ml-runs="none"]').waitFor();
-        assert.equal(await page.getByLabel('Run authority').isVisible(), true);
-        assert.deepEqual(await houseRuleProblems(page), [], `/ml/runs, none, at ${at}`);
-
-        // A project: names and words in the history; the id and digests on request.
-        await page.goto(`${h.webOrigin}/projects/${PROJECT_ID}`);
-        const rows = await page
-          .locator('table[aria-label="Project history"] tbody tr')
-          .evaluateAll((trs) => trs.map((tr) => [...tr.cells].slice(1).map((c) => c.innerText)));
-        assert.deepEqual(rows, [
-          ['Create project', 'Hélène Daubrac'],
-          ['Start project\nKick-off held on site.', 'Someone whose name you cannot see'],
-        ]);
-        assert.deepEqual(await houseRuleProblems(page), [], `/projects/… at ${at}`);
-        await page.getByText('Technical details', { exact: true }).click();
-        assert.match(
-          await page.locator('details.kf-technical').innerText(),
-          new RegExp(PROJECT_ID),
-        );
-
-        await page.context().close();
-      }
+      await check(page, `${viewport.width} px`);
     } catch (error) {
       error.message = `${error.message}\n--- next logs ---\n${h.logs().slice(-3000)}`;
       throw error;
     } finally {
-      await h.close();
+      await page.context().close();
     }
-  },
-);
+  }
+}
+
+test('Service status answers in words, and lists its checks only on request', async () => {
+  await atEveryWidth(async (page, at) => {
+    await page.goto(`${h.webOrigin}/status`);
+    const facts = await page
+      .locator('[data-host-facts] [data-fact]')
+      .evaluateAll((nodes) => nodes.map((n) => [n.dataset.fact, n.dataset.verdict, n.innerText]));
+    assert.deepEqual(
+      facts.map(([fact, verdict]) => [fact, verdict]),
+      [
+        ['working', 'good'],
+        ['backup', 'good'],
+        ['checkpoint', 'good'],
+        ['search', 'good'],
+      ],
+    );
+    assert.match(facts[1][2], /Finished 37 minutes ago/);
+    assert.match(facts[2][2], /2 hours ago/);
+    assert.match(facts[3][2], /every record can be found/);
+    assert.equal(await page.locator('[data-every-check]').getAttribute('open'), null);
+    assert.deepEqual(await houseRuleProblems(page), [], `/status at ${at}`);
+    // Asked for, the checks are listed by name; what each found is one more request away.
+    await page.locator('[data-every-check] > summary').click();
+    assert.equal(await page.locator('[data-check="backup_freshness"]').count(), 1);
+    assert.deepEqual(await houseRuleProblems(page), [], `/status, checks open, at ${at}`);
+  });
+});
+
+test('Search picks its kind and state from lists, never typed codes', async () => {
+  await atEveryWidth(async (page, at) => {
+    await page.goto(`${h.webOrigin}/search`);
+    const kind = page.locator('select[data-filter="kind"]');
+    const state = page.locator('select[data-filter="state"]');
+    assert.equal(await kind.count(), 1);
+    assert.equal(await page.locator('input[name="objectType"]').count(), 0);
+    assert.ok((await kind.locator('option').allTextContents()).includes('Controlled Document'));
+    assert.deepEqual(await houseRuleProblems(page), [], `/search at ${at}`);
+    await page.goto(`${h.webOrigin}/search?q=torque&objectType=capa`);
+    assert.deepEqual(await state.locator('option').allTextContents(), [
+      'Any state',
+      'Cancelled',
+      'Closed',
+      'Effectiveness check',
+      'Implementing',
+      'Open',
+      'Plan approved',
+    ]);
+    await state.selectOption({ label: 'Plan approved' });
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.waitForURL(/lifecycleState=plan_approved/);
+    assert.equal(fixture.searches.at(-1)?.q, 'torque');
+    assert.deepEqual(await houseRuleProblems(page), [], `/search with results at ${at}`);
+  });
+});
+
+test('Model training runs lists the runs as links, not a form to fill from memory', async () => {
+  await atEveryWidth(async (page, at) => {
+    fixture.runs = RUNS;
+    await page.goto(`${h.webOrigin}/ml/runs`);
+    const link = page.getByRole('link', { name: 'training-run:encoder-2026-08' });
+    assert.equal(
+      await link.getAttribute('href'),
+      '/ml/runs/training-run%3Aencoder-2026-08/revisions/r02',
+    );
+    assert.equal(await page.getByLabel('Run authority').isVisible(), false);
+    assert.deepEqual(await houseRuleProblems(page), [], `/ml/runs at ${at}`);
+    fixture.runs = [];
+    await page.goto(`${h.webOrigin}/ml/runs`);
+    await page.locator('[data-ml-runs="none"]').waitFor();
+    assert.equal(await page.getByLabel('Run authority').isVisible(), true);
+    assert.deepEqual(await houseRuleProblems(page), [], `/ml/runs, none, at ${at}`);
+    fixture.runs = RUNS;
+  });
+});
+
+test('A project names who did what, in words; its id and digests wait under Technical details', async () => {
+  await atEveryWidth(async (page, at) => {
+    await page.goto(`${h.webOrigin}/projects/${PROJECT_ID}`);
+    const rows = await page
+      .locator('table[aria-label="Project history"] tbody tr')
+      .evaluateAll((trs) => trs.map((tr) => [...tr.cells].slice(1).map((c) => c.innerText)));
+    assert.deepEqual(rows, [
+      ['Create project', 'Hélène Daubrac'],
+      ['Start project\nKick-off held on site.', 'Someone whose name you cannot see'],
+    ]);
+    assert.deepEqual(await houseRuleProblems(page), [], `/projects/… at ${at}`);
+    await page.getByText('Technical details', { exact: true }).click();
+    assert.match(await page.locator('details.kf-technical').innerText(), new RegExp(PROJECT_ID));
+  });
+});
