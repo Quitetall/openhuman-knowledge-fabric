@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { forgetNewConnection } from './actions';
 
 /**
  * The connection token, shown once. As soon as this is drawn the cookie that carried it is
@@ -23,8 +22,9 @@ export function NewConnection({
   const [said, setSaid] = useState('');
   const [forgotten, setForgotten] = useState(false);
   useEffect(() => {
-    forgetNewConnection().then(
-      () => setForgotten(true),
+    // A fetch, not a server action: see ./forget/route.ts.
+    fetch('/assistants/forget', { method: 'POST', credentials: 'same-origin' }).then(
+      (response) => setForgotten(response.ok),
       () => undefined,
     );
   }, []);

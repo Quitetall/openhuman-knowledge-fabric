@@ -89,7 +89,9 @@ async function pageCounts(page) {
  * whatever page it is on. Never the address's query, which carries the sign-in state.
  */
 async function arrived(page, wanted, what) {
-  const refusal = page.locator('[role="alert"]');
+  // The page's own refusal, inside <main>: Next.js's route announcer is an empty role="alert"
+  // outside it.
+  const refusal = page.locator('main [role="alert"]');
   try {
     await wanted.or(refusal).first().waitFor({ timeout: 45_000 });
   } catch (error) {
@@ -105,7 +107,8 @@ async function arrived(page, wanted, what) {
     );
   }
   if ((await wanted.count()) === 0) {
-    assert.fail(`${what}: the app refused it: ${(await refusal.first().textContent())?.trim()}`);
+    const said = (await refusal.allTextContents()).map((text) => text.trim()).join(' / ');
+    assert.fail(`${what}: the app refused it: ${said}`);
   }
 }
 
@@ -142,6 +145,9 @@ test(
       await form.getByRole('button', { name: 'Make connection token' }).click();
       const fresh = page.locator('[data-new-connection]');
       await arrived(page, fresh, 'making a connection');
+      // The page clears the cookie that carried the token, and the token stays on screen for the
+      // person to copy: clearing it with a server action re-rendered the page without it.
+      await page.locator('[data-new-connection][data-forgotten]').waitFor();
       // What the person copies: the text the page shows.
       const shown = async (selector) =>
         ((await fresh.locator(selector).textContent()) ?? '').trim();
@@ -158,9 +164,7 @@ test(
       assert.ok(bridge?.args?.includes(url), 'the Claude Desktop setup names the same address');
       assert.ok(bridge?.env?.KF_AUTH_HEADER === `Bearer ${token}`, 'and carries the token in env');
 
-      // Shown once: once the page has cleared the cookie that carried it, a reload lists the
-      // connection and no longer holds the token.
-      await page.locator('[data-new-connection][data-forgotten]').waitFor();
+      // Shown once: the cookie cleared, a reload lists the connection and no longer holds the token.
       await page.reload();
       const row = page.locator('tr[data-connection]', { hasText: name });
       await row.waitFor();

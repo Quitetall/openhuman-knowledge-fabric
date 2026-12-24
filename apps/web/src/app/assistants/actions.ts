@@ -1,11 +1,9 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { NEW_CONNECTION_COOKIE } from '../../lib/auth';
 import { loadAssistantConfig } from '../../lib/assistants/config';
 import { AssistantServiceError, revokeConnection } from '../../lib/assistants/manage';
-import { currentWebSession, webCaller } from '../../lib/session';
+import { webCaller } from '../../lib/session';
 
 /**
  * Revoke one of the signed-in person's connections. kf-mcp checks it is theirs (the access token
@@ -29,17 +27,4 @@ export async function revoke(form: FormData): Promise<void> {
   }
   const words = `Revoked${typeof name === 'string' && name !== '' ? ` “${name}”` : ''}. It stops working at once.`;
   redirect(`/assistants?${new URLSearchParams({ done: words }).toString()}`);
-}
-
-/** The new token has been shown: forget it, so it is never shown again. */
-export async function forgetNewConnection(): Promise<void> {
-  const session = await currentWebSession();
-  if (session === undefined) return;
-  (await cookies()).set(NEW_CONNECTION_COOKIE, '', {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    path: '/',
-    expires: new Date(0),
-  });
 }
