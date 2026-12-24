@@ -9,7 +9,9 @@
  * file opens as its record, and choosing the folder again answers all three "already here", so a
  * rerun adds nothing. The mocked browser test (add-folder.test.mjs) covers the failure and retry.
  *
- * It adds two small text files to the fixture each time it runs; they are records like any other.
+ * It adds two small public text files to the fixture each time it runs; they are records like any
+ * other. They are public because the person adding them must be able to read them: "already here"
+ * names only a record its sender may read.
  * Passwords are read from the personas file and typed into Keycloak's form; they are never logged
  * or put in an assertion message.
  */
@@ -119,6 +121,9 @@ test(
       const { context, page } = await signIn(browser, PERSONA, password(PERSONA));
       await page.goto(`${WEB}/add`);
       await page.getByRole('heading', { name: 'Add files' }).waitFor();
+      // Youssef reads organization-wide only up to public. A record he may not read is never
+      // named back to him, so at the form's default (internal) the copy would be added again.
+      await page.locator('select[name="classification"]').selectOption('public');
       await page.locator('input[name="folder"]').setInputFiles(top);
       await page.locator('[data-add-status="waiting"]').first().waitFor();
       assert.match(await page.locator('[data-add-notice]').innerText(), /1 hidden or system item/);
