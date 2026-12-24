@@ -129,7 +129,13 @@ async function plainWords(page, what) {
   assert.doesNotMatch(text, /\b[a-z]+_[a-z_]+\b/, `${what} shows a snake_case name:\n${text}`);
   assert.doesNotMatch(text, /[0-9a-f]{8}-[0-9a-f]{4}-/i, `${what} shows an identifier:\n${text}`);
   assert.doesNotMatch(text, /[0-9a-f]{40,}/i, `${what} shows a digest:\n${text}`);
-  assert.doesNotMatch(text, /\(\w+\)$/m, `${what} shows a code in brackets:\n${text}`);
+  // The refusal codes the rows carry, one word or several, never appear in their words.
+  const codes = await page
+    .locator('[data-refusal]')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-refusal')));
+  for (const code of codes) {
+    assert.ok(!text.includes(code), `${what} shows the code ${code}:\n${text}`);
+  }
 }
 
 /** A folder on disk, as a person would have it, with an operating system's litter in it. */
