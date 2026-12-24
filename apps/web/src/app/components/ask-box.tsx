@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { AI_ANSWERS_PATH } from '../../lib/agent/answers-setting';
+import { AskButtons, AskNote } from './device-ask';
 import { MeaningSwitch } from './meaning-switch';
 
 /**
@@ -8,6 +7,9 @@ import { MeaningSwitch } from './meaning-switch';
  * A plain GET form back to Home, so it works without script and a question is an address. "Ask"
  * is offered only when this deployment has a model to answer with; "Search" always is. Pressing
  * Enter uses the first button, so Enter asks when asking is possible and searches otherwise.
+ *
+ * With a model saved on this device (ADR 0046), "Ask" is offered here too and the question is
+ * answered by it (`device-ask.tsx`, `device-answer.tsx`).
  *
  * The "Search by meaning" switch chooses which list of records is shown under the box; it does not
  * change how a question is answered. Flipping it re-runs the page in the mode it is in.
@@ -47,41 +49,13 @@ export function AskBox({
           className="kf-control kf-control-large"
           autoComplete="off"
         />
-        <div className="kf-askbox-actions">
-          {canAsk ? (
-            <button
-              type="submit"
-              name="mode"
-              value="ask"
-              className="kf-button kf-button-primary kf-button-large"
-            >
-              Ask
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            name="mode"
-            value="search"
-            className={`kf-button kf-button-large${canAsk ? '' : ' kf-button-primary'}`}
-          >
-            Search
-          </button>
-        </div>
+        <AskButtons canAsk={canAsk} />
         <MeaningSwitch
           on={meaning}
           submitter={`button[name="mode"][value="${canAsk && mode === 'ask' ? 'ask' : 'search'}"]`}
         />
       </form>
-      <p className="kf-askbox-note">
-        {canAsk ? (
-          'Answers come only from records you can see, and list their sources.'
-        ) : (
-          <>
-            Written answers aren’t set up here yet; Search finds every record you can see.{' '}
-            <Link href={AI_ANSWERS_PATH}>Turn on AI answers</Link>
-          </>
-        )}
-      </p>
+      <AskNote canAsk={canAsk} />
     </section>
   );
 }

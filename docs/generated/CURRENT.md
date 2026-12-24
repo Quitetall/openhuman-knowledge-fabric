@@ -20,7 +20,7 @@ No SAS revision is recorded; nothing is normative by record.
 
 ## Decisions
 
-35 accepted decision(s), expanded; 8 proposed, one line each.
+35 accepted decision(s), expanded; 9 proposed, one line each.
 
 ### KF-ADR-0001 — ADR KF-0001: R01 schema pack — five defects and their corrections
 
@@ -4613,6 +4613,7 @@ computed at query time, so a revoked grant is reflected immediately.
 - [KF-ADR-0042](../../docs/decisions/atoms/KF-ADR-0042-alerts-are-routed-to-destinations-through-adapters.md) — ADR KF-0042: Alerts are routed to destinations through adapters
 - [KF-ADR-0043](../../docs/decisions/atoms/KF-ADR-0043-continuous-archiving-goes-off-site.md) — ADR KF-0043: Continuous archiving goes off-site, and the recovery point counts it
 - [KF-ADR-0044](../../docs/decisions/atoms/KF-ADR-0044-a-work-item-is-filed-in-one-act-and-closed-with-evidence.md) — ADR KF-0044: A work item is filed on a list in one act, and closed with what someone else can re-check
+- [KF-ADR-0046](../../docs/decisions/atoms/KF-ADR-0046-ask-is-answered-on-the-readers-own-computer.md) — ADR KF-0046: Ask is answered on the reader's own computer, by the model they run there
 - [KF-ADR-0048](../../docs/decisions/atoms/KF-ADR-0048-google-signs-in-an-existing-account-and-never-makes-one.md) — ADR KF-0048: Google signs a person in to the account they already have, and never makes one
 
 ## Roadmap
@@ -7250,4 +7251,4 @@ Every command here has been judged by the act's dry run (`war sign <target> --dr
 | authorize | KF-WAR-0007 | `war sign KF-WAR-0007` | would record | revision 1 awaits authorization |
 | authorize | KF-WAR-0008 | `war sign KF-WAR-0008` | would record | revision 1 awaits authorization |
 | authorize | KF-WAR-0009 | `war sign KF-WAR-0009` | would record | revision 1 awaits authorization |
-| accept | specification | `war sign spec` | would record | 315 of 315 specification record(s) await acceptance (0 edited since accepted, 315 new) |
+| accept | specification | `war sign spec` | would record | 318 of 318 specification record(s) await acceptance (0 edited since accepted, 318 new) |

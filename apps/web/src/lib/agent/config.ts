@@ -13,7 +13,8 @@
  *                                through their OpenAI-compatible Chat Completions endpoint)
  *   KF_AGENT_PROVIDER_KEY_FILE   the provider's API key, an owner-only file; never an environment
  *                                variable (KF-WAR-0006 work order 3)
- *   KF_AGENT_PROVIDER_MODEL      anthropic: `claude-opus-5-5` (default) or `claude-sonnet-5`;
+ *   KF_AGENT_PROVIDER_MODEL      anthropic: `claude-opus-5-6` (default), `claude-sonnet-5-6`,
+ *                                `claude-haiku-5-5`, or the earlier `claude-opus-5-5`, `claude-sonnet-5`;
  *                                openai_compatible: the endpoint's model name (required)
  *   KF_AGENT_PROVIDER_BASE_URL   anthropic: the Messages API's origin (default the provider's own);
  *                                openai_compatible: the base before `/chat/completions` (required).
@@ -34,6 +35,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import {
   AnthropicTransport,
+  DEFAULT_PROVIDER_MODEL,
   LamuBackend,
   OpenAICompatibleTransport,
   PROVIDER_MODELS,
@@ -108,7 +110,7 @@ export function loadAgentConfig(env: Environment = process.env): AgentConfig {
     }
     const baseURL = optional(env, 'KF_AGENT_PROVIDER_BASE_URL');
     if (provider === 'anthropic') {
-      const model = optional(env, 'KF_AGENT_PROVIDER_MODEL') ?? 'claude-opus-5-5';
+      const model = optional(env, 'KF_AGENT_PROVIDER_MODEL') ?? DEFAULT_PROVIDER_MODEL;
       if (!(PROVIDER_MODELS as readonly string[]).includes(model)) {
         throw new Error(`KF_AGENT_PROVIDER_MODEL must be one of ${PROVIDER_MODELS.join(', ')}`);
       }

@@ -324,12 +324,17 @@ beforeAll(async () => {
   await runDeclareAgent(h.adminPool, plan.decision);
 
   app = Fastify({ logger: false });
-  // As app.ts answers it: a principal the database refused to bind is out of scope, and absent.
-  app.setErrorHandler((error, _request, reply) =>
-    (error as unknown) instanceof PrincipalRefused
-      ? reply.code(404).send({ error: 'not_found' })
-      : reply.code(500).send({ error: 'internal_error' }),
-  );
+  // As app.ts answers it: a principal the database refused to bind is out of scope, and absent;
+  // a request the route's schema refuses is the client's error, with its own status.
+  app.setErrorHandler((error, _request, reply) => {
+    if ((error as unknown) instanceof PrincipalRefused) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    const status = (error as { statusCode?: unknown }).statusCode;
+    return typeof status === 'number' && status >= 400 && status < 500
+      ? reply.code(status).send({ error: 'bad_request' })
+      : reply.code(500).send({ error: 'internal_error' });
+  });
   const semantic: Pick<SemanticRetrieval, 'rank'> = {
     async rank(run, query) {
       let ids = engineIds;
@@ -883,6 +888,71 @@ describe('an agent acting for a person is recorded by the database', () => {
       AGENT,
       null,
     ]);
+  });
+});
+
+describe('a turn for the reader’s own computer says so on every disclosure (ADR 0046)', () => {
+  const recipientsSince = (since: Date) =>
+    withTransaction(h.adminPool, (tx) =>
+      tx.query<{ operation: string; refusal: string | null; model_recipient: string | null }>(
+        `select operation, refusal, model_recipient from search.context_disclosure
+          where recorded_at >= $1 order by recorded_at, id`,
+        [since],
+      ),
+    );
+
+  it('records reader_device on the retrieval, the reads and a refusal, and nothing when unsaid', async () => {
+    const note = await attachText(
+      'context-reader-device',
+      'For the reader’s own model.\n',
+      'internal',
+    );
+    await compile(performer());
+    engineIds = [note];
+    const since = await now();
+    who = performer();
+    const retrieved = await app.inject({
+      method: 'POST',
+      url: '/context-source/retrieve',
+      payload: { query: 'context source probe', limit: 10, modelRecipient: 'reader_device' },
+    });
+    const [reference] = referencesOf(retrieved);
+    expect(
+      (await read(performer(), { ...reference, modelRecipient: 'reader_device' })).statusCode,
+    ).toBe(200);
+    // The same read, unsaid: LAMU's compiler and the server-side turn send no recipient.
+    expect((await read(performer(), reference)).statusCode).toBe(200);
+    const missing = await read(performer(), {
+      ...reference,
+      record: randomUUID(),
+      modelRecipient: 'reader_device',
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(await recipientsSince(since)).toEqual([
+      { operation: 'retrieve', refusal: null, model_recipient: 'reader_device' },
+      { operation: 'read', refusal: null, model_recipient: 'reader_device' },
+      { operation: 'read', refusal: null, model_recipient: null },
+      { operation: 'read', refusal: 'KF-CTX-001', model_recipient: 'reader_device' },
+    ]);
+  });
+
+  it('accepts no other recipient, at the route or at the seam', async () => {
+    who = performer();
+    const routed = await app.inject({
+      method: 'POST',
+      url: '/context-source/retrieve',
+      payload: { query: 'context source probe', limit: 10, modelRecipient: 'provider' },
+    });
+    expect(routed.statusCode).toBe(400);
+    await expect(
+      withTransaction(h.pool, async (tx) => {
+        await bindReader(tx, f, f.performerId);
+        return tx.query(
+          'select search.record_context_disclosure($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+          ['read', 'KF-CTX-001', null, null, null, null, null, null, null, 'provider'],
+        );
+      }),
+    ).rejects.toThrow(/not one a disclosure records/u);
   });
 });
 

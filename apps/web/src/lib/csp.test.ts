@@ -36,7 +36,16 @@ describe('contentSecurityPolicy', () => {
 
   it('plays back a recorded voice note from the page, and media from nowhere else', () => {
     expect(production.get('media-src')).toBe("'self' blob:");
-    expect(production.get('connect-src')).toBe("'self'");
+  });
+
+  it('connects to this site and to the reader’s own computer only (ADR 0046)', () => {
+    // The loopback names, any port: the reader's model. No LAN range, no other host, no wildcard.
+    expect(production.get('connect-src')).toBe(
+      "'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*",
+    );
+    for (const source of (production.get('connect-src') ?? '').split(' ').slice(1)) {
+      expect(new URL(source.replace(':*', ':1')).hostname).toMatch(/^(?:127\.0\.0\.1|localhost)$/u);
+    }
   });
 
   it('lets sign-out reach the identity provider it redirects to', () => {
