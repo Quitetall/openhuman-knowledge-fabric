@@ -324,12 +324,17 @@ beforeAll(async () => {
   await runDeclareAgent(h.adminPool, plan.decision);
 
   app = Fastify({ logger: false });
-  // As app.ts answers it: a principal the database refused to bind is out of scope, and absent.
-  app.setErrorHandler((error, _request, reply) =>
-    (error as unknown) instanceof PrincipalRefused
-      ? reply.code(404).send({ error: 'not_found' })
-      : reply.code(500).send({ error: 'internal_error' }),
-  );
+  // As app.ts answers it: a principal the database refused to bind is out of scope, and absent;
+  // a request the route's schema refuses is the client's error, with its own status.
+  app.setErrorHandler((error, _request, reply) => {
+    if ((error as unknown) instanceof PrincipalRefused) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    const status = (error as { statusCode?: unknown }).statusCode;
+    return typeof status === 'number' && status >= 400 && status < 500
+      ? reply.code(status).send({ error: 'bad_request' })
+      : reply.code(500).send({ error: 'internal_error' });
+  });
   const semantic: Pick<SemanticRetrieval, 'rank'> = {
     async rank(run, query) {
       let ids = engineIds;
