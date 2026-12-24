@@ -92,7 +92,7 @@ const ANSWERS_FIELDS = `
 
 const ANSWERS_SCRIPT = `
 const MODEL_HINTS = {
-  anthropic: '— claude-opus-5-5 or claude-sonnet-5', openai: '— for example gpt-5',
+  anthropic: '— claude-opus-5-6, claude-sonnet-5-6 or claude-haiku-5-5', openai: '— for example gpt-5',
   gemini: '— for example gemini-2.5-pro', mistral: '— for example mistral-large-latest',
   openrouter: '— for example openai/gpt-5', other: '— as the provider spells it',
 };

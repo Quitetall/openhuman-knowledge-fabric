@@ -30,6 +30,7 @@ import {
   BackendUnavailable,
   EgressRefused,
   type ContextItem,
+  type ConversationTurn,
   type ModelRequest,
 } from './backends.js';
 import {
@@ -40,7 +41,7 @@ import {
   type ProviderCeiling,
 } from './classification.js';
 import { record, refusalRule, type ApiAnswer, type FabricClient } from './fabric.js';
-import { guideItem, guideSystem, readGuide } from './guide.js';
+import { guideItem, guideSystem, readGuide, type Guide } from './guide.js';
 import { checkCitations, SYSTEM_PROMPT } from './prompt.js';
 import { chooseBackend, type Backends } from './router.js';
 import { sealTurn, verifiedHistory, type CarriedTurn } from './seal.js';
@@ -55,6 +56,9 @@ export const MAX_QUESTION_CHARACTERS = 512;
 /** Earlier turns carried back, newest kept. */
 export const MAX_HISTORY_TURNS = 12;
 
+/** Who wrote an answer: the host's model, a provider's, or one on the reader's own computer. */
+export type AnswerBackendKind = 'on_host' | 'provider' | 'reader_device';
+
 export interface Citation {
   readonly n: number;
   readonly recordId: string;
@@ -67,8 +71,11 @@ export interface ChatAnswer {
   readonly status: 'answered' | 'refused' | 'nothing_found';
   /** The model's answer with its [n] markers, or null when there is none. */
   readonly text: string | null;
-  /** The backend that produced `text` (KF-SAS-RQ-272); null when no model was asked. */
-  readonly backend: { readonly kind: 'on_host' | 'provider'; readonly name: string } | null;
+  /**
+   * The backend that produced `text` (KF-SAS-RQ-272); null when no model was asked. `reader_device`
+   * is a model on the reader's own computer, reached by their browser (ADR 0046, reader-turn.ts).
+   */
+  readonly backend: { readonly kind: AnswerBackendKind; readonly name: string } | null;
   readonly refusal?: { readonly rule: string; readonly message: string };
   /** The sources the answer cites. */
   readonly citations: readonly Citation[];
@@ -170,7 +177,7 @@ function refsOf(answer: ApiAnswer): SourceRef[] {
 
 const NEEDS_COMPILE: ReadonlySet<string> = new Set(['KF-CTX-004', 'KF-CTX-005']);
 
-function citationOf(item: ContextItem): Citation {
+export function citationOf(item: ContextItem): Citation {
   return {
     n: item.n,
     recordId: item.recordId,
@@ -180,12 +187,51 @@ function citationOf(item: ContextItem): Citation {
   };
 }
 
-export async function answerTurn(deps: AgentDependencies, input: TurnInput): Promise<ChatAnswer> {
+/** How much of the record one turn carries, and for whom the context source reads it. */
+export interface TurnBudget {
+  /** How many records the turn reads at most. */
+  readonly limit: number;
+  /** The most text one record contributes, in characters. */
+  readonly itemCharacters: number;
+  /**
+   * Who the model that will read this context is, recorded with every context-source disclosure:
+   * `reader_device` for a model on the reader's own computer (ADR 0046). Absent when the model is
+   * chosen after the reads, as the router chooses it for an on-host or provider turn.
+   */
+  readonly recipient?: 'reader_device';
+}
+
+/** Everything a turn read for its person, before any model is asked. */
+export interface GatheredTurn {
+  readonly question: string;
+  readonly history: readonly ConversationTurn[];
+  readonly context: readonly ContextItem[];
+  readonly consulted: readonly Citation[];
+  readonly withheldCount: number;
+  readonly semanticRanking: boolean;
+  readonly notes: string[];
+  readonly classification: string;
+  readonly guide: Guide | undefined;
+  /** The system prompt for this turn: the agent's, and the guide's rules while one rides. */
+  readonly system: string;
+}
+
+/**
+ * Steps 1 and 2, and the guide: search, then the context source under the reader's grants, every
+ * read recorded as a disclosure by the API. Shared by `answerTurn` (the server asks a model) and
+ * `prepareReaderTurn` (the reader's browser asks theirs), so the two read exactly the same way.
+ */
+export async function gatherTurn(
+  deps: Pick<AgentDependencies, 'fabric' | 'sealKey' | 'newKey'>,
+  input: TurnInput,
+  budget: TurnBudget,
+): Promise<GatheredTurn> {
   const question = input.question.trim().slice(0, MAX_QUESTION_CHARACTERS);
-  const limit = deps.limit ?? DEFAULT_CONTEXT_LIMIT;
+  const limit = budget.limit;
   const newKey = deps.newKey ?? (() => `agent-${crypto.randomUUID()}`);
   const notes: string[] = [];
   const history = verifiedHistory(deps.sealKey, (input.history ?? []).slice(-MAX_HISTORY_TURNS));
+  const recipient = budget.recipient === undefined ? {} : { modelRecipient: budget.recipient };
 
   // 1. Search: titles, the semantic ranking's availability, and what was withheld. The search is
   // for the question's words; the context source below is given the question whole.
@@ -219,7 +265,7 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
     context = [];
     unreadable = 0;
     const retrieved = await deps.fabric.call('POST', '/context-source/retrieve', {
-      body: { query: question, limit },
+      body: { query: question, limit, ...recipient },
     });
     const rule = refusalRule(retrieved);
     if (retrieved.status !== 200) {
@@ -230,7 +276,9 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
     }
     let stale = false;
     for (const ref of refsOf(retrieved)) {
-      const read = await deps.fabric.call('POST', '/context-source/read', { body: ref });
+      const read = await deps.fabric.call('POST', '/context-source/read', {
+        body: { ...ref, ...recipient },
+      });
       const body = record(read.body);
       if (read.status === 200 && typeof body?.['text'] === 'string') {
         const text = body['text'];
@@ -244,8 +292,8 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
           classification:
             typeof body['classification'] === 'string' ? body['classification'] : 'restricted',
           text:
-            text.length > MAX_ITEM_CHARACTERS
-              ? `${text.slice(0, MAX_ITEM_CHARACTERS)}\n… (shortened for this answer)`
+            text.length > budget.itemCharacters
+              ? `${text.slice(0, budget.itemCharacters)}\n… (shortened for this answer)`
               : text,
         });
       } else if (NEEDS_COMPILE.has(refusalRule(read) ?? '')) {
@@ -285,6 +333,29 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
       ...context.map((item) => item.classification),
       ...history.filter((t) => t.role === 'agent').map((t) => t.classification ?? 'restricted'),
     ]) ?? 'public';
+  return {
+    question,
+    history,
+    context,
+    consulted,
+    withheldCount,
+    semanticRanking,
+    notes,
+    classification,
+    guide,
+    system:
+      guide === undefined ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${guideSystem(context.length)}`,
+  };
+}
+
+export async function answerTurn(deps: AgentDependencies, input: TurnInput): Promise<ChatAnswer> {
+  const gathered = await gatherTurn(deps, input, {
+    limit: deps.limit ?? DEFAULT_CONTEXT_LIMIT,
+    itemCharacters: MAX_ITEM_CHARACTERS,
+  });
+  const { question, history, context, consulted, withheldCount, semanticRanking, notes, guide } =
+    gathered;
+  const classification = gathered.classification;
   const finish = (
     answer: Omit<
       ChatAnswer,
@@ -341,8 +412,7 @@ export async function answerTurn(deps: AgentDependencies, input: TurnInput): Pro
   }
 
   const request: ModelRequest = {
-    system:
-      guide === undefined ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${guideSystem(context.length)}`,
+    system: gathered.system,
     history,
     context,
     question,

@@ -1,6 +1,13 @@
-import { answerTurn, type Backends, type FabricClient } from '@kf/agent';
+import {
+  answerTurn,
+  providerCeiling,
+  type Backends,
+  type ChatAnswer,
+  type FabricClient,
+} from '@kf/agent';
 import { webCaller } from '../../lib/session';
-import { loadAgentConfig, sealKey } from '../../lib/agent/config';
+import { unstable_rethrow } from 'next/navigation';
+import { backendsFor, loadAgentConfig, sealKey } from '../../lib/agent/config';
 import { DelegationUnavailable, exchangeForAgent, fabricClient } from '../../lib/agent/fabric';
 import type { AnswerEntry, CarriedTurnView } from './state';
 
@@ -37,6 +44,27 @@ export function answeringModelConfigured(): boolean {
   return config.lamu !== undefined || config.provider !== undefined;
 }
 
+/**
+ * Home's answer on this server, as Home asks it and as a page whose own model could not answer
+ * asks it instead (ADR 0046 decision 6). A redirect to sign in is rethrown: it is Next's to perform.
+ */
+export type HomeAsked =
+  | { readonly kind: 'answer'; readonly entry: AnswerEntry }
+  | { readonly kind: 'no_model' }
+  | { readonly kind: 'failed' };
+
+export async function askHere(question: string, returnTo: string): Promise<HomeAsked> {
+  if (!answeringModelConfigured()) return { kind: 'no_model' };
+  try {
+    const agent = await agentFabric(returnTo);
+    const backends = backendsFor(loadAgentConfig(), () => providerCeiling(agent.fabric));
+    return { kind: 'answer', entry: await answerQuestion({ ...agent, backends }, question) };
+  } catch (error: unknown) {
+    unstable_rethrow(error);
+    return { kind: 'failed' };
+  }
+}
+
 export async function answerQuestion(
   agent: {
     readonly fabric: FabricClient;
@@ -51,6 +79,11 @@ export async function answerQuestion(
     { fabric: agent.fabric, backends: agent.backends, sealKey: sealKey() },
     { question, history: [...history] },
   );
+  return entryOf(answer, agent.delegated ? [] : [`Read as you: ${agent.why ?? ''}`.trim()]);
+}
+
+/** An answer as the chat and Home show it, whichever model wrote it. */
+export function entryOf(answer: ChatAnswer, extraNotes: readonly string[] = []): AnswerEntry {
   return {
     kind: 'answer',
     status: answer.status,
@@ -71,9 +104,7 @@ export async function answerQuestion(
     })),
     withheldCount: answer.withheldCount,
     semanticRanking: answer.semanticRanking,
-    notes: agent.delegated
-      ? answer.notes
-      : [...answer.notes, `Read as you: ${agent.why ?? ''}`.trim()],
+    notes: [...answer.notes, ...extraNotes],
     classification: answer.classification,
     guide: answer.guide,
     seal: answer.seal,
