@@ -6148,8 +6148,8 @@ lists open work items (a closed one is at rest: it can be reopened, and is done 
 
 # ADR KF-0045: The master document reads as a document — by subject, cited, with what is open and what changed
 
-- **Status:** proposed 2026-12-24 (decisions 1 to 5 and 8 implemented as written, 6 and 7 in the
-  change that follows; the owner's to accept)
+- **Status:** proposed 2026-12-24 (decisions 1 to 8 implemented as written; the owner's to
+  accept)
 - **Decision owner:** technical authority
 - **Scope:** how a person's master record is read as one controlled document: its outline, its
   citations, its open items, its marks for what changed since the reader last read it, and its
@@ -6240,10 +6240,12 @@ does it (ADR 0040 decision 4).
    reading: a view is not an act, and nothing about who read what is written. The web keeps one
    cookie per person and organization holding the instant the reader last marked the document read;
    the first visit sets it. The API is asked `?since=<instant>` and marks each shown record `new`
-   (created after it), `changed` (written after it), or `added` (in scope now, absent from the
-   reader's latest claim compiled at or before it), and counts, as one number, the records that
-   left the reader's scope since. Mark as read moves the cursor to the reading's own instant. A
-   write that does not advance a record's `updated_at` is not marked (§100).
+   (created after it), `changed` (its `updated_at` is after it, or the latest claim holds other
+   content for it than the reader's claim at the cursor did), or `added` (in scope now, absent from
+   the reader's latest claim compiled at or before the cursor), and counts, as one number, the
+   records that claim held that the reader cannot read now — never which. Mark as read moves the
+   cursor to the reading's own instant. A write that neither advances `updated_at` nor changes the
+   content a claim records is not marked, and the cursor stays with the browser (§100.76).
 
 7. **One file.** `GET /master-document/export?format=markdown|pdf` renders the whole document —
    every part of every subject, unpaged — from the same reading the page renders, as Markdown
@@ -6252,7 +6254,11 @@ does it (ADR 0040 decision 4).
    raw TeX and HTML disabled in the input, `pdflatex -no-shell-escape` with file access limited to
    the working directory. A character the PDF engine cannot set is replaced visibly, and the PDF
    says so; the Markdown file keeps every character. Above the outline's member budget the export
-   is refused (413), never truncated (ADR 0014).
+   is refused (413), never truncated (ADR 0014). The render is one process group under `prlimit`
+   (processor time, address space and file size for pandoc and pdflatex alike), killed whole at its
+   deadline; nothing pandoc or LaTeX prints is read, since LaTeX echoes the record text it stopped
+   at, so a failure is said by a fixed reason and exit code; and the API makes at most one PDF per
+   person and two at once, refusing more with 503 rather than queueing them.
 
 8. **Above the budget, a catalogue.** The outline is evaluated over every readable member, so it
    is bounded by the definition's member budget (10 000). A larger claim is refused as an outline
@@ -6299,10 +6305,16 @@ does it (ADR 0040 decision 4).
   counted; and that every declared link names an existing uuid column.
 - **The page.** `apps/web/e2e/master-document.test.mjs` (mocked) renders the title block, the
   contents, a subject's parts, a citation with its verification, revision and date, an open item
-  and a Needs you mark, at 390 px with no sideways scroll; `master-document-live.test.mjs`
-  (opt-in, `KF_VERACIER_LIVE=1`) signs in as two Véracier personas with different reach and checks
-  the outline, a citation link, an open item, a changed-since mark after a change, and both
+  and a Needs you mark, at 390 px with no sideways scroll, then the cursor, Mark as read and both
+  downloads; `master-document-live.test.mjs` (opt-in, `KF_MASTER_DOCUMENT_LIVE=1`, run by CI's
+  live-stack job) signs in as two Véracier personas with different reach and checks the outline, a
+  citation link, an open item, a new-since mark after the CEO files a work item, and both
   downloads.
+- **Since and export.** `tests/database/master-document.test.ts` proves new, changed, added and
+  left against a cursor, and that both exports read the page's reading and refuse above the budget;
+  `packages/documents/src/master-document-export.test.ts` proves the Markdown escapes what a record
+  says, every character the PDF whitelist admits typesets, a timed-out render leaves no process
+  behind, and a failure carries none of the document.
 - **The bar.** The page is read under ADR 0024's one-second read bar at the sample corpus. If the
   outline over a claim near its budget exceeds it, the outline is computed once per claim and kept
   with it (the claim is immutable), not per view.

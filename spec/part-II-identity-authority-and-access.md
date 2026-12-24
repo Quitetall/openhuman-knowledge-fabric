@@ -604,9 +604,13 @@ its revision and its date, and what its authors wrote — and every one is read 
 record whose grant was revoked after compiling is counted and not shown. Open items stand first in
 their part and are marked, as is what waits on the reader. Above the definition's member budget
 the outline is refused, not truncated, and the document is read by kind instead (ADR 0014). This
-is [ADR 0045](../decisions/atoms/KF-ADR-0045-the-master-document-reads-as-a-document.md); its
-marks for what changed since the reader last read and its export as one PDF or Markdown file are
-specified there and not yet built.
+is [ADR 0045](../decisions/atoms/KF-ADR-0045-the-master-document-reads-as-a-document.md). What
+changed since the reader last read is marked in place — new, changed, added to their view — against
+a cursor their own browser keeps, one per person and organization; the server records no reading,
+and what left their view is one count. The whole document downloads as one Markdown file, escaped,
+every citation an absolute link back, or as one PDF rendered by pandoc and pdflatex under the
+document parser's hardening and a process-group cap; above the budget the download is refused
+(413), not cut short.
 
 **Roles are composable presets of scope.** A role is a preset: assigning it grants its scope, so
 an engineer receives the engineering documents and a CEO what a CEO's master document should hold.
