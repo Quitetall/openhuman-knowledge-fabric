@@ -1,10 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   markdownText,
+  MASTER_DOCUMENT_PDF_ADDRESS_SPACE_MIB,
   MasterDocumentPdfRefused,
   PdfRenderSlots,
   pdfSafeMarkdown,
@@ -255,6 +256,44 @@ describe('renderMasterDocumentPdf', () => {
     expect(pdf.bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
     expect(pdf.replaced).toBe(0);
   }, 120_000);
+
+  it('leaves pandoc room beyond its heap under the address-space limit', async () => {
+    // pandoc started under the render's own limits, held open on its input: by then its runtime
+    // has reserved its heap and its libraries are mapped. What remains below the limit is what a
+    // later thread, arena or child start has; at 1 GiB it was 25 MiB, and renders failed.
+    const child = spawn(
+      '/usr/bin/prlimit',
+      [
+        `--as=${String(MASTER_DOCUMENT_PDF_ADDRESS_SPACE_MIB * 1024 * 1024)}`,
+        '--',
+        '/usr/bin/pandoc',
+        '+RTS',
+        '-M512m',
+        '-RTS',
+        '--from=commonmark',
+        '--to=native',
+      ],
+      { stdio: ['pipe', 'ignore', 'ignore'] },
+    );
+    try {
+      const status = `/proc/${String(child.pid)}/status`;
+      let peakKiB = 0;
+      for (let i = 0; i < 100; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const text = readFileSync(status, 'utf8');
+        const peak = Number(/^VmPeak:\s+(\d+) kB$/m.exec(text)?.[1] ?? 0);
+        // prlimit has become pandoc once the name says so and the peak stops moving.
+        if (/^Name:\s+pandoc$/m.test(text) && peak > 0 && peak === peakKiB) break;
+        peakKiB = peak;
+      }
+      const headroomMiB = MASTER_DOCUMENT_PDF_ADDRESS_SPACE_MIB - peakKiB / 1024;
+      expect(peakKiB).toBeGreaterThan(0);
+      expect(headroomMiB).toBeGreaterThanOrEqual(256);
+    } finally {
+      child.stdin.end();
+      await new Promise((resolve) => child.once('close', resolve));
+    }
+  }, 30_000);
 
   it('typesets every character the whitelist lets through', async () => {
     const all: string[] = [];

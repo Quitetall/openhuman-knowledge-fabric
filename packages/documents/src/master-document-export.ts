@@ -427,8 +427,16 @@ export class PdfRenderSlots {
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_OUTPUT_BYTES = 64 * 1024 * 1024;
 const DEFAULT_HEAP_MIB = 512;
-/** Address space for each process of the render; GHC's runtime and pdflatex both fit in 1 GiB. */
-const DEFAULT_ADDRESS_SPACE_MIB = 1024;
+/**
+ * Address space for each process of the render. It is not the memory the render may use: the
+ * heap cap (`-M`) bounds pandoc's heap, and the service's memory limit everything. It must leave
+ * room, because GHC's runtime reserves two-thirds of the address-space limit for its heap when it
+ * starts, and pandoc also maps its libraries (about 340 MB when dynamically linked). Under 1 GiB a
+ * render peaked at 999 of its 1024 MiB, and one that then needed another thread or allocation
+ * arena failed (exit 1). 3 GiB leaves about two-thirds of a GiB beyond the heap's reservation.
+ */
+export const MASTER_DOCUMENT_PDF_ADDRESS_SPACE_MIB = 3072;
+const DEFAULT_ADDRESS_SPACE_MIB = MASTER_DOCUMENT_PDF_ADDRESS_SPACE_MIB;
 const TRUSTED = ['/usr/bin', '/bin'] as const;
 
 function trusted(name: string): string {

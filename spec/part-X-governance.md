@@ -1079,11 +1079,13 @@ the cursor held that the reader cannot read now, which includes a record that wa
 unreadable at the cursor but still in that claim. Bears on KF-SAS-RQ-267.
 
 **100.77 A PDF of the master document is made in the API's own process tree.** Opened 2026-12-24
-(ADR 0045). pandoc and pdflatex run under `prlimit` (1 GiB address space, processor time to the
-deadline, 64 MiB per file), killed as one process group at 60 s, at most one per person and two
-per API process; the unit's MemoryMax and TasksMax bound the rest. A larger organization's
-document may need more than 1 GiB or 60 s, and is then refused, not cut short; the Markdown
-download has no such limit. Bears on KF-SAS-RQ-267.
+(ADR 0045). pandoc and pdflatex run under `prlimit` (3 GiB address space, processor time to the
+deadline, 64 MiB per file), pandoc's heap is capped at 512 MiB, and the group is killed whole at
+60 s, at most one per person and two per API process; the unit's MemoryMax and TasksMax bound
+the rest. The address space is not the memory used: GHC's runtime reserves two-thirds of the
+limit for its heap at start, and under 1 GiB a render had 25 MiB left and failed now and then.
+A larger organization's document may need more than that heap or 60 s, and is then refused, not
+cut short; the Markdown download has no such limit. Bears on KF-SAS-RQ-267.
 
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
