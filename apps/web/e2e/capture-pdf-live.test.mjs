@@ -161,8 +161,14 @@ test(
         .getByLabel('Choose files')
         .setInputFiles([{ name: title, mimeType: 'application/pdf', buffer: pdf }]);
       await page.getByRole('button', { name: 'Add 1 file', exact: true }).click();
-      const outcome = page.locator('[data-add-status]').first();
-      await outcome.waitFor();
+      // /add shows each file as waiting, then adding, then its outcome (the folder import's
+      // per-file progress); the outcome is the first status that is none of the first two.
+      const outcome = page
+        .locator(
+          '[data-add-status]:not([data-add-status="waiting"]):not([data-add-status="adding"])',
+        )
+        .first();
+      await outcome.waitFor({ timeout: 120_000 });
       assert.equal(
         await outcome.getAttribute('data-add-status'),
         'added',
