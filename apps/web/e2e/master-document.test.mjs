@@ -702,8 +702,11 @@ test(
       // (h) The first visit started the cursor at the reading's instant; the next reading asks
       // what changed since it, counts it, and marks the changed record in place.
       const AS_OF = '2026-12-24T10:30:00.000Z';
+      // Scoped to the page's path: asked at the origin's root, the jar would not return it.
       const cursorCookie = async () =>
-        (await context.cookies(webOrigin)).find((c) => c.name.startsWith('kf-md-read-'));
+        (await context.cookies(`${webOrigin}/master-document`)).find((c) =>
+          c.name.startsWith('kf-md-read-'),
+        );
       for (let i = 0; i < 100 && (await cursorCookie()) === undefined; i += 1) await delay(100);
       const cookie = await cursorCookie();
       assert.ok(cookie, 'the first visit sets the read cursor');

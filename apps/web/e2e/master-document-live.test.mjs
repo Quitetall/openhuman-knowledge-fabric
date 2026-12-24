@@ -98,8 +98,11 @@ async function openDocument(page) {
   return page.locator('main');
 }
 
+// The cursor is scoped to the page's path, so asking at the origin's root would not find it.
 async function cursorCookie(context) {
-  return (await context.cookies(WEB)).find((c) => c.name.startsWith('kf-md-read-'));
+  return (await context.cookies(`${WEB}/master-document`)).find((c) =>
+    c.name.startsWith('kf-md-read-'),
+  );
 }
 
 async function waitForCursor(context) {
@@ -176,13 +179,14 @@ test(
 
       // A change: the CEO files a new work item, then refreshes the document.
       const key = `MD${randomBytes(3).toString('hex').toUpperCase()}`;
-      const item = `0 Master document live check ${key}`;
+      // The post grammar's new-item line: a category letter, then the title.
+      const item = `Master document live check ${key}`;
       await ceo.page.goto(`${WEB}/work`);
       await ceo.page.getByLabel('Key').fill(key);
       await ceo.page.getByLabel('Title').fill(`Master document live check ${key}`);
       await ceo.page.getByRole('button', { name: 'Create list' }).click();
       await ceo.page.waitForURL((url) => url.pathname === `/work/${key}`);
-      await ceo.page.getByLabel('File or update items, one per line').fill(item);
+      await ceo.page.getByLabel('File or update items, one per line').fill(`B ${item}`);
       await ceo.page.getByRole('button', { name: 'Post', exact: true }).click();
       await ceo.page.getByText(`${key}-1`).first().waitFor();
 
@@ -210,7 +214,7 @@ test(
         /\]\(https?:\/\/[^)\s/]+\/objects\/[0-9a-f-]{36}\)/,
         'citations link back',
       );
-      const line = text.split('\n').find((l) => l.includes(`Master document live check ${key}`));
+      const line = text.split('\n').find((l) => l.includes(item));
       assert.ok(line !== undefined, 'the new item is in the file');
       assert.match(line, /New since you last read/);
       const pdf = await download(ceo.page, 'pdf');
