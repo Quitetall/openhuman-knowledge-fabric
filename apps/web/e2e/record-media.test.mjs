@@ -6,8 +6,9 @@
 //   (a) a photo record shows the photo itself, decoded, no wider than the page, with the
 //       record's title as its alternative text — and its digest and media type are not on the
 //       page until "File details" is opened;
-//   (b) a voice-note record plays in the page, and the browser's byte-range request reaches the
-//       API through the web's authorized proxy (Safari on an iPhone plays nothing without one);
+//   (b) a voice-note record plays in the page, and a byte-range request like the one Safari on an
+//       iPhone opens with (it plays nothing without ranges) crosses the web's authorized proxy
+//       to the API and comes back partial;
 //   (c) a photo the browser cannot decode (HEIC on Chromium) is replaced by a plain sentence,
 //       never a broken frame;
 //   (d) a PDF shows the text read from it; one whose text could not be read says so plainly;
@@ -18,7 +19,7 @@
 // byte ranges, the parsed text) is apps/api/src/routes/documents-source.test.ts. Run with the
 // other browser tests: `pnpm --filter @kf/web test:browser`.
 
-/* global document, setTimeout, clearTimeout */
+/* global document, fetch, setTimeout, clearTimeout */
 
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -298,7 +299,7 @@ async function photo(page, origin, width) {
   await shoot(page, `record-photo-${width}`);
 }
 
-/** (b) The voice note plays, and its range request crosses the proxy. */
+/** (b) The voice note plays, and a range request crosses the proxy. */
 async function voice(page, origin, width) {
   ranges.delete(VOICE_ID);
   await page.goto(`${origin}/objects/${VOICE_ID}`);
@@ -323,9 +324,33 @@ async function voice(page, origin, width) {
   );
   assert.ok(Math.abs(played.duration - 1) < 0.05, `the voice note is a second long at ${width}px`);
   assert.ok(played.time > 0, `the voice note plays at ${width}px`);
+  // Chromium fetches a file this small whole, so the page asks for a range the way Safari
+  // opens a media load (bytes=0-1), signed in as the person, through the same path.
+  const partial = await page.evaluate(
+    async (src) => {
+      const response = await fetch(src, { headers: { range: 'bytes=0-1' } });
+      return {
+        status: response.status,
+        contentRange: response.headers.get('content-range'),
+        acceptRanges: response.headers.get('accept-ranges'),
+        length: (await response.arrayBuffer()).byteLength,
+      };
+    },
+    await audio.getAttribute('src'),
+  );
+  assert.deepEqual(
+    partial,
+    {
+      status: 206,
+      contentRange: `bytes 0-1/${FILES.get(VOICE_ID).bytes.length}`,
+      acceptRanges: 'bytes',
+      length: 2,
+    },
+    `a byte range comes back partial through the proxy at ${width}px`,
+  );
   assert.ok(
-    (ranges.get(VOICE_ID) ?? []).length > 0,
-    'the browser’s byte-range request reaches the API through the proxy',
+    (ranges.get(VOICE_ID) ?? []).includes('bytes=0-1'),
+    'the range reaches the API through the proxy',
   );
   const box = await audio.evaluate((element) => element.getBoundingClientRect().width);
   assert.ok(box <= (await page.evaluate(() => document.documentElement.clientWidth)));
