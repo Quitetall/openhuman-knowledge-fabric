@@ -30,7 +30,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -285,6 +285,16 @@ test(
         ) {
           return json(response, 401, { error: 'unidentified', message: 'context refused' });
         }
+        // Confirming the context reads the documents (apps/web/src/lib/session.ts).
+        if (url.pathname === '/api/documents') return json(response, 200, { documents: [] });
+        if (url.pathname === '/api/needs-you') {
+          const nothing = { items: [], total: 0 };
+          return json(response, 200, {
+            toVerify: nothing,
+            awaitingOthers: nothing,
+            proposals: nothing,
+          });
+        }
         if (url.pathname === '/api/search') return json(response, 200, searchBody());
         if (url.pathname === '/api/context-source/retrieve' && request.method === 'POST') {
           const body = JSON.parse(await requestBody(request));
@@ -340,7 +350,10 @@ test(
     const originalDeclaration = readFileSync(declaration);
     const secretPath = join(runtime, 'session-secret');
     writeFileSync(secretPath, `${Buffer.alloc(32, 9).toString('base64')}\n`, { mode: 0o600 });
-    const distDir = `.next-e2e-${process.pid}`;
+    // KF_E2E_REUSE_BUILD names a build to keep and reuse between local runs; unset, each run
+    // builds its own and removes it.
+    const reuse = process.env.KF_E2E_REUSE_BUILD;
+    const distDir = reuse ?? `.next-e2e-${process.pid}`;
     const env = {
       ...process.env,
       NODE_ENV: 'production',
@@ -364,7 +377,7 @@ test(
     let browser;
     let web;
     try {
-      if (process.env.KF_E2E_REUSE_BUILD !== distDir) {
+      if (reuse === undefined || !existsSync(join(WEB_ROOT, distDir, 'BUILD_ID'))) {
         const build = spawn(
           process.execPath,
           [`${WEB_ROOT}/node_modules/next/dist/bin/next`, 'build', '--webpack'],
@@ -598,7 +611,7 @@ test(
       fixture.close();
       modelServer.close();
       writeFileSync(declaration, originalDeclaration);
-      rmSync(join(WEB_ROOT, distDir), { recursive: true, force: true });
+      if (reuse === undefined) rmSync(join(WEB_ROOT, distDir), { recursive: true, force: true });
       rmSync(runtime, { recursive: true, force: true });
     }
   },
