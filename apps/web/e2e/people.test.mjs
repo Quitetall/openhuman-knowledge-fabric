@@ -98,6 +98,8 @@ test(
             },
           };
         }
+        // Sign-in confirms the one live assignment by reading the documents (lib/session.ts).
+        if (url.pathname === '/api/documents') return { body: { documents: [] } };
         if (url.pathname === '/api/roles') return { body: ROLES };
         if (url.pathname === '/api/invitations') return { body: invitations };
         return undefined;
