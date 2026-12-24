@@ -111,6 +111,7 @@ export interface CatalogueSection {
   readonly count: number;
   readonly items: readonly MasterDocumentCitation[];
   readonly noLongerInScope: number;
+  /** The next page's position in the claim's index of this kind (`?type=&from=`), or null. */
   readonly next: string | null;
 }
 

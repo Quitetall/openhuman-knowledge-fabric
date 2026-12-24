@@ -9,7 +9,8 @@
  *   GET /master-document   the reader's scope compiled as one document, overview first when in
  *                          scope (RQ-267; KF-ADR-0045): the outline by subject and part;
  *                          `?subject=<key>&part=<id>&after=<object id>&limit=<n>` pages one part;
- *                          `?type=<object type>` pages the catalogue an over-budget claim reads as
+ *                          `?type=<object type>&from=<n>` pages the catalogue an over-budget claim
+ *                          reads as
  *   GET /roles             the organization's role presets and inclusions, as far as the reader
  *                          can see their scopes (RQ-269)
  *
@@ -113,10 +114,11 @@ export function registerExperienceRoutes(
       subject?: string;
       part?: string;
       after?: string;
+      from?: string;
       limit?: string;
     };
   }>('/master-document', async (request, reply) => {
-    const { type, subject, part, after, limit } = request.query;
+    const { type, subject, part, after, from, limit } = request.query;
     const invalid = (message: string) =>
       reply.code(400).send({ error: 'invalid_parameter', message });
     if (type !== undefined && !OBJECT_TYPE.test(type)) {
@@ -134,8 +136,11 @@ export function registerExperienceRoutes(
     if (type !== undefined && subject !== undefined) {
       return invalid('type pages the catalogue, subject and part the outline: name one');
     }
-    if (after !== undefined && (!UUID.test(after) || (type === undefined && part === undefined))) {
-      return invalid('after is an object id, and pages one part or one kind: name it');
+    if (after !== undefined && (!UUID.test(after) || part === undefined)) {
+      return invalid('after is an object id, and pages one part: name it with subject and part');
+    }
+    if (from !== undefined && (!/^\d{1,9}$/.test(from) || type === undefined)) {
+      return invalid('from is a position, and pages one kind of the catalogue: name it with type');
     }
     const size = limit === undefined ? undefined : Number(limit);
     if (
@@ -151,6 +156,7 @@ export function registerExperienceRoutes(
           ...(subject === undefined ? {} : { subject }),
           ...(part === undefined ? {} : { part }),
           ...(after === undefined ? {} : { after }),
+          ...(from === undefined ? {} : { from: Number(from) }),
           ...(size === undefined ? {} : { limit: size }),
         }),
       ),

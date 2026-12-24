@@ -400,7 +400,7 @@ function Catalogue({ section }: { readonly section: CatalogueSection }) {
       {section.next === null ? null : (
         <p className="kf-more">
           <Link
-            href={`/master-document?type=${encodeURIComponent(section.objectType)}&after=${encodeURIComponent(section.next)}`}
+            href={`/master-document?type=${encodeURIComponent(section.objectType)}&from=${encodeURIComponent(section.next)}`}
           >
             Show more
           </Link>
@@ -486,13 +486,15 @@ export default async function MasterDocumentPage({
   const part = one('part', TYPE);
   const paging = subjectKey !== undefined && part !== undefined;
   const type = paging ? undefined : one('type', TYPE);
-  const after = paging || type !== undefined ? one('after', UUID) : undefined;
+  const after = paging ? one('after', UUID) : undefined;
+  const from = type === undefined ? undefined : one('from', /^\d{1,9}$/);
   const compiled = typeof query['compiled'] === 'string' ? OUTCOME[query['compiled']] : undefined;
   const caller = await webCaller('/master-document');
   const document = await getMasterDocument(caller, {
     ...(paging ? { subject: subjectKey, part } : {}),
     ...(type === undefined ? {} : { type }),
     ...(after === undefined ? {} : { after }),
+    ...(from === undefined ? {} : { from }),
   });
   const key = `web-compile-${randomUUID()}`;
   const whole = !paging && type === undefined;

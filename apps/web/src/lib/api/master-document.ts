@@ -290,8 +290,9 @@ export interface MasterDocumentPage {
   /** One part of one subject, paged. */
   readonly subject?: string;
   readonly part?: string;
-  /** One kind of the catalogue, paged (over budget only). */
+  /** One kind of the catalogue, paged by position (over budget only). */
   readonly type?: string;
+  readonly from?: string;
   readonly after?: string;
 }
 
@@ -304,11 +305,12 @@ export function getMasterDocument(
     query.set('subject', page.subject);
     query.set('part', page.part);
     query.set('limit', '50');
+    if (page.after !== undefined) query.set('after', page.after);
   } else if (page.type !== undefined) {
     query.set('type', page.type);
     query.set('limit', '50');
+    if (page.from !== undefined) query.set('from', page.from);
   }
-  if (page.after !== undefined && query.size > 0) query.set('after', page.after);
   const suffix = query.size === 0 ? '' : `?${query.toString()}`;
   return get(`/master-document${suffix}`, caller, parseMasterDocument);
 }

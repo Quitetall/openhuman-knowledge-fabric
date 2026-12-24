@@ -3,9 +3,11 @@
  * decision 3; KF-SAS-RQ-267; KF-ADR-0045).
  *
  * WHAT IT HAS NO OTHER INPUT THAN. The reader's latest master record (§57). Its members are read
- * again, live, under the reader's row security and through the one grant coverage, exactly as
- * every other read surface reads: a record whose grant was revoked after compiling is not shown —
- * not its title, not its id — and is counted as no longer in scope. The organization overview
+ * again, live, under the reader's row security and the permitted set's own rule — the one grant
+ * coverage, less the reader's unreleased entitlement exclusions and every unreleased retention
+ * hold (`readPermittedSubtractions`, which `enumeratePermittedSet` reads too): a record whose grant
+ * was revoked, or that was excluded or held, after compiling is not shown — not its title, not its
+ * id — and is counted as no longer in scope. The organization overview
  * stands at its head when, and only when, the reader's grants reach the overview record; it is
  * generated over the reader's own corpus (`readOrganizationOverview`) and labelled as generated.
  *
@@ -34,6 +36,7 @@ import {
   readAssignedTo,
   readOrganizationOverview,
   readParentCandidates,
+  readPermittedSubtractions,
   readRecordWords,
   type CatalogueSection,
   type MasterDocumentCitation,
@@ -63,12 +66,27 @@ const CATALOGUE_PAGE = 8;
 /** The part whose in-flight items are open items (KF-ADR-0045). */
 const OPEN_PART = 'open_issues';
 
+/**
+ * Whether the reader may read a record now: the permitted set's own rule (`enumeratePermittedSet`)
+ * — a live grant covers it at its classification, and no unreleased exclusion of this reader or
+ * retention hold subtracts it. Every record this reading shows or names passes it.
+ */
+interface Reach {
+  readonly coverage: AccessCoverage;
+  readonly subtracted: ReadonlySet<string>;
+}
+
+function reaches(reach: Reach, id: string, classification: string): boolean {
+  return !reach.subtracted.has(id) && coveringGrants(reach.coverage, id, classification).length > 0;
+}
+
 export interface MasterDocumentQuery {
   /** One part of one subject, paged: the subject's key and the part's id. */
   readonly subject?: string;
   readonly part?: string;
-  /** Over budget only: one kind of the catalogue, paged. */
+  /** Over budget only: one kind of the catalogue, paged by position in the claim's index. */
   readonly objectType?: string;
+  readonly from?: number;
   readonly after?: string;
   readonly limit?: number;
   /** Every item of every part, unpaged: the exports. Refused over the budget like the page. */
@@ -114,7 +132,7 @@ function verificationOf(row: LiveRow) {
 /** Every included member of the claim, read live: what row security shows and a grant covers. */
 async function liveMembers(
   tx: Tx,
-  coverage: AccessCoverage,
+  reach: Reach,
   claimId: string,
   only?: readonly string[],
 ): Promise<{ readonly rows: readonly LiveRow[]; readonly claimed: number }> {
@@ -138,7 +156,7 @@ async function liveMembers(
     only === undefined ? [claimId] : [claimId, [...only]],
   );
   return {
-    rows: rows.filter((row) => coveringGrants(coverage, row.id, row.classification).length > 0),
+    rows: rows.filter((row) => reaches(reach, row.id, row.classification)),
     claimed: Number(claimed.n),
   };
 }
@@ -162,7 +180,7 @@ async function openStates(tx: Tx): Promise<ReadonlySet<string>> {
 /** Names of verifiers the reader may read; anyone else is "someone outside your view". */
 async function verifierNames(
   tx: Tx,
-  coverage: AccessCoverage,
+  reach: Reach,
   ids: readonly string[],
 ): Promise<ReadonlyMap<string, string>> {
   if (ids.length === 0) return new Map();
@@ -174,7 +192,7 @@ async function verifierNames(
   );
   return new Map(
     rows
-      .filter((row) => coveringGrants(coverage, row.id, row.classification).length > 0)
+      .filter((row) => reaches(reach, row.id, row.classification))
       .map((row) => [row.id, row.display_name]),
   );
 }
@@ -223,7 +241,7 @@ function citation(
 /** Citations for `rows`, words and verifier names read once for all of them, texts folded. */
 async function cite(
   tx: Tx,
-  coverage: AccessCoverage,
+  reach: Reach,
   rows: readonly LiveRow[],
   inOpenPart: (row: LiveRow) => boolean,
   marks: Marks,
@@ -235,12 +253,12 @@ async function cite(
   const verifiers = rows
     .map((row) => row.verified_by)
     .filter((id): id is string => typeof id === 'string');
-  const names = await verifierNames(tx, coverage, verifiers);
+  const names = await verifierNames(tx, reach, verifiers);
   const items = rows.map((row) => citation(row, inOpenPart(row), marks, names, words.get(row.id)));
   const sources = await readableExtractionSources(
     tx,
     items.map((item) => item.objectId),
-    (objectId, classification) => coveringGrants(coverage, objectId, classification).length > 0,
+    (objectId, classification) => reaches(reach, objectId, classification),
   );
   return titleList(items, (item) => item.objectId, sources);
 }
@@ -316,7 +334,7 @@ function member(row: LiveRow): ProjectionMember {
 /** The catalogue by kind (v1's reading), for a claim the outline's budget refuses. */
 async function catalogue(
   tx: Tx,
-  coverage: AccessCoverage,
+  reach: Reach,
   claimId: string,
   marks: Marks,
   query: MasterDocumentQuery,
@@ -335,23 +353,20 @@ async function catalogue(
       : counts.filter((row) => row.object_type === query.objectType);
   const sections: CatalogueSection[] = [];
   for (const row of wanted) {
+    // Paged by position, not by id: the claim's next id may be a record the reader can no longer
+    // read, and a cursor is shown (in a link) where its record is not.
+    const from = query.objectType === undefined ? 0 : (query.from ?? 0);
     const ids = await tx.query<{ object_id: string }>(
       `select /* master-document.page */ object_id from content.master_record_item
         where master_record_id = $1 and item_state = 'included' and object_type = $2
-          and ($3::uuid is null or object_id > $3::uuid)
         order by object_id
-        limit $4`,
-      [
-        claimId,
-        row.object_type,
-        query.objectType === undefined ? null : (query.after ?? null),
-        limit + 1,
-      ],
+        offset $3 limit $4`,
+      [claimId, row.object_type, from, limit + 1],
     );
     const page = ids.slice(0, limit).map((r) => r.object_id);
-    const next = ids.length > limit ? page[page.length - 1]! : null;
-    const live = page.length === 0 ? [] : (await liveMembers(tx, coverage, claimId, page)).rows;
-    const items = await cite(tx, coverage, live, () => false, marks);
+    const next = ids.length > limit ? String(from + limit) : null;
+    const live = page.length === 0 ? [] : (await liveMembers(tx, reach, claimId, page)).rows;
+    const items = await cite(tx, reach, live, () => false, marks);
     sections.push({
       objectType: row.object_type,
       title: plainLabel('kind', row.object_type),
@@ -373,6 +388,10 @@ export async function readMasterDocument(
   const asOf = new Date().toISOString();
   // One coverage for the whole document: the overview and every record are read through it.
   const coverage = await enumerateAccessCoverage(tx, caller.actorId, caller.organizationId);
+  const reach: Reach = {
+    coverage,
+    subtracted: await readPermittedSubtractions(tx, caller.actorId, caller.organizationId),
+  };
   const reader = await readerHeader(tx, caller);
   const overviewDefinition = projections?.byId('organization_overview');
   const overviewAnswer =
@@ -445,11 +464,11 @@ export async function readMasterDocument(
       since: null,
       overview,
       outline: definition === undefined ? null : { status: 'over_budget', budget, members: covers },
-      catalogue: await catalogue(tx, coverage, claim.id, marks, query),
+      catalogue: await catalogue(tx, reach, claim.id, marks, query),
     };
   }
 
-  const live = await liveMembers(tx, coverage, claim.id);
+  const live = await liveMembers(tx, reach, claim.id);
   const rows = live.rows;
   const marks: Marks = {
     openStates: await openStates(tx),
@@ -494,7 +513,7 @@ export async function readMasterDocument(
         since: null,
         overview,
         outline: { status: 'over_budget', budget, members: covers },
-        catalogue: await catalogue(tx, coverage, claim.id, marks, query),
+        catalogue: await catalogue(tx, reach, claim.id, marks, query),
       };
     }
     throw error;
@@ -570,13 +589,7 @@ export async function readMasterDocument(
     for (const part of group.parts) for (const row of part.shown) shownRows.set(row.id, row);
   }
   const openIds = new Set([...shownRows.values()].filter((row) => row.open).map((row) => row.id));
-  const cited = await cite(
-    tx,
-    coverage,
-    [...shownRows.values()],
-    (row) => openIds.has(row.id),
-    marks,
-  );
+  const cited = await cite(tx, reach, [...shownRows.values()], (row) => openIds.has(row.id), marks);
   const citations = new Map(cited.map((c) => [c.objectId, c]));
   // A text folded under its file leaves the list it was in; it is still in scope and counted.
   const folded = new Set(
