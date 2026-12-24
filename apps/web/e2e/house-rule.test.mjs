@@ -16,6 +16,7 @@ const CLEAN = `<!doctype html><html><head><title>Service status | Knowledge Fabr
 <p>Véracier AV-3000 programme, revision 3, part VP-200. Controlled Document.</p>
 <label>Kind <select><option>Any kind</option><option>Controlled Document</option></select></label>
 <label><input type="radio" name="pick" value="01900000-0000-7000-8000-0000000000f4"> Bench rail containment</label>
+<p>Certificate NADCAP — UK · uk_01/nadcap_certificate_ndt_bristol_2024.pdf, filed.</p>
 <label><input type="checkbox" name="agree" value="role_ack"> I have read it</label>
 <details><summary>Technical details</summary><code>01900000-0000-7000-8000-0000000000f1</code>
 <code>${'ab12'.repeat(16)}</code> controlled_document {"error": "x"} TypeError: boom</details>
@@ -94,4 +95,13 @@ test('offencesIn reads text, not markup, and quotes where it found each', () => 
   const [only] = offencesIn('Kind: controlled_document, state effective');
   assert.equal(only?.name, 'a code');
   assert.match(only?.excerpt ?? '', /controlled_document/);
+  // A file's name is the person's own, not a code; a code beside it still is.
+  const named = offencesIn(
+    'Report — UK · qualite/rnc/rnc_2024_001.pdf. Kind: controlled_document.',
+  );
+  assert.deepEqual(
+    named.map((o) => o.name),
+    ['a code'],
+  );
+  assert.match(named[0]?.excerpt ?? '', /controlled_document/);
 });

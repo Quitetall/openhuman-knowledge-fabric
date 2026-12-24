@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getRolePresets, type RolePreset } from '../../../lib/api/people';
 import { webCaller } from '../../../lib/session';
-import { grantLines, includesSentence, roleWords } from '../words';
+import { grantLines, grantReasons, includesSentence, roleWords } from '../words';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Roles' };
@@ -11,7 +11,9 @@ export const metadata: Metadata = { title: 'Roles' };
  * `/people/roles` — every role in this organization as a preset of scope (ADR 0040 decision 3;
  * KF-SAS-RQ-269): its name, what it is for, what assigning it grants — read or act, on what, up to
  * which classification — and the roles it includes, whose grants come with it. A scope the reader
- * cannot read is said to be one, never named by its id.
+ * cannot read is said to be one, never named by its id. More than three records of a kind are
+ * counted (people/words.ts grantLines), and the records, and the owner's reason for each grant,
+ * wait under a disclosure: a need-to-know matrix grants hundreds, with references for reasons.
  *
  * Read only: a role is assigned, and a preset changed, by the owner credential (KF-SAS-RQ-236).
  */
@@ -59,28 +61,35 @@ export default async function RolesPage() {
                 {role.grants.length === 0 ? (
                   <p className="kf-footnote">Grants nothing of its own.</p>
                 ) : (
-                  <ul className="kf-role-grants">
-                    {grantLines(role.grants).map((line, index) => (
-                      <li key={String(index)} data-grant-line={line.kind}>
-                        {line.sentence}{' '}
-                        {line.kind === 'one' ? (
-                          <span className="kf-footnote">Why: {line.reason}</span>
-                        ) : line.each.length === 0 ? null : (
-                          <details className="kf-role-records">
-                            <summary>Which records, and why</summary>
-                            <ul>
-                              {line.each.map((record, n) => (
-                                <li key={String(n)}>
-                                  {record.title}{' '}
-                                  <span className="kf-footnote">Why: {record.reason}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="kf-role-grants">
+                      {grantLines(role.grants).map((line, index) => (
+                        <li key={String(index)} data-grant-line={line.kind}>
+                          {line.sentence}
+                          {line.kind === 'many' && line.titles.length > 0 ? (
+                            <details className="kf-role-records">
+                              <summary>Which records</summary>
+                              <ul>
+                                {line.titles.map((title, n) => (
+                                  <li key={String(n)}>{title}</li>
+                                ))}
+                              </ul>
+                            </details>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                    <details className="kf-role-records" data-grant-reasons>
+                      <summary>Why each was granted</summary>
+                      <ul>
+                        {grantReasons(role.grants).map((why, index) => (
+                          <li key={String(index)}>
+                            {why.sentence} <span className="kf-footnote">{why.reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </>
                 )}
                 {includes === null ? null : <p className="kf-footnote">{includes}</p>}
               </li>

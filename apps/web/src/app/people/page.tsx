@@ -9,7 +9,7 @@ import {
 } from '../../lib/api/people';
 import { webCaller } from '../../lib/session';
 import { DateTime } from '../components/date-time';
-import { grantSentence, includesSentence, invitationState, invitee, roleWords } from './words';
+import { grantLines, includesSentence, invitationState, invitee, roleWords } from './words';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'People' };
@@ -122,8 +122,20 @@ function RoleSummary({
       {preset === undefined ? null : <p style={{ margin: '0.25rem 0' }}>{preset.description}</p>}
       {preset === undefined || preset.grants.length === 0 ? null : (
         <ul className="kf-role-grants">
-          {preset.grants.map((grant, index) => (
-            <li key={`${grant.capability}-${String(index)}`}>{grantSentence(grant)}</li>
+          {grantLines(preset.grants).map((line, index) => (
+            <li key={String(index)} data-grant-line={line.kind}>
+              {line.sentence}
+              {line.kind === 'many' && line.titles.length > 0 ? (
+                <details className="kf-role-records">
+                  <summary>Which records</summary>
+                  <ul>
+                    {line.titles.map((title, n) => (
+                      <li key={String(n)}>{title}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </li>
           ))}
         </ul>
       )}
