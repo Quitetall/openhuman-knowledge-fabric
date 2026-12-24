@@ -32,7 +32,7 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
 | decision records | 44 | atoms under `docs/decisions/atoms/` — 35 accepted, 7 proposed, 2 superseded |
 | architecture requirements | 207 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 416 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| test files | 417 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 
