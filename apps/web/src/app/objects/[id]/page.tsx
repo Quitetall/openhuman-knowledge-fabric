@@ -19,7 +19,9 @@ import {
   ARTIFACT_TEXT_LIMIT_BYTES,
   artifactDerivation,
   artifactFile,
+  fileKind,
   getArtifactText,
+  getParsedText,
   isPlainText,
   parseObjectView,
   refreshObjectView,
@@ -44,7 +46,21 @@ async function artifactPanelData(view: ObjectView, caller: Caller): Promise<Arti
   const textId =
     derivation.extractedTextId ??
     (file !== undefined && isPlainText(file.mediaType) ? view.subject.objectId : undefined);
-  if (textId === undefined) return { derivation, ...(file === undefined ? {} : { file }) };
+  if (textId === undefined) {
+    // No extracted-text record and not text itself: the text the parser read when the file was
+    // added, if any. Only for a file whose kind the parser reads; a photo has no text to ask for.
+    // A failed read shows nothing rather than a claim either way.
+    const kind = file === undefined ? undefined : fileKind(file.mediaType);
+    const parsed =
+      kind === 'pdf' || kind === 'document'
+        ? await getParsedText(view.subject.objectId, caller).catch(() => undefined)
+        : undefined;
+    return {
+      derivation,
+      ...(file === undefined ? {} : { file }),
+      ...(parsed === undefined ? {} : { parsed }),
+    };
+  }
   let text: ArtifactTextOutcome;
   try {
     const read = await getArtifactText(textId, caller);

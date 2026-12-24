@@ -206,8 +206,9 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `capture-pdf-live`    | `KF_CAPTURE_PDF_LIVE=1` | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                               |
 | `add-folder-live`     | `KF_ADD_FOLDER_LIVE=1` | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
 
-`KF_VERACIER_WEB` is the web origin the Véracier suites and `reader-model-live` open (default
-`http://localhost:3100`);
+| suite | opt in | needs |
+| --- | --- | --- |
+
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
 personas files the loader writes, `~/.config/kf/<corpus>-personas.txt` unless
 `KF_<CORPUS>_PERSONAS` names another (`KF_VERACIER_PERSONAS`, `KF_ENTERPRISE_RAG_BENCH_PERSONAS`,
@@ -249,7 +250,9 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live`, `multi-org-live`, `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`) and `capture-pdf-live`; on failure it uploads the stack's logs as the
+| suite | opt in | needs |
+| --- | --- | --- |
+
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does

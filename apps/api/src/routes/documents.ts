@@ -16,6 +16,7 @@ import { registerMasterRecordLinkRoute } from './documents/master-record-link-ro
 import { registerMasterRecordProjectionRoute } from './documents/master-record-projection-route.js';
 import { registerObjectViewRoute } from './documents/object-view-route.js';
 import { registerAccessExplanationRoute } from './documents/access-explanation-route.js';
+import { registerParsedTextRoute } from './documents/parsed-text-route.js';
 
 export type { DocumentRoutesOptions } from './documents/contracts.js';
 
@@ -31,6 +32,7 @@ export async function registerDocumentRoutes(
   registerAccessExplanationRoute(app, options);
   registerPublicProjectionRoute(app, options);
   registerDocumentSourceRoute(app, options);
+  registerParsedTextRoute(app, options);
   registerDocumentWorkspaceRoute(app, options);
   registerDocumentProjectionRoute(app, options);
   registerDocumentPlannerProposalRoute(app, options);
