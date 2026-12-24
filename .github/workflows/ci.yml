@@ -310,13 +310,13 @@ jobs:
   # scripts/browser-suite-gate.mjs decides from it: a floor on what passed, and no skip but the one
   # reason the job allows (tests/deployment/browser-suite-gate.test.ts).
   #
-  # MOCKED: browser, experience, gestures-capture, joining, pages, people and work-items serve
-  # their own OIDC provider, API and model from the test process, and build and start the web
+  # MOCKED: browser, experience, gestures-capture, joining, notifications, pages, people and
+  # work-items serve their own OIDC provider, API and model from the test process, and build and start the web
   # application themselves (`next build` into .next-e2e-<pid>, then `next start`), so they need
   # only the web application's workspace packages and Chromium. house-rule needs no build: it
   # plants each offence the owner's rule refuses in a page and requires the check to report it.
   # The floor is every mocked test: one each for browser, experience, gestures-capture, joining,
-  # people and work-items, two for house-rule and four for pages. Every e2e file runs, so a new
+  # notifications, people and work-items, two for house-rule and four for pages. Every e2e file runs, so a new
   # mocked suite is gated the day it lands; the live ones skip here, for their own reason only,
   # and run below.
   browser-mocked:
@@ -358,7 +358,7 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 12 --allow-skip 'live stack walk'
+            --min-pass 13 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live and done-when-live (the owner's rule: every
@@ -392,6 +392,8 @@ jobs:
       KF_STACK_PG_PORT: '15532'
       KF_STACK_OBJECTS_PORT: '19100'
       KF_VERACIER_SEMANTIC: '0'
+      # The stand-in ntfy server done-when-live.test.mjs serves; the stack's API inherits it.
+      KF_NOTIFY_PUSH_SERVERS: http://127.0.0.1:18990
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -411,6 +413,10 @@ jobs:
           {
             echo "KF_STACK_STATE=${RUNNER_TEMP}/kf-stack"
             echo "KF_VERACIER_CORPUS=${RUNNER_TEMP}/veracier"
+            # done-when-live's test push: the API seals destinations to an X25519 public key (no
+            # notifier runs here, so its private half is not kept) and sends tests only to the
+            # stand-in ntfy server the suite serves on KF_NOTIFY_PUSH_SERVERS.
+            echo "KF_NOTIFY_DESTINATION_PUBLIC_KEY=$(node -e 'process.stdout.write(require("node:crypto").generateKeyPairSync("x25519").publicKey.export({ format: "jwk" }).x)')"
             for corpus in veracier enterprise-rag-bench drbench theagentcompany; do
               echo "KF_$(echo "${corpus}" | tr 'a-z-' 'A-Z_')_PERSONAS=${RUNNER_TEMP}/kf-personas/${corpus}-personas.txt"
             done
@@ -461,7 +467,7 @@ jobs:
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
             e2e/done-when-live.test.mjs \
             || status=$?
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 4
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 5
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

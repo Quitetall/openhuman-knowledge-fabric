@@ -322,7 +322,7 @@ export function StartHereView({
 }: {
   readonly page: StartHere;
   readonly as: 'self' | 'other';
-  readonly picker?: EvidencePicker;
+  readonly picker?: EvidencePicker | undefined;
 }) {
   const contact = page.contact.name ?? 'your named contact';
   const outcomes = new Map(

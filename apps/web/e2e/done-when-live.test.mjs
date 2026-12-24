@@ -14,12 +14,23 @@
  *   KF_DONE_WHEN_LIVE=1 KF_VERACIER_WEB=http://localhost:3900 \
  *     KF_VERACIER_PERSONAS=<file> node --test e2e/done-when-live.test.mjs
  *
+ * A second test walks the people and notification pages as the walker at 390 px: their role in
+ * words, every role's scope, and their notification settings — the choices saved and read back
+ * through the real API and database, and a test push that must arrive at a stand-in ntfy server
+ * this test serves on loopback (`KF_DONE_WHEN_NTFY_PORT`, default 18990). The stack's API must be
+ * started with `KF_NOTIFY_DESTINATION_PUBLIC_KEY` (any X25519 public key; no notifier runs) and
+ * `KF_NOTIFY_PUSH_SERVERS=http://127.0.0.1:18990`, as the CI live job starts it; without them the
+ * page says the server cannot send to phones, and the test fails saying so.
+ *
  * Passwords are read from the personas file and typed into Keycloak's form; they are never logged
  * or put in an assertion message.
  */
 
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -32,6 +43,7 @@ const PERSONAS =
 const STEP_TIMEOUT = 45_000;
 /** The chief executive: the widest reach in the fixture, so every panel has something in it. */
 const WALKER = process.env.KF_DONE_WHEN_PERSON ?? 'helene.daubrac';
+const NTFY_PORT = Number(process.env.KF_DONE_WHEN_NTFY_PORT ?? '18990');
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 
@@ -156,6 +168,94 @@ test(
       }
       assert.deepEqual(failures, [], `pages that break the house rule:\n${failures.join('\n')}`);
     } finally {
+      await browser.close();
+    }
+  },
+);
+
+/**
+ * A stand-in ntfy server on loopback: it keeps every message and echoes it as ntfy does, so the
+ * API's sender accepts it. Nothing is sent to a real push server.
+ */
+async function standInNtfy() {
+  const received = [];
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => (body += chunk.toString('utf8')));
+    request.on('end', () => {
+      received.push({ path: request.url ?? '', title: request.headers['title'], body });
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ id: 'x', event: 'message', topic: 't', message: body }));
+    });
+  });
+  server.listen(NTFY_PORT, '127.0.0.1');
+  await once(server, 'listening');
+  return { received, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+test(
+  'People, every role and the notification settings work on the live stack, at 390 px',
+  { skip, timeout: 300_000 },
+  async () => {
+    const all = passwords();
+    const browser = await launch();
+    const ntfy = await standInNtfy();
+    try {
+      const { context, page } = await signIn(browser, WALKER, password(all, WALKER), PHONE);
+
+      // People: the walker's role in words, and from there every role's scope.
+      await open(page, '/people');
+      assert.ok((await page.locator('[data-my-role]').count()) >= 1, 'the walker sees a role');
+      assert.deepEqual(await houseRuleProblems(page), [], '/people');
+      await page.getByRole('link', { name: 'Every role in this organization' }).click();
+      await page.waitForURL(`${WEB}/people/roles`);
+      assert.ok((await page.locator('[data-role-preset]').count()) >= 1, 'the roles are listed');
+      assert.deepEqual(await houseRuleProblems(page), [], '/people/roles');
+
+      // Notifications: the choices are the walker's own act, saved and read back.
+      await open(page, '/settings/notifications');
+      const phone = await page.locator('[data-phone]').getAttribute('data-phone');
+      assert.notEqual(
+        phone,
+        'unavailable',
+        'the stack API was started without KF_NOTIFY_DESTINATION_PUBLIC_KEY and ' +
+          `KF_NOTIFY_PUSH_SERVERS=http://127.0.0.1:${String(NTFY_PORT)}`,
+      );
+      assert.deepEqual(await houseRuleProblems(page), [], '/settings/notifications');
+      const emailWas = await page.getByLabel('Do not email me').isChecked();
+      await page.getByLabel(emailWas ? 'Send it each morning' : 'Do not email me').check();
+      await page.getByRole('button', { name: 'Save my choices' }).click();
+      await page.waitForURL(/done=Saved/);
+      assert.equal(await page.getByLabel('Do not email me').isChecked(), !emailWas);
+      await page.getByLabel(emailWas ? 'Do not email me' : 'Send it each morning').check();
+      await page.getByRole('button', { name: 'Save my choices' }).click();
+      await page.waitForURL(/done=Saved/);
+      assert.equal(await page.getByLabel('Do not email me').isChecked(), emailWas);
+
+      // A phone: the test push arrives at the stand-in server, then the address is saved sealed.
+      const topic = `kf-live-${randomBytes(16).toString('hex')}`;
+      const steps = page.locator('details.kf-notify-steps');
+      if ((await steps.getAttribute('open')) === null) await steps.locator('summary').click();
+      await page
+        .getByLabel('Your ntfy address')
+        .fill(`http://127.0.0.1:${String(NTFY_PORT)}/${topic}`);
+      await page.getByRole('button', { name: 'Send a test and connect' }).click();
+      await page.waitForURL(/done=/);
+      assert.deepEqual(
+        ntfy.received.map(({ path, title }) => [path, title]),
+        [[`/${topic}`, 'Knowledge Fabric']],
+      );
+      assert.match(ntfy.received[0].body, /This is a test/);
+      assert.equal(await page.locator('[data-phone]').getAttribute('data-phone'), 'connected');
+      assert.ok(!(await page.locator('body').innerText()).includes(topic), 'never shown back');
+      assert.deepEqual(await houseRuleProblems(page), [], '/settings/notifications, connected');
+      await page.getByRole('button', { name: 'Disconnect my phone' }).click();
+      await page.waitForURL(/disconnected/);
+      assert.equal(await page.locator('[data-phone]').getAttribute('data-phone'), 'none');
+      await context.close();
+    } finally {
+      await ntfy.close();
       await browser.close();
     }
   },
