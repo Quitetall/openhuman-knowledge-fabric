@@ -357,6 +357,11 @@ export interface ContextDisclosure {
   readonly referencesDigest?: string | undefined;
   readonly referenceCount?: number | undefined;
   readonly omittedCount?: number | undefined;
+  /**
+   * Who the context is for, as the request declared it: `reader_device`, a model on the reader's
+   * own computer (ADR 0046, `20261224204600`). Absent: not stated.
+   */
+  readonly modelRecipient?: 'reader_device' | undefined;
 }
 
 /**
@@ -365,7 +370,7 @@ export interface ContextDisclosure {
  */
 export async function recordContextDisclosure(tx: Tx, entry: ContextDisclosure): Promise<string> {
   const row = await tx.one<{ id: string }>(
-    'select search.record_context_disclosure($1, $2, $3, $4, $5, $6, $7, $8, $9) as id',
+    'select search.record_context_disclosure($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) as id',
     [
       entry.operation,
       entry.refusal === undefined ? null : CONTEXT_REFUSALS[entry.refusal].rule,
@@ -376,6 +381,7 @@ export async function recordContextDisclosure(tx: Tx, entry: ContextDisclosure):
       entry.referencesDigest ?? null,
       entry.referenceCount ?? null,
       entry.omittedCount ?? null,
+      entry.modelRecipient ?? null,
     ],
   );
   return row.id;

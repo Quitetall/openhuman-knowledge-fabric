@@ -623,6 +623,26 @@ on the host — LAMU — and is never sent to a provider's model, with no fallba
 `public` or `internal` may go to a provider where the organization's configuration permits. The
 highest classification in an answer's context decides, and every answer names its backend.
 
+**The reader's own computer is where the reader reads.** A model the reader runs on the computer
+they are using — Ollama, LM Studio, later LAMU — is a third kind of backend, `reader_device`
+([ADR 0046](../docs/decisions/atoms/KF-ADR-0046-ask-is-answered-on-the-readers-own-computer.md)).
+The reader's browser reaches it at a loopback address (`127.0.0.1`, `localhost`, `[::1]`). The
+server never reaches it, and refuses any other address before reading anything (`KF-ROUTE-006`).
+It is neither the host's model nor a provider's, so the provider ceiling does not govern it: it may
+be given whatever the reader may read, because the page already shows that text to the reader on
+that same computer. Retrieval stays on the server. For each question the web application reads the
+context as the person, under current authority, and each read is recorded as a disclosure naming
+the reader's computer (§64C). The browser receives that turn's prompt only, never the corpus, and
+with it a signed, single-use turn token naming the reader and the sources served. The browser
+returns the model's text with the token. The server refuses a token that is forged, altered,
+expired, someone else's (`KF-CHAT-003`) or already used (`KF-CHAT-004`). It checks every citation
+against the token's sources (`KF-CHAT-002`). It seals the answer at the reader's ceiling, not at its
+sources' label: the text came from the browser, and uncited text beside valid citations can hold
+anything the reader can read, so the ceiling is the one label KF can vouch for. Ask
+uses the reader's model when one is saved on that device and answers. Otherwise it uses the
+organization's path above, and then search, saying why. A phone has none. Drafting stays on the
+organization's path.
+
 **Notifications are quiet by default.** A daily email digest lists what needs the person, and an
 immediate ntfy push is sent only for an urgent item: a person blocked on the organization, a failed
 alert, or an act someone is waiting on. The push shares the path the operational alerts use
@@ -739,5 +759,20 @@ record, and joining SHALL require no mechanism other than grants and qualificati
 
 **KF-SAS-RQ-276.** A density setting SHALL change only presentation, and every view SHALL be
 usable at its most compact setting.
+
+**REQ-277.** A model on the reader's own computer SHALL be reached only by the reader's browser at a
+loopback address, SHALL be given only the prompt prepared for one turn from records the reader may
+read under current authority, and every read for it SHALL be recorded as a disclosure naming the
+reader's computer. Such a model is the reader's, not a model off the host in the sense of
+KF-SAS-RQ-271, whose statement keeps its migrated text until this specification takes a version of
+its own (§100.81).
+
+**REQ-278.** An answer written on the reader's computer SHALL be accepted only with an
+unexpired, unused turn token the server signed for that reader, and only if every citation names a
+source the token carries. It SHALL be sealed at the higher of the reader's ceiling and its sources'
+label, never at the sources' label alone, because the server did not write its text.
+
+**REQ-279.** Where the reader's own model cannot answer, Ask SHALL answer through the
+organization's model or with the matching records instead, and SHALL say so.
 
 ---

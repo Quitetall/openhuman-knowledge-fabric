@@ -7,10 +7,15 @@ import { getSearchResults } from '../../lib/api';
 import { backendsFor, loadAgentConfig } from '../../lib/agent/config';
 import { webCaller } from '../../lib/session';
 import { agentFabric, answerQuestion, answeringModelConfigured } from './answer';
-import { answerOrSearch } from './search-fallback';
+import { finishedReaderEntry } from './reader-finish';
+import { answerOrSearch, searchFallback } from './search-fallback';
 import {
   carriedHistory,
+  READER_FALLBACKS,
+  readerFallback,
+  type AnswerEntry,
   type ChatEntry,
+  type SearchEntry,
   type ChatState,
   type DraftEntry,
   type DraftFieldView,
@@ -27,6 +32,12 @@ import {
  *           a request to record something → the real form of one act, filled, not yet written.
  *   commit  the form as the person left it → ONE act: submitted unverified, or, for an
  *           institutional act, proposed into their Needs you and not performed.
+ *   reader_finish  the completion a model on the person's own computer wrote for a turn prepared
+ *           by `prepareReaderAnswer` (reader-actions.ts), with that turn's token → the answer,
+ *           checked and sealed here, or refused; search's records beside any refusal (ADR 0046).
+ *
+ * An `ask` the page sends after its own model could not answer says why (`readerFallback`, one of
+ * a closed set), and the reply says so in this server's words before answering here instead.
  */
 
 const MAX_ENTRIES = 40;
@@ -50,6 +61,11 @@ async function ask(previous: ChatState, form: FormData): Promise<ChatState> {
   const question = text(form, 'question').slice(0, 2000);
   const returnTo = text(form, 'returnTo') || '/agent';
   if (question === '') return previous;
+  const fallback = readerFallback(text(form, 'readerFallback'));
+  const because: OutcomeEntry[] =
+    fallback === undefined
+      ? []
+      : [{ kind: 'outcome', tone: 'neutral', text: READER_FALLBACKS[fallback] }];
 
   if (asksToRecord(question)) {
     const { fabric, delegated, why } = await agentFabric(returnTo);
@@ -114,7 +130,28 @@ async function ask(previous: ChatState, form: FormData): Promise<ChatState> {
     // The Search page's search, as the person: their grants, their withheld count.
     search: (request) => getSearchResults(caller, request),
   });
-  return appended(previous, { kind: 'question', text: question }, entry);
+  return appended(previous, { kind: 'question', text: question }, ...because, entry);
+}
+
+/** The reader's own model's completion for a prepared turn (ADR 0046; reader-finish.ts). */
+async function readerFinish(previous: ChatState, form: FormData): Promise<ChatState> {
+  const returnTo = text(form, 'returnTo') || '/agent';
+  const caller = await webCaller(returnTo);
+  const { question, entry } = await finishedReaderEntry(
+    { token: form.get('token'), text: form.get('text') },
+    returnTo,
+  );
+  const shown: AnswerEntry | SearchEntry =
+    entry.status === 'answered' || question === null
+      ? entry
+      : {
+          ...entry,
+          search: await searchFallback((request) => getSearchResults(caller, request), question),
+        };
+  // The question is the token's: an untrusted token shows its refusal under no question at all.
+  return question === null
+    ? appended(previous, shown)
+    : appended(previous, { kind: 'question', text: question }, shown);
 }
 
 /** The form's fields as the act takes them: lists split on commas, empty left out. */
@@ -199,5 +236,8 @@ async function commit(previous: ChatState, form: FormData): Promise<ChatState> {
 
 /** The chat's one server action: both gestures share the conversation as its state. */
 export async function chat(previous: ChatState, form: FormData): Promise<ChatState> {
-  return text(form, 'intent') === 'commit' ? commit(previous, form) : ask(previous, form);
+  const intent = text(form, 'intent');
+  if (intent === 'commit') return commit(previous, form);
+  if (intent === 'reader_finish') return readerFinish(previous, form);
+  return ask(previous, form);
 }
