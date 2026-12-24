@@ -3,7 +3,7 @@
  * the running Véracier stack (SAS §52.5): Keycloak's login form, the context picker, the add page,
  * POST /ingest reading the PDF's text layer with pdftotext, the worker indexing it, and /search.
  *
- * Opt-in only (`KF_VERACIER_LIVE=1`): it needs the fixture stack running, with poppler-utils on
+ * Opt-in only (`KF_CAPTURE_PDF_LIVE=1`): it needs the fixture stack running, with poppler-utils on
  * the API's host, and the persona passwords on this machine. The PDF is built here, with a word
  * made up for this run, so a hit can only come from this upload's text and never from the title,
  * the corpus or an earlier run.
@@ -25,7 +25,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const LIVE = process.env.KF_VERACIER_LIVE === '1';
+const LIVE = process.env.KF_CAPTURE_PDF_LIVE === '1';
 const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
@@ -135,7 +135,7 @@ test(
   {
     skip: LIVE
       ? false
-      : 'live stack walk; set KF_VERACIER_LIVE=1 with the Véracier fixture stack running',
+      : 'live stack walk; set KF_CAPTURE_PDF_LIVE=1 with the Véracier fixture stack running',
     timeout: 240_000,
   },
   async () => {

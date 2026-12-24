@@ -445,6 +445,7 @@ jobs:
           KF_VERACIER_LIVE: '1'
           KF_EXPERIENCE_LIVE: '1'
           KF_MULTI_LIVE: '1'
+          KF_CAPTURE_PDF_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
         run: |
           set -euo pipefail

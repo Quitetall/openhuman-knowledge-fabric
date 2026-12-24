@@ -193,13 +193,13 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite              | opt in                 | needs                                                                               |
-| ------------------ | ---------------------- | ----------------------------------------------------------------------------------- |
-| `veracier-live`    | `KF_VERACIER_LIVE=1`   | the Véracier sample loaded                                                          |
-| `experience-live`  | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                       |
-| `multi-org-live`   | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
-| `capture-pdf-live` | `KF_VERACIER_LIVE=1`   | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host       |
-| `agent-live`       | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header) |
+| suite              | opt in                  | needs                                                                               |
+| ------------------ | ----------------------- | ----------------------------------------------------------------------------------- |
+| `veracier-live`    | `KF_VERACIER_LIVE=1`    | the Véracier sample loaded                                                          |
+| `experience-live`  | `KF_EXPERIENCE_LIVE=1`  | the Véracier sample loaded (its role presets)                                       |
+| `multi-org-live`   | `KF_MULTI_LIVE=1`       | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
+| `capture-pdf-live` | `KF_CAPTURE_PDF_LIVE=1` | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host       |
+| `agent-live`       | `KF_AGENT_LIVE=1`       | a web application started with the in-app agent's variables (see the file's header) |
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
@@ -213,7 +213,7 @@ export KF_STACK_PROJECT=kf-e2e KF_STACK_STATE=/tmp/kf-e2e KF_STACK_WEB_PORT=3300
   KF_STACK_API_PORT=4300 KF_STACK_KEYCLOAK_PORT=18380 KF_STACK_PG_PORT=15732 \
   KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0
 fixtures/multi/stack.sh up && fixtures/multi/stack.sh load --sample
-(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 \
+(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 KF_CAPTURE_PDF_LIVE=1 \
   KF_VERACIER_WEB=http://localhost:3300 node --test --test-concurrency=1 \
   e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
   e2e/capture-pdf-live.test.mjs)
