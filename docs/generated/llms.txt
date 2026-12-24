@@ -228,6 +228,10 @@
 > -
 - KF-ADR-0047 · adr · - · ADR KF-0047: An assistant connects from the app, with a token that stands for its person's delegation · docs/decisions/atoms/KF-ADR-0047-an-assistant-connects-from-the-app.md:1
 
+## docs/decisions/atoms/KF-ADR-0048-google-signs-in-an-existing-account-and-never-makes-one.md
+> -
+- KF-ADR-0048 · adr · - · ADR KF-0048: Google signs a person in to the account they already have, and never makes one · docs/decisions/atoms/KF-ADR-0048-google-signs-in-an-existing-account-and-never-makes-one.md:1
+
 ## docs/deployment/application-consumer-binding.md
 > -
 - doc:docs/deployment/application-consumer-binding.md · document · - · Native application consumer bindings · docs/deployment/application-consumer-binding.md:1

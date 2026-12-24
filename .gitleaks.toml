@@ -183,3 +183,17 @@ were removed.
 """
 regexes = [''''eyJhbGciOiJSUzI1NiJ9\.eyJzdWIiOiJ4In0\.c2ln'''']
 regexTarget = "match"
+
+[[allowlists]]
+description = """
+The stand-in Google client secrets in tests/deployment/configure-google-idp.test.ts (ADR 0048).
+The test gives the script a distinctive value so that it can assert the value never appears in
+the script's output, and it gives the value the shape of a Google client secret (`GOCSPX-`) so
+that a redaction keyed on that shape would be tested too. The values spell out what they are.
+Only those words are allowed: a real Google secret is `GOCSPX-` and 28 random characters, which
+never contain `-stand-in-secret-` or `-rotated-secret-`, so pasting one into that test still
+fails the scan. Falsified with `gitleaks dir` on a copy of the test holding a random
+`GOCSPX-` value as well: that value was reported, and the two stand-ins were not.
+"""
+regexes = ["""GOCSPX-(?:stand-in|rotated)-secret-[0-9a-f]{4,6}'"""]
+regexTarget = "match"
