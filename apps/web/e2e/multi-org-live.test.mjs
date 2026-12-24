@@ -5,14 +5,15 @@
  *
  *   - the person finds their own organization's words (the probe can fail)
  *   - every other organization's words find nothing, and the page states no withheld count
- *   - another organization's object id opens exactly as an id that exists nowhere: "Not
- *     available", with nothing of the record on the page
+ *   - another organization's object id opens exactly as an id that exists nowhere: "Record
+ *     not found", with nothing of the record on the page
  *
  * The web application's picker lists every organization the signed-in person holds a live
  * assignment in, under its legal name (GET /session/contexts, 20260926120000); KF_WEB_ORGANIZATION
- * (the multi stack names Redwood Inference) only puts that one first. So a person of EVERY
- * organization picks their context from the list, never typing an id, and the list names no
- * organization but their own: no other organization's id or legal name is on the page.
+ * (the multi stack names Redwood Inference) only puts that one first. A person with more than one
+ * assignment picks their context from the list, never typing an id; a person with exactly one is
+ * given it without the picker (lib/auth/auto-context.ts). Either way the context held is checked,
+ * and no page they see names another organization: not its id, not its legal name.
  *
  * Opt-in only (`KF_MULTI_LIVE=1`): it needs the multi stack running with every corpus's --sample
  * loaded and the persona passwords on this machine. Passwords are typed into Keycloak's form and
@@ -29,6 +30,32 @@ const LIVE = process.env.KF_MULTI_LIVE === '1';
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures');
 const STEP_TIMEOUT = 45_000;
 
+/** The words the header's Details give a ceiling (apps/web/src/lib/auth/identity-label.ts). */
+const CEILING_WORDS = {
+  public: 'Anyone, including outside the company',
+  internal: 'Everyone in the company',
+  confidential: 'Confidential: a smaller group',
+  restricted: 'Restricted: the fewest people',
+};
+
+/** No other organization's id or legal name anywhere on the page `p` shows now. */
+async function nothingOfStrangers(p, where, strangers) {
+  const page = await p.locator('main').innerText();
+  const html = await p.content();
+  for (const other of strangers) {
+    assert.ok(!html.includes(other.organizationId), `no ${other.legalName} id on ${where}`);
+    assert.ok(!page.includes(other.legalName), `no ${other.legalName} name on ${where}`);
+  }
+}
+
+/**
+ * Signs `person` in through Keycloak's form, on the way to /search, and returns the page once a
+ * context is held. Who sees the picker is the web's rule (lib/auth/auto-context.ts): a person
+ * with exactly one live assignment in one organization is given it at their full clearance and
+ * lands where they were going; anyone else chooses on /session/select. Either way the context
+ * held afterwards must be the person's own assignment in their own organization, at their
+ * clearance, and the page must name no other organization.
+ */
 async function signIn(browser, web, person, context, strangers) {
   const ctx = await browser.newContext();
   ctx.setDefaultTimeout(STEP_TIMEOUT);
@@ -41,37 +68,47 @@ async function signIn(browser, web, person, context, strangers) {
     await p.locator('#kc-login').click();
   }
   await p.waitForURL((url) => url.href.startsWith(web) && !url.pathname.startsWith('/auth/'));
-  assert.equal(
-    new URL(p.url()).pathname,
-    '/session/select',
-    `${person.username} is asked to choose a context`,
-  );
-  const listed = p.locator('[data-organization-list]');
-  const failure = p.locator('[data-assignments]');
-  await Promise.race([listed.waitFor(), failure.waitFor()]);
-  assert.equal(
-    await failure.count(),
-    0,
-    `the picker lists ${person.username}'s assignments` +
-      ((await failure.count()) > 0 ? `: ${await failure.first().innerText()}` : ''),
-  );
-  // The person's own organization, under its legal name, with their assignment in it.
-  const own = p.locator(`section[data-organization="${context.organizationId}"]`);
-  assert.equal(await own.count(), 1, `${context.legalName} is listed for ${person.username}`);
-  assert.equal((await own.locator('h2').innerText()).trim(), context.legalName);
-  // Nothing of any other organization: not its id, not its legal name.
-  const page = await p.locator('main').innerText();
-  const html = await p.content();
-  for (const other of strangers) {
-    assert.ok(!html.includes(other.organizationId), `no ${other.legalName} id on the picker`);
-    assert.ok(!page.includes(other.legalName), `no ${other.legalName} name on the picker`);
+  const landed = new URL(p.url()).pathname;
+  if (landed === '/session/select') {
+    const listed = p.locator('[data-organization-list]');
+    const failure = p.locator('[data-assignments]');
+    await Promise.race([listed.waitFor(), failure.waitFor()]);
+    assert.equal(
+      await failure.count(),
+      0,
+      `the picker lists ${person.username}'s assignments` +
+        ((await failure.count()) > 0 ? `: ${await failure.first().innerText()}` : ''),
+    );
+    // The person's own organization, under its legal name, with their assignment in it.
+    const own = p.locator(`section[data-organization="${context.organizationId}"]`);
+    assert.equal(await own.count(), 1, `${context.legalName} is listed for ${person.username}`);
+    assert.equal((await own.locator('h2').innerText()).trim(), context.legalName);
+    await nothingOfStrangers(p, 'the picker', strangers);
+    const radio = own.locator(`input[type="radio"][value="${context.assignmentId}"]`);
+    assert.equal(await radio.count(), 1, `${person.username}'s assignment is offered`);
+    await radio.check();
+    await own.locator('select[name="maxClassification"]').selectOption(person.clearance);
+    await own.getByRole('button', { name: 'Continue', exact: true }).click();
+    await p.waitForURL(`${web}/search**`);
+  } else {
+    assert.equal(landed, '/search', `${person.username} lands where they were going`);
   }
-  const radio = own.locator(`input[type="radio"][value="${context.assignmentId}"]`);
-  assert.equal(await radio.count(), 1, `${person.username}'s assignment is offered`);
-  await radio.check();
-  await own.locator('select[name="maxClassification"]').selectOption(person.clearance);
-  await own.getByRole('button', { name: 'Continue', exact: true }).click();
-  await p.waitForURL(`${web}/search**`);
+  // The context now held, as the header's Details state it. Details is folded, so its text is
+  // read as textContent: innerText of a closed <details> is empty in Chromium.
+  const details = p.locator('.kf-identity-details');
+  await details.waitFor({ state: 'attached' });
+  const ids = (await details.locator('code').allTextContents()).map((id) => id.trim());
+  assert.ok(
+    ids.includes(context.organizationId),
+    `${person.username} acts in ${context.legalName}`,
+  );
+  assert.ok(ids.includes(context.assignmentId), `${person.username} acts in their own assignment`);
+  assert.equal(
+    (await details.locator('.kf-identity-note strong').textContent())?.trim(),
+    CEILING_WORDS[person.clearance] ?? person.clearance,
+    `${person.username} reads at their clearance`,
+  );
+  await nothingOfStrangers(p, `${person.username}'s first page`, strangers);
   return { ctx, page: p };
 }
 
@@ -197,9 +234,11 @@ test(
         }
         const foreign = await objectPage(page, web, b.artifact);
         const nowhere = await objectPage(page, web, '01a0d6d3-0000-7000-8000-00000000abcd');
+        // A record page's one answer for an id that is unknown or not the reader's
+        // (components/record-not-found.tsx); the deepEqual below is the boundary itself.
         assert.equal(
           foreign.heading,
-          'Not available',
+          'Record not found',
           `${a.org.id} opening ${b.org.id}'s artifact`,
         );
         assert.deepEqual(
