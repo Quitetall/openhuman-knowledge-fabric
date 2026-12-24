@@ -1,13 +1,16 @@
+/* global document */
 // The pages that failed the owner's done-when rule, in a real browser against a production build
-// (harness.mjs): Service status, Search, Model training runs and a project. Each is held to the
-// house rule (house-rule.mjs) at 390 px and at desktop width, and each is checked for what it now
-// says or offers in its place.
+// (harness.mjs): Service status, Search, Model training runs, a project and Install the app. Each
+// is held to the house rule (house-rule.mjs) at 390 px and at desktop width, and each is checked
+// for what it now says or offers in its place.
 //
 //   /status      four answers in plain words (working, last backup, activity log, search); the
 //                check list folded, and what each check found only on request
 //   /search      kinds and states picked from lists, never typed as codes
 //   /ml/runs     the runs, each a link to its page; nothing to type unless there are none
 //   /projects/…  who did each change by name, what they did in words; ids and digests on request
+//   /help/install  how to install on Windows (Edge) and an iPhone (Safari), open to anyone, and
+//                the Home Screen metadata Safari reads
 //
 // One production build serves every test here (before/after); a page's fixture answers are its
 // entries in `routes`.
@@ -283,4 +286,54 @@ test('A project names who did what, in words; its id and digests wait under Tech
     await page.getByText('Technical details', { exact: true }).click();
     assert.match(await page.locator('details.kf-technical').innerText(), new RegExp(PROJECT_ID));
   });
+});
+
+test('The app installs on an iPhone and a PC, and Install the app says how to anyone', async () => {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 900 },
+  ]) {
+    const at = `${viewport.width} px`;
+    const page = await h.signedOut(viewport);
+    try {
+      const response = await page.goto(`${h.webOrigin}/help/install`);
+      assert.equal(response?.status(), 200, 'Install the app needs no sign-in');
+      // What Safari reads when the page is added to the Home Screen (layout.tsx, appleWebApp).
+      const head = await page.evaluate(() => ({
+        touchIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href'),
+        capable: [
+          ...document.querySelectorAll(
+            'meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]',
+          ),
+        ].map((meta) => meta.getAttribute('content')),
+        title: document
+          .querySelector('meta[name="apple-mobile-web-app-title"]')
+          ?.getAttribute('content'),
+        statusBar: document
+          .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+          ?.getAttribute('content'),
+        manifest: document.querySelector('link[rel="manifest"]')?.getAttribute('href'),
+      }));
+      assert.equal(head.touchIcon, '/icons/apple-touch-icon.png');
+      assert.ok(head.capable.length > 0 && head.capable.every((c) => c === 'yes'), head.capable);
+      assert.equal(head.title, 'Knowledge Fabric');
+      assert.equal(head.statusBar, 'default');
+      assert.equal(head.manifest, '/manifest.webmanifest');
+      const icon = await page.request.get(`${h.webOrigin}${head.touchIcon}`);
+      assert.equal(icon.status(), 200);
+      assert.equal(icon.headers()['content-type'], 'image/png');
+
+      assert.deepEqual(
+        await page
+          .locator('[data-install]')
+          .evaluateAll((nodes) => nodes.map((n) => n.dataset.install)),
+        ['windows', 'iphone'],
+      );
+      assert.match(await page.locator('[data-install="iphone"]').innerText(), /Add to Home Screen/);
+      assert.match(await page.locator('[data-install="windows"]').innerText(), /Microsoft Edge/);
+      assert.deepEqual(await houseRuleProblems(page), [], `/help/install at ${at}`);
+    } finally {
+      await page.context().close();
+    }
+  }
 });

@@ -1065,6 +1065,17 @@ applications, PostgreSQL, the object store and the identity provider without a u
 container runtime, the launcher as a per-user service, and a signed package. For people at an
 organization the path is the hosted host (§100.10), reached by its address. Bears on KF-SAS-RQ-161.
 
+**100.74 Signing in from the installed iPhone app is not proven to return into it.** Opened in
+`0.1.0-draft.9` (2026-12-24). The identity provider answers on another port of the host
+(`:8444`), which is another origin, so it is outside the installed app's scope. An iPhone opens
+such a page in a Safari sheet over the app, and a Home Screen app keeps its cookies apart from
+Safari's (Apple, WWDC23 session 10120). Whether the sign-in's return to `/auth/callback` closes the
+sheet and lands in the app with the sign-in's state cookie is not documented by Apple, and one
+public report describes it landing without it. Nobody has run it on a device. The fix that makes
+the question moot is to serve the identity provider under the web application's own origin
+(`https://HOST/realms/…` behind the reverse proxy). The device checks are in `docs/workspace.md`
+("Signing in from the iPhone app"). Bears on KF-SAS-RQ-161.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 

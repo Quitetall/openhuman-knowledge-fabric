@@ -677,6 +677,13 @@ built (§100.73).
 records, verify from Needs you, capture text, a photo or a voice note as an observation (§8A), and
 talk to the agent. Heavier work is designed for a desktop and still works on a phone.
 
+**It installs as an app.** From Edge on Windows (the manifest) and from Safari on an iPhone (Add to
+Home Screen: the 180-pixel touch icon, the app's title and the ordinary status bar,
+`appleWebApp`), Knowledge Fabric opens as an app of its own; **Install the app**
+(`/help/install`, open to anyone) says how on each. The installed app is the same site in its
+own window and keeps nothing for offline use. Whether signing in from the installed iPhone app
+returns into it, with the identity provider on another port of the host, is not proven (§100.74).
+
 **It reads as a document.** Reading views are set for reading. Lists are dense where a person
 scans them. Verified, unverified and withheld are shown by form, not by colour alone. A density
 setting makes any view extremely compact, and changes presentation and nothing else (§81).

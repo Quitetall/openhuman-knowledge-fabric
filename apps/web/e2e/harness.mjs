@@ -6,6 +6,7 @@
  *
  *   const h = await startWeb({ api: async (request, url, body) => answer | undefined });
  *   const page = await h.page({ width: 390, height: 844 });   // signed in, context chosen
+ *   const anyone = await h.signedOut({ width: 390, height: 844 });
  *   ...
  *   await h.close();
  *
@@ -271,5 +272,11 @@ export async function startWeb({
     await signedIn.waitForURL(`${webOrigin}/status`);
     return signedIn;
   };
-  return { webOrigin, page, close, logs: () => logs };
+  /** A page at `viewport` that has not signed in, for what anyone may open. */
+  const signedOut = async (viewport = { width: 1280, height: 900 }) => {
+    const context = await browser.newContext({ viewport });
+    context.setDefaultTimeout(30_000);
+    return context.newPage();
+  };
+  return { webOrigin, page, signedOut, close, logs: () => logs };
 }

@@ -2058,3 +2058,12 @@ pre {
   gap: 0.35rem;
   min-width: 0;
 }
+
+/* Install the app: one section per device. */
+.kf-install-section {
+  margin-top: 1.5rem;
+}
+
+.kf-install-section ol {
+  padding-left: 1.25rem;
+}
