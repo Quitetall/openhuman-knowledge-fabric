@@ -1,12 +1,14 @@
 /** Public web identity surface retained for existing route and component imports. */
 
 export {
+  ASSISTANT_TRANSACTION_COOKIE,
   CLASSIFICATIONS,
   CONTEXT_HINT_COOKIE,
   CONTEXT_HINT_LIFETIME_SECONDS,
   ID_TOKEN_HINT_COOKIE,
   IDENTITY_LABEL_COOKIE,
   MAX_WEB_COOKIE_VALUE_BYTES,
+  NEW_CONNECTION_COOKIE,
   OIDC_TRANSACTION_COOKIE,
   SESSION_COOKIE,
 } from './auth/types';
@@ -28,6 +30,13 @@ export {
   validateContextSelection,
 } from './auth/context';
 export {
+  NEW_CONNECTION_LIFETIME_SECONDS,
+  openAssistantTransaction,
+  openNewConnection,
+  sealAssistantTransaction,
+  sealNewConnection,
+  type AssistantTransaction,
+  type NewConnectionNotice,
   openContextHint,
   openIdentityLabel,
   openIdTokenHint,

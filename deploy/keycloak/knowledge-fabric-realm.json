@@ -1677,6 +1677,71 @@
     {
       "alwaysDisplayInConsole": false,
       "attributes": {
+        "backchannel.logout.revoke.offline.tokens": "false",
+        "backchannel.logout.session.required": "true",
+        "pkce.code.challenge.method": "S256",
+        "realm_client": "false"
+      },
+      "authenticationFlowBindingOverrides": {},
+      "bearerOnly": false,
+      "clientAuthenticatorType": "client-secret",
+      "clientId": "knowledge-fabric-mcp",
+      "consentRequired": false,
+      "defaultClientScopes": ["acr", "basic"],
+      "directAccessGrantsEnabled": false,
+      "enabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "id": "5b0f6c2e-8d3a-4f1e-9b7c-2a4d6e8f0a13",
+      "implicitFlowEnabled": false,
+      "name": "Knowledge Fabric hosted MCP server (an assistant acts for its person, KF-ADR-0047)",
+      "nodeReRegistrationTimeout": -1,
+      "notBefore": 0,
+      "optionalClientScopes": ["offline_access"],
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "included.client.audience": "knowledge-fabric-api",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "false"
+          },
+          "consentRequired": false,
+          "id": "8e2b4d6f-1a3c-4e5f-8b9d-0c2e4f6a8b1d",
+          "name": "knowledge-fabric-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "act.client_id",
+            "claim.value": "knowledge-fabric-mcp",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "jsonType.label": "String",
+            "lightweight.claim": "false",
+            "userinfo.token.claim": "false"
+          },
+          "consentRequired": false,
+          "id": "3c5e7a9b-2d4f-4a6c-8e0b-1d3f5a7c9e2b",
+          "name": "act-client-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper"
+        }
+      ],
+      "publicClient": false,
+      "redirectUris": ["http://localhost:3000/assistants/callback"],
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true,
+      "surrogateAuthRequired": false,
+      "webOrigins": []
+    },
+    {
+      "alwaysDisplayInConsole": false,
+      "attributes": {
         "pkce.code.challenge.method": "S256",
         "realm_client": "false"
       },

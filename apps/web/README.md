@@ -199,6 +199,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `experience-live` | `KF_EXPERIENCE_LIVE=1` | the Véracier sample loaded (its role presets)                                       |
 | `multi-org-live`  | `KF_MULTI_LIVE=1`      | every corpus's `--sample` in one stack (`fixtures/multi`)                           |
 | `agent-live`      | `KF_AGENT_LIVE=1`      | a web application started with the in-app agent's variables (see the file's header) |
+| `hosted-mcp-live` | `KF_HOSTED_MCP_LIVE=1` | the Véracier sample loaded into a stack started with `KF_STACK_MCP=1` (KF-ADR-0047) |
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites open (default `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
@@ -210,11 +211,12 @@ throw-away stack serves the first three, beside any other stack:
 ```sh
 export KF_STACK_PROJECT=kf-e2e KF_STACK_STATE=/tmp/kf-e2e KF_STACK_WEB_PORT=3300 \
   KF_STACK_API_PORT=4300 KF_STACK_KEYCLOAK_PORT=18380 KF_STACK_PG_PORT=15732 \
-  KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0
+  KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0 KF_STACK_MCP=1
 fixtures/multi/stack.sh up && fixtures/multi/stack.sh load --sample
-(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 \
-  KF_VERACIER_WEB=http://localhost:3300 node --test --test-concurrency=1 \
-  e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs)
+(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 KF_HOSTED_MCP_LIVE=1 \
+  KF_VERACIER_WEB=http://localhost:3300 KF_HOSTED_MCP_URL=http://localhost:4310/mcp \
+  node --test --test-concurrency=1 e2e/veracier-live.test.mjs e2e/experience-live.test.mjs \
+  e2e/multi-org-live.test.mjs e2e/hosted-mcp-live.test.mjs)
 fixtures/multi/stack.sh reset
 ```
 
@@ -226,7 +228,8 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live` and `multi-org-live`; on failure it uploads the stack's logs as the
+`experience-live`, `multi-org-live` and `hosted-mcp-live` (the stack under `KF_STACK_MCP=1`); on
+failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does

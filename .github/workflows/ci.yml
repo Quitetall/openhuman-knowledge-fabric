@@ -369,6 +369,9 @@ jobs:
   # retrieval engine, which a hosted runner has neither of, and none of these suites depends on it.
   # agent-live does not run here: it needs a web application started with the in-app agent's
   # variables and a Keycloak client for the agent, which this stack does not configure.
+  # hosted-mcp-live does (KF-ADR-0047): KF_STACK_MCP=1 makes the stack run the hosted MCP server,
+  # register the realm's knowledge-fabric-mcp client for this web origin, and declare it with
+  # `kf declare-agent` when the sample is loaded; the suite connects the official MCP client to it.
   #
   # THE PERSONA PASSWORDS ARE MADE ON THE RUNNER: the loader generates each at random into the
   # 0600 files the KF_<CORPUS>_PERSONAS variables name, under the job's temporary directory, and the
@@ -387,6 +390,7 @@ jobs:
       KF_STACK_PG_PORT: '15532'
       KF_STACK_OBJECTS_PORT: '19100'
       KF_VERACIER_SEMANTIC: '0'
+      KF_STACK_MCP: '1'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -445,7 +449,10 @@ jobs:
           KF_VERACIER_LIVE: '1'
           KF_EXPERIENCE_LIVE: '1'
           KF_MULTI_LIVE: '1'
+          KF_HOSTED_MCP_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
+          # The stack's hosted MCP server listens on the API port + 10 (fixtures/veracier/stack/stack.sh).
+          KF_HOSTED_MCP_URL: http://localhost:4210/mcp
         run: |
           set -euo pipefail
           status=0
@@ -453,8 +460,9 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
+            e2e/hosted-mcp-live.test.mjs \
             || status=$?
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 3
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 4
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

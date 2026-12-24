@@ -234,6 +234,16 @@ export const PRESERVATION_TABLE_EXCLUSIONS = {
     'does not belong in an archive of unbounded retention. The act that set it travels sealed in ' +
     'actions.json and the operational backup carries the table; on a new deployment a person ' +
     'sets it again',
+  'org.agent_delegation':
+    "a person's offline grant for the hosted MCP server, sealed to THIS deployment's kf-mcp key " +
+    '(KF-ADR-0047, 20261224100000): a restore target has its own realm and key and can neither ' +
+    'open it nor refresh it, and a credential does not belong in an archive of unbounded ' +
+    'retention. The operational backup carries the table; on a new deployment a person connects ' +
+    'their assistant again',
+  'org.agent_connection':
+    "a person's assistant connection (KF-ADR-0047, 20261224100000): a name, a context and the " +
+    'hash of a token, meaningless without the delegation it follows (above). What an assistant ' +
+    'did travels in actions.json, attributed to its person with the agent recorded',
   'core.write_guard_exemption':
     'schema configuration written by migration 20260925011000 and pinned by its test; a restore ' +
     'into a migrated database already holds it',

@@ -128,6 +128,7 @@ const GENERATED = [
   '/etc/kf/api/readiness-token',
   '/etc/kf/api/master-record-link-secret',
   '/etc/kf/checkpoint/checkpoint-key',
+  '/etc/kf/mcp/connection-key',
 ];
 
 describe('provision-host.sh --check on a bare host', () => {
@@ -196,6 +197,10 @@ describe('provision-host.sh', () => {
     const session = readFileSync(h.path('/etc/kf/web/session-key'), 'utf8');
     expect(Buffer.from(session, 'base64')).toHaveLength(32);
     expect(Buffer.from(session, 'base64').toString('base64')).toBe(session);
+    // And the hosted MCP server's sealing key is what it accepts, owned by it alone (KF-ADR-0047).
+    const { readConnectionKey } = await import('../../apps/mcp/src/hosted/sealing.js');
+    expect(readConnectionKey(h.path('/etc/kf/mcp/connection-key'))).toHaveLength(32);
+    expect(h.calls()).toContain('chown kf-mcp:kf-mcp ' + h.path('/etc/kf/mcp/connection-key'));
 
     // The checkpoint key id names the key, its public half is published under that id, and the
     // env file is completed with it.
@@ -868,6 +873,8 @@ describe('the VPS install rehearsal (KF-WAR-0001)', () => {
     kf_readiness_login: { file: '/etc/kf/readiness/database-url', roles: 'kf_app' },
     kf_storage_login: { file: '/etc/kf/storage/database-url', roles: 'kf_app,kf_service_actor' },
     kf_notify_login: { file: '/etc/kf/notify/database-url', roles: 'kf_notifier' },
+    // KF-ADR-0047: its two tables and nothing else; kf-mcp refuses a login holding more.
+    kf_mcp_login: { file: '/etc/kf/mcp/database-url', roles: 'kf_mcp' },
   };
 
   it('makes every database login on a local cluster, with a connection string only its service can read', () => {
@@ -1181,6 +1188,13 @@ describe('the VPS install rehearsal: the tailnet host (KF-WAR-0001)', () => {
     );
     expect(readFileSync(h.path('/etc/kf/notify.env'), 'utf8')).toContain(
       `KF_NOTIFY_WEB_ORIGIN=https://${NAME}\n`,
+    );
+    // KF-ADR-0047: the hosted MCP server is the web name's /mcp, and the web says so.
+    expect(readFileSync(h.path('/etc/kf/mcp.env'), 'utf8')).toContain(
+      `KF_MCP_PUBLIC_ORIGIN=https://${NAME}\n`,
+    );
+    expect(readFileSync(h.path('/etc/kf/web.env'), 'utf8')).toContain(
+      `KF_WEB_MCP_PUBLIC_URL=https://${NAME}/mcp\n`,
     );
     const check = h.run(['--check']).output;
     expect(check).not.toContain('KF_WEB_OIDC_REDIRECT_URI');

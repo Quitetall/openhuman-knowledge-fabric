@@ -106,7 +106,7 @@ human() { HUMAN+=("$1$US$2"); }
 
 USERS=(kf-api kf-web kf-worker kf-migrator kf-checkpoint kf-backup kf-offsite kf-readiness
   kf-storage kf-audit-verify kf-alert kf-drill kf-attestor kf-retrieval-key kf-embedding kf-retrieval
-  kf-tls kf-objects kf-objects-init kf-notify kf-wal)
+  kf-tls kf-objects kf-objects-init kf-notify kf-wal kf-mcp)
 
 # Numeric ids from the account database, root included, so ownership is compared as the kernel
 # records it.
@@ -187,6 +187,7 @@ DIRECTORIES=(
   "0750 root kf-audit-verify /etc/kf/audit-verify"
   "0750 root kf-alert /etc/kf/alert"
   "0750 root kf-notify /etc/kf/notify"
+  "0750 root kf-mcp /etc/kf/mcp"
   "0750 root kf-drill /etc/kf/drill"
   "0700 kf-wal kf-wal /etc/kf/wal-base"
   "0700 kf-attestor kf-attestor /etc/kf/attestor"
@@ -351,6 +352,7 @@ ENV_FILES=(
   "storage.env.example /etc/kf/storage/storage.env 0600 kf-storage kf-storage"
   "objects.env.example /etc/kf/objects-init/objects.env 0600 kf-objects-init kf-objects-init"
   "notify.env.example /etc/kf/notify.env 0640 root kf-notify"
+  "mcp.env.example /etc/kf/mcp.env 0640 root kf-mcp"
   "database.env.example /etc/kf/database.env 0600 root root"
 )
 
@@ -423,6 +425,8 @@ inherit_oidc() {
   value="$(env_value "$source" OIDC_ISSUER)"
   [ -n "$value" ] && ! is_placeholder "$value" || return 0
   fill_env_value /etc/kf/web.env KF_WEB_OIDC_ISSUER "$value"
+  # The hosted MCP server redeems its grants at, and verifies the web's tokens from, the same one.
+  fill_env_value /etc/kf/mcp.env OIDC_ISSUER "$value"
 }
 
 # The detected and defaulted values. Only ever fills a gap.
@@ -1111,6 +1115,7 @@ DB_LOGINS=(
   "kf_readiness_login|kf_app|/etc/kf/readiness/database-url|kf-readiness"
   "kf_storage_login|kf_app,kf_service_actor|/etc/kf/storage/database-url|kf-storage"
   "kf_notify_login|kf_notifier|/etc/kf/notify/database-url|kf-notify"
+  "kf_mcp_login|kf_mcp|/etc/kf/mcp/database-url|kf-mcp"
 )
 MIGRATOR_LOGIN=kf_migrator_login
 REHEARSAL_LOGIN=kf_rehearsal_migrator
@@ -1415,6 +1420,9 @@ ensure_tailnet() {
     fill_env_value /etc/kf/api.env KF_API_ORIGIN "https://$hostname:8443"
     fill_env_value /etc/kf/web.env KF_WEB_OIDC_REDIRECT_URI "https://$hostname/auth/callback"
     fill_env_value /etc/kf/notify.env KF_NOTIFY_WEB_ORIGIN "https://$hostname"
+    # KF-ADR-0047: assistants reach https://<name>/mcp, which the nginx template proxies to kf-mcp.
+    fill_env_value /etc/kf/mcp.env KF_MCP_PUBLIC_ORIGIN "https://$hostname"
+    fill_env_value /etc/kf/web.env KF_WEB_MCP_PUBLIC_URL "https://$hostname/mcp"
   fi
 
   # The certificate is fetched by kf-tls-renew as kf-tls, which tailscaled permits only when told.
@@ -1536,6 +1544,9 @@ install_units
 if [ -d "$(p /etc/kf/migrator)" ]; then
   generate_secret kf-migrator /etc/kf/migrator/rehearsal-receipt-key raw32
   generate_secret kf-web /etc/kf/web/session-key base64-32
+  # Seals each person's delegation for the hosted MCP server (KF-ADR-0047). Not in any backup:
+  # a restored table without it opens nothing, and people connect their assistants again.
+  generate_secret kf-mcp /etc/kf/mcp/connection-key base64-32
   generate_secret kf-api /etc/kf/api/readiness-token token
   generate_secret kf-api /etc/kf/api/master-record-link-secret token
   if [ "$MODE" = apply ]; then
@@ -1576,6 +1587,8 @@ if [ -d "$(p /etc/kf/migrator)" ]; then
     ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person (or a routing file, /etc/kf/alert/routes.json: docs/deployment/phone-alerts.md)"
   fi
   database_url_secret kf-notify /etc/kf/notify/database-url "connection string for the notifier's login (member of kf_notifier ONLY: it reads no table)"
+  database_url_secret kf-mcp /etc/kf/mcp/database-url "connection string for the hosted MCP server's login (member of kf_mcp ONLY: its two tables, no record)"
+  ensure_human_secret kf-mcp /etc/kf/mcp/client-secret "the knowledge-fabric-mcp client's secret from the realm (docs/agents/mcp.md, \"On the host\"); then kf declare-agent knowledge-fabric-mcp and systemctl enable --now kf-mcp"
   ensure_human_secret kf-notify /etc/kf/notify/smtp.json "the digest's SMTP relay: {\"host\", \"port\", \"security\": \"tls\"|\"starttls\", \"user\"?, \"from\"}"
   if ensure_alert_routes kf-notify /etc/kf/notify/alert-routes.json; then
     ensure_placeholder kf-notify /etc/kf/notify/alert-webhook-url

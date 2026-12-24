@@ -14,7 +14,9 @@ type CookieKind =
   | 'kf-oidc-transaction-v1'
   | 'kf-id-token-hint-v1'
   | 'kf-context-hint-v1'
-  | 'kf-identity-label-v1';
+  | 'kf-identity-label-v1'
+  | 'kf-assistant-transaction-v1'
+  | 'kf-new-connection-v1';
 
 async function seal(
   kind: CookieKind,
@@ -281,4 +283,120 @@ export async function openIdentityLabel(
     return undefined;
   }
   return value as unknown as IdentityLabel;
+}
+
+/**
+ * Connecting an assistant (KF-ADR-0047): the authorization request the web application started for
+ * the hosted MCP server's client, held across the redirect. It names the person it was started
+ * for, and the context and name the connection will have, so the callback cannot be finished for
+ * anybody else or in another context.
+ */
+export interface AssistantTransaction {
+  readonly state: string;
+  readonly verifier: string;
+  readonly intent: 'create' | 'renew';
+  readonly subject: string;
+  readonly name: string;
+  readonly context: AuthorityContext;
+  readonly expiresAt: number;
+}
+
+export async function sealAssistantTransaction(
+  transaction: AssistantTransaction,
+  key: Uint8Array,
+): Promise<string> {
+  return enforceCookieBudget(
+    await seal(
+      'kf-assistant-transaction-v1',
+      transaction as unknown as Readonly<Record<string, unknown>>,
+      transaction.expiresAt,
+      key,
+    ),
+    'assistant transaction',
+  );
+}
+
+export async function openAssistantTransaction(
+  compact: string | undefined,
+  key: Uint8Array,
+): Promise<AssistantTransaction | undefined> {
+  const envelope = await open(compact, 'kf-assistant-transaction-v1', key);
+  const data = envelope?.['data'];
+  if (typeof data !== 'object' || data === null) return undefined;
+  const value = data as Record<string, unknown>;
+  let context: AuthorityContext | undefined;
+  try {
+    const raw = value['context'];
+    context =
+      typeof raw === 'object' && raw !== null
+        ? validateContextSelection(
+            raw as Record<'actingRoleId' | 'organizationId' | 'maxClassification', unknown>,
+          )
+        : undefined;
+  } catch {
+    context = undefined;
+  }
+  if (
+    typeof value['state'] !== 'string' ||
+    typeof value['verifier'] !== 'string' ||
+    (value['intent'] !== 'create' && value['intent'] !== 'renew') ||
+    typeof value['subject'] !== 'string' ||
+    typeof value['name'] !== 'string' ||
+    typeof value['expiresAt'] !== 'number' ||
+    context === undefined
+  ) {
+    return undefined;
+  }
+  return { ...(value as unknown as AssistantTransaction), context };
+}
+
+/**
+ * A connection token just made, held for the one page view that shows it (two minutes at most,
+ * and cleared by that view). Sealed like every other cookie here; only the person it was made for
+ * can open it.
+ */
+export interface NewConnectionNotice {
+  readonly subject: string;
+  readonly connectionId: string;
+  readonly name: string;
+  readonly token: string;
+}
+
+export const NEW_CONNECTION_LIFETIME_SECONDS = 120;
+
+export async function sealNewConnection(
+  notice: NewConnectionNotice,
+  nowSeconds: number,
+  key: Uint8Array,
+): Promise<string> {
+  return enforceCookieBudget(
+    await seal(
+      'kf-new-connection-v1',
+      notice as unknown as Readonly<Record<string, unknown>>,
+      nowSeconds + NEW_CONNECTION_LIFETIME_SECONDS,
+      key,
+    ),
+    'new connection',
+  );
+}
+
+export async function openNewConnection(
+  compact: string | undefined,
+  key: Uint8Array,
+  subject: string,
+): Promise<NewConnectionNotice | undefined> {
+  const envelope = await open(compact, 'kf-new-connection-v1', key);
+  const data = envelope?.['data'];
+  if (typeof data !== 'object' || data === null) return undefined;
+  const value = data as Record<string, unknown>;
+  if (
+    subject === '' ||
+    value['subject'] !== subject ||
+    typeof value['connectionId'] !== 'string' ||
+    typeof value['name'] !== 'string' ||
+    typeof value['token'] !== 'string'
+  ) {
+    return undefined;
+  }
+  return value as unknown as NewConnectionNotice;
 }
