@@ -33,6 +33,8 @@ import {
  *   3. Live: a record whose grant is revoked after compiling is not shown and is counted.
  *   4. The declaration names real storage: every link's table and columns exist and hold a uuid.
  *   5. Above its member budget the outline is refused and the catalogue by kind is read instead.
+ *   6. The permitted set's subtractions hold live: a record excluded from the reader, or under a
+ *      retention hold, after compiling is not shown and is counted.
  */
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -469,6 +471,61 @@ describe('the master document outline', () => {
     expect(body.outline).toMatchObject({ status: 'over_budget', budget: 2 });
     expect(body.catalogue.length).toBeGreaterThan(0);
     expect(body.catalogue.map((s) => s.objectType)).toContain('nonconformity');
+  });
+});
+
+describe('the permitted set’s subtractions, after compiling', () => {
+  it('drops a record excluded from the reader, and one under a hold, and only counts them', async () => {
+    const before = await read(narrow);
+    expect(placeOf(before.body, ids['requirement']!)).toBeDefined();
+    expect(placeOf(before.body, ids['drawing']!)).toBeDefined();
+    // An exclusion of the requirement from this reader, and a hold on the drawing: both written
+    // after the claim was compiled, so only the live re-read can leave them out.
+    await withTransaction(h.adminPool, async (tx) => {
+      await bindContext(tx, f, f.reviewerId);
+      await tx.query(
+        `insert into content.person_entitlement_exclusion
+           (subject_id, organization_id, object_id, reason_class, reason, authorizer,
+            created_by_action)
+         values ($1, $2, $3, 'exclusion', 'master document suite', $4, $5)`,
+        [narrow.id, f.organizationId, ids['requirement'], f.reviewerId, f.clearanceActionId],
+      );
+      await tx.query(
+        `insert into core.retention_hold (object_id, reason, placed_by)
+         values ($1, 'master document suite', $2)`,
+        [ids['drawing'], f.reviewerId],
+      );
+    });
+    const after = await read(narrow);
+    expect(placeOf(after.body, ids['requirement']!)).toBeUndefined();
+    expect(placeOf(after.body, ids['drawing']!)).toBeUndefined();
+    for (const unseen of [
+      ids['requirement']!,
+      'Leak rate',
+      ids['drawing']!,
+      'Line layout drawing',
+    ]) {
+      expect(after.raw).not.toContain(unseen);
+    }
+    expect(after.body.scope.noLongerInScope).toBe(before.body.scope.noLongerInScope + 2);
+    expect(after.body.scope.readable).toBe(before.body.scope.readable - 2);
+    // The reason is never said: no exclusion or hold is described anywhere in the answer.
+    expect(after.raw).not.toContain('master document suite');
+    // The catalogue the over-budget reading falls back to applies the same rule.
+    const set = loadProjectionDefinitions(ARTIFACT);
+    const small: ProjectionDefinitionSet = {
+      ...set,
+      byId: (id) => {
+        const d = set.byId(id);
+        return id === 'master_document' && d !== undefined
+          ? { ...d, budgets: { ...d.budgets, maxMembers: 2 } }
+          : d;
+      },
+    };
+    const catalogue = await read(narrow, '/master-document', small);
+    expect(catalogue.body.outline).toMatchObject({ status: 'over_budget' });
+    expect(catalogue.raw).not.toContain(ids['requirement']);
+    expect(catalogue.raw).not.toContain(ids['drawing']);
   });
 });
 
