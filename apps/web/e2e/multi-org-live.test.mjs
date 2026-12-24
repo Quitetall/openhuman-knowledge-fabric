@@ -5,8 +5,8 @@
  *
  *   - the person finds their own organization's words (the probe can fail)
  *   - every other organization's words find nothing, and the page states no withheld count
- *   - another organization's object id opens exactly as an id that exists nowhere: "Not
- *     available", with nothing of the record on the page
+ *   - another organization's object id opens exactly as an id that exists nowhere: "Record
+ *     not found", with nothing of the record on the page
  *
  * The web application's picker lists every organization the signed-in person holds a live
  * assignment in, under its legal name (GET /session/contexts, 20260926120000); KF_WEB_ORGANIZATION
@@ -197,9 +197,11 @@ test(
         }
         const foreign = await objectPage(page, web, b.artifact);
         const nowhere = await objectPage(page, web, '01a0d6d3-0000-7000-8000-00000000abcd');
+        // A record page's one answer for an id that is unknown or not the reader's
+        // (components/record-not-found.tsx); the deepEqual below is the boundary itself.
         assert.equal(
           foreign.heading,
-          'Not available',
+          'Record not found',
           `${a.org.id} opening ${b.org.id}'s artifact`,
         );
         assert.deepEqual(
