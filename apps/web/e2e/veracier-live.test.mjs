@@ -123,10 +123,11 @@ test(
         `CEO exact matches (${executiveCounts.total}) must exceed the supervisor's (${supervisorCounts.total})`,
       );
       assert.ok(supervisorCounts.withheld > 0, 'the supervisor is told matches were withheld');
+      // The count in the words the search page says it (search-results.tsx withheldCountSentence).
       assert.match(
         supervisorCounts.withheldText,
         new RegExp(
-          `^${supervisorCounts.withheld} more matching records? (is|are) within your clearance but not granted to you`,
+          `^${supervisorCounts.withheld} more matching records? exists? that you don’t have access to, so (it isn’t|they aren’t) shown\\.`,
         ),
       );
       assert.equal(executiveCounts.withheld, 0, 'nothing is withheld from the CEO for this query');
