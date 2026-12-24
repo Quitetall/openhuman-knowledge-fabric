@@ -766,10 +766,10 @@
 - S-6-system-hierarchy · section · - · 6. System hierarchy · spec/part-I-constitutional-architecture.md:152
 - S-7-design-laws · section · - · 7. Design laws · spec/part-I-constitutional-architecture.md:172
 - S-8-non-goals · section · - · 8. Non-goals · spec/part-I-constitutional-architecture.md:275
-- S-9-relationship-to-the-specifications-this-implements · section · - · 9. Relationship to the specifications this implements · spec/part-I-constitutional-architecture.md:456
-- S-10-implementation-basis · section · - · 10. Implementation basis · spec/part-I-constitutional-architecture.md:491
-- S-11-conformance-language · section · - · 11. Conformance language · spec/part-I-constitutional-architecture.md:528
-- S-12-how-to-read-the-state-claims-in-this-document · section · - · 12. How to read the state claims in this document · spec/part-I-constitutional-architecture.md:539
+- S-9-relationship-to-the-specifications-this-implements · section · - · 9. Relationship to the specifications this implements · spec/part-I-constitutional-architecture.md:459
+- S-10-implementation-basis · section · - · 10. Implementation basis · spec/part-I-constitutional-architecture.md:494
+- S-11-conformance-language · section · - · 11. Conformance language · spec/part-I-constitutional-architecture.md:531
+- S-12-how-to-read-the-state-claims-in-this-document · section · - · 12. How to read the state claims in this document · spec/part-I-constitutional-architecture.md:542
 
 ## spec/part-II-identity-authority-and-access.md
 > Identity, authority and access, from docs/sas/KF_Software_Architecture_Specification.md.
@@ -836,14 +836,14 @@
 - S-46-artifacts-and-versions · section · - · 46. Artifacts and versions · spec/part-V-content-documents-and-preservation.md:9
 - S-47-digest-addressing · section · - · 47. Digest addressing · spec/part-V-content-documents-and-preservation.md:21
 - S-48-ingestion-copy-or-reference-never-by-default · section · - · 48. Ingestion: copy or reference, never by default · spec/part-V-content-documents-and-preservation.md:33
-- S-49-object-storage-and-the-working-store · section · - · 49. Object storage and the working store · spec/part-V-content-documents-and-preservation.md:161
-- S-50-storage-locations · section · - · 50. Storage locations · spec/part-V-content-documents-and-preservation.md:186
-- S-51-replication-and-verification · section · - · 51. Replication and verification · spec/part-V-content-documents-and-preservation.md:219
-- S-52-document-parsing-and-atoms · section · - · 52. Document parsing and atoms · spec/part-V-content-documents-and-preservation.md:232
-- S-53-controlled-documents · section · - · 53. Controlled documents · spec/part-V-content-documents-and-preservation.md:277
-- S-54-compilation-and-rendering · section · - · 54. Compilation and rendering · spec/part-V-content-documents-and-preservation.md:286
-- S-55-preservation-export · section · - · 55. Preservation export · spec/part-V-content-documents-and-preservation.md:311
-- S-56-the-round-trip · section · - · 56. The round trip · spec/part-V-content-documents-and-preservation.md:327
+- S-49-object-storage-and-the-working-store · section · - · 49. Object storage and the working store · spec/part-V-content-documents-and-preservation.md:181
+- S-50-storage-locations · section · - · 50. Storage locations · spec/part-V-content-documents-and-preservation.md:206
+- S-51-replication-and-verification · section · - · 51. Replication and verification · spec/part-V-content-documents-and-preservation.md:239
+- S-52-document-parsing-and-atoms · section · - · 52. Document parsing and atoms · spec/part-V-content-documents-and-preservation.md:252
+- S-53-controlled-documents · section · - · 53. Controlled documents · spec/part-V-content-documents-and-preservation.md:297
+- S-54-compilation-and-rendering · section · - · 54. Compilation and rendering · spec/part-V-content-documents-and-preservation.md:306
+- S-55-preservation-export · section · - · 55. Preservation export · spec/part-V-content-documents-and-preservation.md:331
+- S-56-the-round-trip · section · - · 56. The round trip · spec/part-V-content-documents-and-preservation.md:347
 
 ## spec/part-VI-the-corpus-and-disclosure.md
 > The corpus and disclosure, from docs/sas/KF_Software_Architecture_Specification.md.

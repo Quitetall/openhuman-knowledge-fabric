@@ -204,6 +204,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `google-sign-in-live` | `KF_GOOGLE_LIVE=1`       | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
 | `reader-model-live`   | `KF_READER_MODEL_LIVE=1` | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
 | `capture-pdf-live`    | `KF_CAPTURE_PDF_LIVE=1` | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                               |
+| `add-folder-live`     | `KF_ADD_FOLDER_LIVE=1` | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
 
 `KF_VERACIER_WEB` is the web origin the Véracier suites and `reader-model-live` open (default
 `http://localhost:3100`);

@@ -10,6 +10,7 @@ import {
   type DocumentParser,
 } from '@kf/documents';
 import { createFabricDispatcher } from '@kf/orchestrator';
+import { readableArtifactWithBytes } from '../../apps/api/src/ingest/existing.js';
 import {
   bindContext,
   bindReader,
@@ -32,6 +33,10 @@ import { minimalPdf } from '../fixtures/pdf/minimal-pdf.js';
  *      artifact must be one the actor can READ: an artifact they are not granted, a record that is
  *      not an artifact, or an id that names nothing are all the same refusal, and nothing is
  *      written.
+ *
+ *   3. A file's bytes find the record they already are (`ingest/existing.ts`, behind
+ *      `skipIfPresent` on `POST /ingest` and every `kf ingest <folder>`), and only for a person
+ *      who may READ that record: to anyone else nothing is named and the file is added anew.
  *
  * What this does not cover: how good the extracted text is, or which parser produced it. The
  * text here is a fixture; the corpus extraction is fixtures/veracier/extract-text.mjs.
@@ -349,5 +354,51 @@ describe('a PDF is found by the words of its text layer', () => {
     expect(await parseOf(artifactId)).toEqual([]);
     expect(await found(artifactId, 'radiograph')).toEqual([{ object_id: artifactId }]);
     expect(await found(artifactId, 'quokkaseam')).toEqual([]);
+  });
+});
+
+describe('a file already here is named by its bytes, only to a person who may read it', () => {
+  const lookup = (actor: { actorId: string; actingRoleId: string }, sha256: string) =>
+    withTransaction(harness.pool, (tx) =>
+      readableArtifactWithBytes(
+        tx,
+        { ...actor, organizationId: fixtures.organizationId, maxClassification: 'restricted' },
+        sha256,
+      ),
+    );
+
+  it('names the oldest readable record with those bytes, and nothing to anyone else', async () => {
+    const bytes = Buffer.from('%PDF-1.4 a scan saved twice in one folder');
+    const first = await attach(reviewer(), 'folder-import-0001', bytes, 'application/pdf');
+    // The same bytes under another name, by another act: still one record named, the first.
+    await attach(reviewer(), 'folder-import-0002', bytes, 'application/pdf');
+    expect(await lookup(reviewer(), digestOf(bytes))).toEqual({
+      artifactId: first.objectIds[0],
+      title: 'folder-import-0001',
+    });
+
+    // Cleared for it, but granted only `public`: the internal record is not named, so the
+    // answer is the same as for bytes nobody ever added. "Already here, but not for you" would
+    // say that someone holds this file.
+    const asCapped = { actorId: capped.personId, actingRoleId: capped.assignmentId };
+    expect(await lookup(asCapped, digestOf(bytes))).toBeUndefined();
+    expect(await lookup(reviewer(), digestOf(Buffer.from('never added')))).toBeUndefined();
+    // Not a digest at all: nothing is asked.
+    expect(await lookup(reviewer(), 'not-a-digest')).toBeUndefined();
+
+    // Granted, the same person is told: it is the grant that decides.
+    await execute()({
+      ...reviewer(),
+      organizationId: fixtures.organizationId,
+      maxClassification: 'restricted',
+      targetIds: [first.objectIds[0]!],
+      actionType: 'grant_access',
+      idempotencyKey: 'folder-import-grant-0001',
+      reason: 'the capped reader files this scan',
+      payload: { principal_kind: 'person', principal_id: capped.personId, capability: 'read' },
+    });
+    expect(await lookup(asCapped, digestOf(bytes))).toMatchObject({
+      artifactId: first.objectIds[0],
+    });
   });
 });
