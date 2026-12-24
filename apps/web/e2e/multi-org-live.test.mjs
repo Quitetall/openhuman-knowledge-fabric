@@ -93,17 +93,18 @@ async function signIn(browser, web, person, context, strangers) {
   } else {
     assert.equal(landed, '/search', `${person.username} lands where they were going`);
   }
-  // The context now held, as the header's Details state it.
+  // The context now held, as the header's Details state it. Details is folded, so its text is
+  // read as textContent: innerText of a closed <details> is empty in Chromium.
   const details = p.locator('.kf-identity-details');
   await details.waitFor({ state: 'attached' });
-  const ids = await details.locator('code').allInnerTexts();
+  const ids = (await details.locator('code').allTextContents()).map((id) => id.trim());
   assert.ok(
     ids.includes(context.organizationId),
     `${person.username} acts in ${context.legalName}`,
   );
   assert.ok(ids.includes(context.assignmentId), `${person.username} acts in their own assignment`);
   assert.equal(
-    (await details.locator('.kf-identity-note strong').innerText()).trim(),
+    (await details.locator('.kf-identity-note strong').textContent())?.trim(),
     CEILING_WORDS[person.clearance] ?? person.clearance,
     `${person.username} reads at their clearance`,
   );
