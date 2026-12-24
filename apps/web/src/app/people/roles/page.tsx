@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getRolePresets, type RolePreset } from '../../../lib/api/people';
 import { webCaller } from '../../../lib/session';
-import { grantSentence, includesSentence, roleWords } from '../words';
+import { grantLines, includesSentence, roleWords } from '../words';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Roles' };
@@ -60,10 +60,24 @@ export default async function RolesPage() {
                   <p className="kf-footnote">Grants nothing of its own.</p>
                 ) : (
                   <ul className="kf-role-grants">
-                    {role.grants.map((grant, index) => (
-                      <li key={`${grant.capability}-${String(index)}`}>
-                        {grantSentence(grant)}{' '}
-                        <span className="kf-footnote">Why: {grant.reason}</span>
+                    {grantLines(role.grants).map((line, index) => (
+                      <li key={String(index)} data-grant-line={line.kind}>
+                        {line.sentence}{' '}
+                        {line.kind === 'one' ? (
+                          <span className="kf-footnote">Why: {line.reason}</span>
+                        ) : line.each.length === 0 ? null : (
+                          <details className="kf-role-records">
+                            <summary>Which records, and why</summary>
+                            <ul>
+                              {line.each.map((record, n) => (
+                                <li key={String(n)}>
+                                  {record.title}{' '}
+                                  <span className="kf-footnote">Why: {record.reason}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseInvitations, parseRolePresets, type Invitation } from '../../lib/api/people';
-import { grantSentence, includesSentence, invitationState, invitee } from './words';
+import {
+  grantLines,
+  grantSentence,
+  includesSentence,
+  invitationState,
+  invitee,
+  type GrantLine,
+} from './words';
+import type { RoleGrant } from '../../lib/api/people';
 
 const ORG = '01930000-0000-7000-8000-00000000abcd';
 const SCOPE = '01930000-0000-7000-8000-00000000ab01';
@@ -85,6 +93,38 @@ describe('what a role grants, in words', () => {
     for (const sentence of programme!.grants.map(grantSentence)) {
       expect(sentence).not.toMatch(/[0-9a-f]{8}-|_/);
     }
+  });
+
+  it('says a few grants one by one, and counts many of one kind', () => {
+    const [, programme] = roles;
+    expect(grantLines(programme!.grants).map((line) => line.kind)).toEqual(['one', 'one', 'one']);
+
+    // A team that reads documents one by one, as a need-to-know matrix grants them.
+    const reads = (n: number, title: string | null): RoleGrant => ({
+      capability: 'read',
+      organizationWide: false,
+      scopeTitle: title,
+      scopeObjectId: `01930000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
+      classificationCeiling: null,
+      reason: `Need-to-know matrix VER-GOV-RIM-001: av3000_programme reads pdf:DOC-${String(n)}`,
+    });
+    const many = [1, 2, 3, 4].map((n) => reads(n, `Test report ${String(n)}`));
+    const lines = grantLines([...many, reads(5, null), programme!.grants[2]!]);
+    expect(lines.map((line) => line.kind)).toEqual(['one', 'many']);
+    const counted = lines[1] as Extract<GrantLine, { kind: 'many' }>;
+    expect(counted.sentence).toBe(
+      'Reads 5 records (1 of them is not yours to see), up to the person’s own clearance.',
+    );
+    // Listed on request, by title, each with its reason; the one the reader cannot see is not.
+    expect(counted.each.map((record) => record.title)).toEqual([
+      'Test report 1',
+      'Test report 2',
+      'Test report 3',
+      'Test report 4',
+    ]);
+    expect(counted.each[0]!.reason).toMatch(/^Need-to-know matrix/);
+    // Three of a kind are still said one by one.
+    expect(grantLines(many.slice(0, 3)).map((line) => line.kind)).toEqual(['one', 'one', 'one']);
   });
 
   it('says which roles a role includes, by name', () => {
