@@ -30,7 +30,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -350,10 +350,7 @@ test(
     const originalDeclaration = readFileSync(declaration);
     const secretPath = join(runtime, 'session-secret');
     writeFileSync(secretPath, `${Buffer.alloc(32, 9).toString('base64')}\n`, { mode: 0o600 });
-    // KF_E2E_REUSE_BUILD names a build to keep and reuse between local runs; unset, each run
-    // builds its own and removes it.
-    const reuse = process.env.KF_E2E_REUSE_BUILD;
-    const distDir = reuse ?? `.next-e2e-${process.pid}`;
+    const distDir = `.next-e2e-${process.pid}`;
     const env = {
       ...process.env,
       NODE_ENV: 'production',
@@ -377,7 +374,7 @@ test(
     let browser;
     let web;
     try {
-      if (reuse === undefined || !existsSync(join(WEB_ROOT, distDir, 'BUILD_ID'))) {
+      if (process.env.KF_E2E_REUSE_BUILD !== distDir) {
         const build = spawn(
           process.execPath,
           [`${WEB_ROOT}/node_modules/next/dist/bin/next`, 'build', '--webpack'],
@@ -611,7 +608,7 @@ test(
       fixture.close();
       modelServer.close();
       writeFileSync(declaration, originalDeclaration);
-      if (reuse === undefined) rmSync(join(WEB_ROOT, distDir), { recursive: true, force: true });
+      rmSync(join(WEB_ROOT, distDir), { recursive: true, force: true });
       rmSync(runtime, { recursive: true, force: true });
     }
   },
