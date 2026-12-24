@@ -6238,9 +6238,20 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
 
 6. **The server checks the answer.** The browser returns the model's text. The server strips a
    leading `<think>` block, refuses an empty answer or one over 32,000 characters (KF-CHAT-001), and
-   checks every citation against the token's sources (KF-CHAT-002, as for every answer). It seals
-   the answer at the turn's classification, so a follow-up asked on the server path is routed by
-   what this turn read. The answer is shown under the token's question, not the page's. If the
+   checks every citation against the token's sources (KF-CHAT-002, as for every answer). The
+   answer is shown under the token's question, not the page's.
+
+   **The answer is sealed at the reader's ceiling, not at its sources' label.** The text came from
+   the browser, so KF did not write it. A reader could return anything they can read, and the
+   citation check cannot catch that: uncited text can sit beside valid citations. Sealed at the
+   sources' label, KF's seal would vouch that such text was, say, public. A follow-up that fell
+   back to a provider would then send it off the host under that false label. The one bound KF can
+   stand behind is what this session could read: the ceiling the token is bound to. So the seal
+   carries the higher of that ceiling and the sources' label. The sources' own label is kept
+   beside it (`sourcesClassification`) for display, never for routing. Option (b) was to seal the
+   backend kind and have the router refuse every `reader_device` turn to a provider. It was not
+   chosen: it changes the seal format and the router for every answer, and holds back text a
+   provider may take, from a reader whose ceiling is `internal`. If the
    model cannot be reached, stops, or the saved address is refused, the page asks on the server
    path instead and says why, in the server's words, from a closed set of reasons.
 
@@ -6284,7 +6295,11 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
 ## How we will know
 
 - **Unit tests, `packages/agent/src/reader-turn.test.ts`.** A restricted record reaches the
-  reader's prompt, and the answer is cited and sealed at `restricted`. Every context-source call
+  reader's prompt, and the answer is cited and sealed at `restricted`. An answer over public
+  sources whose text carries restricted words is sealed at the reader's ceiling: carried back as
+  public, its seal fails. A follow-up with a provider and an on-host model goes on the host, and
+  the provider receives nothing. Sealed at the sources' label instead, the same follow-up went to
+  the provider. Every context-source call
   names `reader_device`; the server path names none. A follow-up that falls back to a provider is
   held by the seal (KF-ROUTE-004). A citation outside the sources, or an unknown record id, is
   refused (KF-CHAT-002). The token is refused when forged, altered, relabelled, signed under
@@ -6292,7 +6307,8 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
   (KF-CHAT-004). The replay guard fails closed when full. A non-loopback address (LAN, tailnet,
   cloud, look-alike host names, credentials, a path) is refused before any read. Seven defects
   were planted one at a time (no MAC check, no replay check, any host, no citation check, no
-  recipient sent, no reader binding, no expiry), and each turned the suite red.
+  recipient sent, no reader binding, no expiry, sealed at the sources' label), and each turned
+  the suite red.
 - **Database test, `tests/database/context-source.test.ts`.** Retrieval, reads and a refusal
   record `reader_device`, and a read that says nothing records null. Any other value is refused at
   the route (400) and at the seam.
@@ -6312,11 +6328,14 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
   question, and with no record sent to a third party.
 - One-time setup per computer: install the app, allow the site (`OLLAMA_ORIGINS`, or LM Studio's
   CORS switch), pull a model, and allow the browser's prompt.
-- The limits are in SPEC §100.74 to §100.81: the replay set is per process; there is no
+- The limits are in SPEC §100.74 to §100.82: the replay set is per process; there is no
   organization switch to forbid reader models; KF cannot see which model answered; the model app
   may keep its own logs; `[::1]` is blocked by CSP; managed fleets need the Local Network Access
-  policy; drafting stays on the server; and KF-SAS-RQ-271 keeps its unqualified text until the
-  specification takes a version of its own.
+  policy; drafting stays on the server; KF-SAS-RQ-271 keeps its unqualified text until the
+  specification takes a version of its own; and a question the person types carries no label, on
+  either path.
+- A reader's answer in the conversation holds a follow-up that falls back to a provider when the
+  reader's ceiling is above the provider ceiling, even if its sources were public.
 
 ## What this does not decide
 

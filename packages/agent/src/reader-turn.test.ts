@@ -213,6 +213,81 @@ describe('the reader’s own model reads what the reader may read (ADR 0046 deci
     expect(sent).toHaveLength(0);
   });
 
+  it('text the browser returns is sealed at the reader’s ceiling, not its sources’ label, so it stays on the host', async () => {
+    // The sources are public, but the text is the browser's: a reader may return anything they
+    // can read, cited beside a valid citation where the citation check cannot see it.
+    const { turn } = await prepared([record(1, 'public')]);
+    expect(turn.classification).toBe('public');
+    const answer = finishWith(turn.token, `Record 1 says so [1]. Also: ${RESTRICTED_TEXT}`);
+    expect(answer.status).toBe('answered');
+    expect(answer.sourcesClassification).toBe('public');
+    expect(answer.classification).toBe(READER.maxClassification);
+    // Carried back as public, the seal does not hold: the label falls to restricted.
+    expect(
+      verifiedClassification(SEAL_KEY, {
+        role: 'agent',
+        text: answer.text!,
+        classification: 'public',
+        seal: answer.seal,
+      }),
+    ).toBe('restricted');
+
+    const sent: ModelRequest[] = [];
+    const recorder: ProviderTransport = {
+      name: 'recording provider',
+      send: async (request) => {
+        sent.push(request);
+        return { text: 'From the record [1].' };
+      },
+    };
+    const hosted: ModelRequest[] = [];
+    const followUp = await answerTurn(
+      {
+        fabric: fabricOver([record(3, 'public')]).fabric,
+        backends: {
+          provider: new ProviderBackend(recorder, { ceiling: () => 'internal' }),
+          onHost: {
+            kind: 'on_host',
+            name: 'on this host (test)',
+            complete: async (request) => {
+              hosted.push(request);
+              return { text: 'On the host [1].' };
+            },
+          },
+        },
+        sealKey: SEAL_KEY,
+      },
+      {
+        question: 'and the price?',
+        history: [
+          { role: 'person', text: 'what is the target?' },
+          {
+            role: 'agent',
+            text: answer.text!,
+            classification: answer.classification,
+            seal: answer.seal,
+          },
+        ],
+      },
+    );
+    expect(followUp.backend?.kind).toBe('on_host');
+    expect(sent).toHaveLength(0);
+    expect(JSON.stringify(hosted)).toContain('Halberd Aero');
+  });
+
+  it('a reader whose ceiling a provider may take is sealed at that ceiling, and may leave', async () => {
+    const reader = { ...READER, maxClassification: 'internal' };
+    const { fabric } = fabricOver([record(1, 'public')]);
+    const turn = await prepareReaderTurn(
+      { fabric, sealKey: SEAL_KEY, turnKey: TURN_KEY, reader, now: () => 1_000_000 },
+      { question: 'what?', model: OLLAMA },
+    );
+    const answer = finishWith(turn.token, 'Public [1].', { reader });
+    expect(answer.status).toBe('answered');
+    expect(answer.classification).toBe('internal');
+    expect(answer.sourcesClassification).toBe('public');
+  });
+
   it('nothing found asks no model, and finishes as nothing found', async () => {
     const { turn } = await prepared([]);
     expect(turn.status).toBe('nothing_found');

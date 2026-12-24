@@ -113,8 +113,11 @@ three steps (`packages/agent/src/reader-turn.ts`, `apps/web/src/app/agent/reader
 3. **Finish, on the server.** `finishReaderTurn` verifies the token (KF-CHAT-003 if forged,
    altered, expired, or for someone else) and consumes it (KF-CHAT-004 the second time). It strips
    a leading `<think>` block and checks the citations against the token's sources (KF-CHAT-002).
-   It seals the answer at the turn's classification, so a follow-up asked on the server path is
-   routed by what this turn read. The answer is shown under the token's question.
+   It seals the answer at the reader's ceiling (or the sources' label, if higher), not at the
+   sources' label: the text came from the browser, and uncited words beside valid citations can
+   hold anything the reader can read. A follow-up asked on the server path is routed by that
+   label, so text a reader returned never leaves for a provider under a lower one. The sources'
+   label is `sourcesClassification`, for display. The answer is shown under the token's question.
 
 **The router does not decide this.** The provider ceiling governs the provider; the reader's model
 may be given what the reader may read (ADR 0046 decision 2). If no model is saved on this device,
@@ -282,7 +285,7 @@ stopped or silent one.
   in the context. Text a person pastes into a question can still reach a provider when the turn's
   context allows one. Drafting prefers LAMU for the same reason: dictated words are about to become
   a record.
-- **The reader's own model** (SPEC §100.74 to §100.81): the used-token set is per web process; no
+- **The reader's own model** (SPEC §100.74 to §100.82): the used-token set is per web process; no
   organization switch forbids reader models; KF cannot see which program answered on the loopback
   port, only that the answer cites what was served; the model app may keep its own logs; `[::1]` is
   blocked by CSP; drafting stays on the server path.

@@ -38,6 +38,7 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ContextItem } from './backends.js';
+import { highestOf } from './classification.js';
 import {
   MAX_READER_COMPLETION_CHARACTERS,
   readerModelName,
@@ -359,10 +360,22 @@ export function withoutThinking(text: string): string {
   return text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/u, '');
 }
 
-/** A finished turn: the answer, and the question it answers, as the token carried it. */
+/**
+ * A finished turn: the answer, and the question it answers, as the token carried it.
+ *
+ * `classification`, the label the answer is sealed with for the next turn, is NOT the sources'
+ * label here. The text came from the browser, so KF did not write it and cannot say it holds only
+ * what the sources held: uncited text can sit beside valid citations, and the citation check
+ * cannot see it. The one bound KF can stand behind is what this session could read. So the seal
+ * says the reader's ceiling (or the sources' label, if that is somehow higher), and a later turn
+ * routes the text as that (ADR 0046 decision 6). `sourcesClassification` is the highest label of
+ * what the model was given, for display.
+ */
 export interface ReaderAnswer extends ChatAnswer {
   /** Null when the token was not trusted: then nothing it said is shown, the question included. */
   readonly question: string | null;
+  /** The highest label of the sources the reader's model was given; never what is sealed. */
+  readonly sourcesClassification: string;
 }
 
 export interface FinishDependencies {
@@ -392,6 +405,9 @@ export function finishReaderTurn(
     return untrusted(deps.sealKey, 'KF-CHAT-004');
   }
   const backend = { kind: 'reader_device' as const, name: readerBackendName(claims.model) };
+  // What the text is sealed as: the most this session could have read, never the sources' label
+  // alone (see ReaderAnswer). The token is bound to this ceiling, so it is the prepared one.
+  const sealed = highestOf([claims.classification, deps.reader.maxClassification]) ?? 'restricted';
   const finish = (
     answer: Pick<ChatAnswer, 'status' | 'text' | 'backend' | 'citations' | 'refusal'>,
   ): ReaderAnswer => ({
@@ -401,9 +417,10 @@ export function finishReaderTurn(
     withheldCount: claims.withheldCount,
     semanticRanking: claims.semanticRanking,
     notes: [...claims.notes],
-    classification: claims.classification,
+    classification: sealed,
+    sourcesClassification: claims.classification,
     guide: claims.guide,
-    seal: sealTurn(deps.sealKey, answer.text ?? '', claims.classification),
+    seal: sealTurn(deps.sealKey, answer.text ?? '', sealed),
   });
   if (claims.kind === 'nothing_found') {
     return finish({ status: 'nothing_found', text: null, backend: null, citations: [] });
@@ -470,6 +487,7 @@ function untrusted(sealKey: Uint8Array, rule: 'KF-CHAT-003' | 'KF-CHAT-004'): Re
     semanticRanking: true,
     notes: [],
     classification: 'restricted',
+    sourcesClassification: 'restricted',
     guide: null,
     seal: sealTurn(sealKey, '', 'restricted'),
   };

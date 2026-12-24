@@ -1103,6 +1103,13 @@ content is never sent off the host, and REQ-277 says a model on the reader's own
 off the host in that sense. Qualifying RQ-271's own words waits for the specification to take a
 version of its own, which is the owner's step. Bears on KF-SAS-RQ-271 and REQ-277.
 
+**100.82 What a reader types carries no label.** Opened 2026-12-24 (ADR 0046). A reader's answer
+is sealed at the reader's ceiling because the server did not write its text (REQ-278). A question
+the person types is not labelled at all: it is the person's own words, and the router ranks a turn
+by its sources and its agent turns only. So a person who pastes restricted text into a question
+can have it sent to a provider, on the server path as on the reader's. This predates ADR 0046; no
+seal can close it, because the server cannot know what the person knows. Bears on KF-SAS-RQ-271.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
@@ -1621,7 +1628,7 @@ from evidence, never recorded here (§97.3).
 | ID | Requirement |
 |---|---|
 | REQ-277 | A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prompt from records the reader may read now, every read a disclosure naming it; it is not a model off the host under RQ-271 |
-| REQ-278 | An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the turn's classification |
+| REQ-278 | An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the reader's ceiling, not its sources' label |
 | REQ-279 | Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so |
 
 ## REQ-001 · requirement — One coherent typed graph over records whose authorities remain distinct
@@ -2456,7 +2463,7 @@ legacy.id: KF-SAS-RQ-276
 statement: A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prompt from records the reader may read now, every read a disclosure naming it; it is not a model off the host under RQ-271
 
 ## REQ-278 · requirement — An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, ci...
-statement: An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the turn's classification
+statement: An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the reader's ceiling, not its sources' label
 
 ## REQ-279 · requirement — Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records...
 statement: Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so

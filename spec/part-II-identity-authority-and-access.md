@@ -636,7 +636,9 @@ the reader's computer (§64C). The browser receives that turn's prompt only, nev
 with it a signed, single-use turn token naming the reader and the sources served. The browser
 returns the model's text with the token. The server refuses a token that is forged, altered,
 expired, someone else's (`KF-CHAT-003`) or already used (`KF-CHAT-004`). It checks every citation
-against the token's sources (`KF-CHAT-002`) and seals the answer at the turn's classification. Ask
+against the token's sources (`KF-CHAT-002`). It seals the answer at the reader's ceiling, not at its
+sources' label: the text came from the browser, and uncited text beside valid citations can hold
+anything the reader can read, so the ceiling is the one label KF can vouch for. Ask
 uses the reader's model when one is saved on that device and answers. Otherwise it uses the
 organization's path above, and then search, saying why. A phone has none. Drafting stays on the
 organization's path.
@@ -752,7 +754,8 @@ its own (§100.81).
 
 **REQ-278.** An answer written on the reader's computer SHALL be accepted only with an
 unexpired, unused turn token the server signed for that reader, and only if every citation names a
-source the token carries; it SHALL be sealed at the turn's classification.
+source the token carries. It SHALL be sealed at the higher of the reader's ceiling and its sources'
+label, never at the sources' label alone, because the server did not write its text.
 
 **REQ-279.** Where the reader's own model cannot answer, Ask SHALL answer through the
 organization's model or with the matching records instead, and SHALL say so.
