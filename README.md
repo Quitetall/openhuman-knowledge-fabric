@@ -135,19 +135,22 @@ kf workspace start|stop|status|reset ...
 pnpm gate          # everything CI runs, in CI's order, fail-fast
 ```
 
-Five jobs run on every push and pull request:
+Seven jobs run on every push and pull request:
 
-| Job        | Checks                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------- |
-| `verify`   | format, lint, typecheck, the full test suite, dependency advisories                                  |
-| `ontology` | the ontology is consistent and `generated/` is current                                               |
-| `build`    | the project builds from a clean checkout                                                             |
-| `secrets`  | no secret has ever been committed, over full history                                                 |
-| `sas`      | "Spec current": `war check --generated` reads the specification; generated views match a fresh build |
+| Job              | Checks                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `verify`         | format, lint, typecheck, the full test suite, dependency advisories                                       |
+| `ontology`       | the ontology is consistent and `generated/` is current                                                    |
+| `build`          | the project builds from a clean checkout                                                                  |
+| `secrets`        | no secret has ever been committed, over full history                                                      |
+| `sas`            | "Spec current": `war check --generated` reads the specification; generated views match a fresh build      |
+| `browser-mocked` | the mocked browser suites in Chromium, against the web application's own production build                 |
+| `browser-live`   | the live browser suites, through Keycloak's form, against a fixture stack loaded with every corpus sample |
 
-`pnpm gate` reproduces three of the five CI jobs. `secrets` scans the full history and `sas`
+`pnpm gate` reproduces three of the seven CI jobs. `secrets` scans the full history and `sas`
 builds `war` from the commit OpenWarrant's 1.0.0-alpha.10 tag names; neither tool is on every
-machine.
+machine. The two browser jobs need Chromium, and the live one a container engine and a fixture
+stack; [`apps/web/README.md`](apps/web/README.md#browser-suites) says how to run each suite.
 `tests/deployment/gate-parity.test.ts` asserts that the gate and the workflow run the same
 commands, so a step added to one and not the other fails the suite.
 
