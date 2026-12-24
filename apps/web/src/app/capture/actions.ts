@@ -13,6 +13,7 @@ import {
   type IngestedMedia,
 } from '../../lib/api/capture';
 import { webCaller } from '../../lib/session';
+import { captureRefusal } from './refusal';
 import type { CaptureState } from './state';
 
 /**
@@ -78,7 +79,7 @@ export async function captureNote(previous: CaptureState, form: FormData): Promi
     };
   } catch (error: unknown) {
     if (error instanceof ApiError && error.isRefusal) {
-      return { status: 'refused', gestureId: input.gestureId, message: error.message };
+      return { status: 'refused', gestureId: input.gestureId, message: captureRefusal(error.code) };
     }
     throw error;
   }

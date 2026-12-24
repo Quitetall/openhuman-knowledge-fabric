@@ -43,10 +43,18 @@ export async function postDocumentProposal(
   return decodeSuccessfulResponse(await parseResponse(response), parseProposalOutcome);
 }
 
-/** Fetch a bounded API download while leaving its verified byte stream untouched for proxying. */
-export async function getDocumentDownload(path: string, caller: Caller): Promise<Response> {
+/**
+ * Fetch a bounded API download while leaving its verified byte stream untouched for proxying.
+ * `range` is a single `bytes=` range the browser asked for (a media element seeking); the API
+ * answers it with 206 and exactly those bytes.
+ */
+export async function getDocumentDownload(
+  path: string,
+  caller: Caller,
+  range?: string,
+): Promise<Response> {
   const response = await fetch(`${apiBaseUrl()}${path}`, {
-    headers: callerHeaders(caller),
+    headers: range === undefined ? callerHeaders(caller) : { ...callerHeaders(caller), range },
     cache: 'no-store',
   });
   if (!response.ok) await parseResponse(response);

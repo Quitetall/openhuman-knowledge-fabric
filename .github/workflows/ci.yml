@@ -354,7 +354,7 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 5 --allow-skip 'live stack walk'
+            --min-pass 6 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live and multi-org-live sign in through Keycloak's own form and
@@ -445,6 +445,7 @@ jobs:
           KF_VERACIER_LIVE: '1'
           KF_EXPERIENCE_LIVE: '1'
           KF_MULTI_LIVE: '1'
+          KF_RECORD_MEDIA_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
         run: |
           set -euo pipefail
@@ -453,8 +454,9 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
+            e2e/record-media-live.test.mjs \
             || status=$?
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 3
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 4
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

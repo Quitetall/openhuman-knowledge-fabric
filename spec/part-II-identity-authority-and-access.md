@@ -660,6 +660,17 @@ built (§100.73).
 records, verify from Needs you, capture text, a photo or a voice note as an observation (§8A), and
 talk to the agent. Heavier work is designed for a desktop and still works on a phone.
 
+**A record shows its file.** A record that is a photo shows the photo, fitted to the screen, with
+the record's title as its alternative text; one that is a voice note plays in the page. Both are
+read through the source route a download uses, as the signed-in person and never from a public
+address; that route names the media type, shows photos, recordings, PDFs and plain text in place
+only when asked, and answers a single byte range, without which Safari on an iPhone plays no
+recording. A format the browser cannot show (a HEIC photo on Edge) is replaced by a sentence
+saying so beside the download. A file whose text the Fabric reads shows the text read from it,
+labelled as machine output, or says plainly that its text could not be read and that search finds
+it by its name only. Its media type, digest and revision label are shown on request, under "File
+details".
+
 **It reads as a document.** Reading views are set for reading. Lists are dense where a person
 scans them. Verified, unverified and withheld are shown by form, not by colour alone. A density
 setting makes any view extremely compact, and changes presentation and nothing else (§81).
