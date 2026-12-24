@@ -66,6 +66,8 @@ export async function visibleText(page) {
       if (!shown(control)) continue;
       if (control instanceof HTMLSelectElement) {
         for (const option of control.options) parts.push(option.textContent ?? '');
+      } else if (control.type === 'radio' || control.type === 'checkbox') {
+        // What a choice sends is never drawn; its label is text, read above.
       } else {
         parts.push(control.value ?? '', control.getAttribute('placeholder') ?? '');
       }
@@ -74,9 +76,10 @@ export async function visibleText(page) {
   });
 }
 
-/** Each offence in `text`, with a short excerpt around the first match. */
 /** How many distinct offences of one kind are quoted from one page. */
 const MAX_EACH = 5;
+
+/** Each distinct offence in `text`, up to MAX_EACH of a kind, with a short excerpt around it. */
 
 export function offencesIn(text) {
   const found = [];
