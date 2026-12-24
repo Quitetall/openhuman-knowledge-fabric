@@ -9,7 +9,8 @@
  *   GET /master-document   the reader's scope compiled, overview first when in scope (RQ-267);
  *                          `?type=<object type>&after=<object id>&limit=<n>` pages one section
  *   GET /roles             the organization's role presets and inclusions, as far as the reader
- *                          can see their scopes (RQ-269)
+ *                          can see their scopes (RQ-269), each scope with its title where the
+ *                          reader may read it
  *
  * Every one binds the caller as a principal and reads under that binding. None writes: compiling
  * the master record is `POST /master-record/compile`, an act, which the master-document page asks
@@ -143,12 +144,42 @@ export function registerExperienceRoutes(
   );
 
   app.get('/roles', async (request, reply) =>
-    asReader(options, request, reply, async (tx, caller) =>
-      reply.header('cache-control', 'private, no-store').send({
+    asReader(options, request, reply, async (tx, caller) => {
+      const roles = await listRolePresets(tx, caller.organizationId);
+      // Each scope by its title, as far as the reader may read the record: a page names what a
+      // role reaches in words, and a scope the reader cannot read stays unnamed (null), never
+      // guessed and never its id.
+      const scopeIds = [
+        ...new Set(
+          roles.flatMap((role) =>
+            role.templates.filter((t) => !t.organizationWide).map((t) => t.scopeObjectId),
+          ),
+        ),
+      ];
+      const titles = new Map(
+        scopeIds.length === 0
+          ? []
+          : (
+              await tx.query<{ id: string; title: string }>(
+                `select /* roles.scope-titles */ id::text, title
+                   from core.object where id = any($1::uuid[])`,
+                [scopeIds],
+              )
+            ).map((row) => [row.id, row.title]),
+      );
+      return reply.header('cache-control', 'private, no-store').send({
         format: 'kf-role-presets-v1',
         organizationId: caller.organizationId,
-        roles: await listRolePresets(tx, caller.organizationId),
-      }),
-    ),
+        roles: roles.map((role) => ({
+          ...role,
+          templates: role.templates.map((template) => ({
+            ...template,
+            scopeTitle: template.organizationWide
+              ? null
+              : (titles.get(template.scopeObjectId) ?? null),
+          })),
+        })),
+      });
+    }),
   );
 }

@@ -24,6 +24,10 @@
  *                                            on evidence, the act IS `accept_qualification`: the
  *                                            record closes in the same gesture, with no second
  *                                            approval (RQ-257). An agent's token is refused.
+ *   GET  /invitations                        the invitations the reader may read, newest first
+ *                                            (`kf-invitation-list-v1`): their own, those they sent
+ *                                            and those naming them as the contact; each person,
+ *                                            role and record as far as the reader may read it
  *   GET  /invitations/:token                 for the signed-in person the owner invited: which
  *                                            organization, and where to go (Start Here). The same
  *                                            404 for every other token or person.
@@ -96,6 +100,9 @@ export interface SupersedeCandidate {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
 const TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
+
+/** The most invitations `GET /invitations` lists, newest first. */
+const INVITATION_LIST_LIMIT = 100;
 
 /** The reader's records in force, each as Start Here. The caller must already be bound. */
 export async function startHerePages(tx: Tx, caller: Caller): Promise<StartHere[]> {
@@ -498,6 +505,57 @@ export function registerQualificationRoutes(
     },
   );
 
+  app.get('/invitations', async (request, reply) => {
+    const caller = await identify(request, reply);
+    if (caller === undefined) return reply;
+    const rows = await bound(options.pool, caller, (tx) =>
+      tx.query<{
+        id: string;
+        person_name: string | null;
+        role_id: string | null;
+        contact_name: string | null;
+        invited_at: Date;
+        expires_at: Date;
+        record_state: string | null;
+        sent_by_reader: boolean;
+        for_reader: boolean;
+      }>(
+        // Row security decides which invitations are listed: the reader's own, those they sent,
+        // and those naming them as the contact (20261224100000). Each name, role and record is
+        // read under the same binding, so one the reader may not see is null, never guessed.
+        `select /* invitations.list */ i.id, person.display_name as person_name, ra.role_id,
+                contact.display_name as contact_name, i.invited_at, i.expires_at,
+                record.lifecycle_state as record_state,
+                i.invited_by = $1 as sent_by_reader, i.person_id = $1 as for_reader
+           from org.invitation i
+           left join org.person person on person.id = i.person_id
+           left join org.person contact on contact.id = i.contact_person_id
+           left join org.role_assignment ra on ra.id = i.role_assignment_id
+           left join core.object record on record.id = i.qualification_record_id
+          order by i.invited_at desc, i.id
+          limit ${String(INVITATION_LIST_LIMIT)}`,
+        [caller.actorId],
+      ),
+    );
+    if (rows === undefined) return reply.code(401).send({ error: 'unidentified' });
+    const now = Date.now();
+    return reply.header('cache-control', 'private, no-store').send({
+      format: 'kf-invitation-list-v1',
+      invitations: rows.map((row) => ({
+        invitationId: row.id,
+        personName: row.person_name,
+        roleId: row.role_id,
+        contactName: row.contact_name,
+        invitedAt: new Date(row.invited_at).toISOString(),
+        expiresAt: new Date(row.expires_at).toISOString(),
+        expired: new Date(row.expires_at).getTime() <= now,
+        recordState: row.record_state,
+        sentByReader: row.sent_by_reader,
+        forReader: row.for_reader,
+      })),
+    });
+  });
+
   app.get<{ Params: { token: string } }>('/invitations/:token', async (request, reply) => {
     const caller = await identify(request, reply);
     if (caller === undefined) return reply;
@@ -511,12 +569,14 @@ export function registerQualificationRoutes(
         expires_at: Date;
       }>(
         `select id, organization_id, qualification_record_id, expires_at
-           from org.invitation where token_digest = $1`,
-        [invitationTokenDigest(request.params.token)],
+           from org.invitation where token_digest = $1 and person_id = $2`,
+        [invitationTokenDigest(request.params.token), caller.actorId],
       ),
     );
-    // Row security answers only for the invited person, so any other token or person is the same
-    // 404: an invitation link is no credential, and nothing here says whether one exists.
+    // Only the invited person follows the link: the person who sent it and the contact may read
+    // the row (20261224100000), but any token but the reader's own, or any reader but the person
+    // invited, is the same 404. An invitation link is no credential, and nothing here says whether
+    // one exists.
     if (invitation === undefined || invitation === null) return notFound();
     const expired = new Date(invitation.expires_at).getTime() <= Date.now();
     return reply.header('cache-control', 'private, no-store').send({

@@ -8,7 +8,10 @@ import {
   type StartHere,
   type StartHereItem,
 } from '../../lib/api/qualification';
+import { roleWords } from '../../lib/auth/identity-label';
+import { plainLabel } from '../../lib/vocabulary';
 import { acknowledgeRequirement, submitRequirementEvidence } from '../start-here/actions';
+import { DateTime } from './date-time';
 
 /**
  * Start Here: a person's qualification as the protocol's five stages (ADR 0038 decisions 1 and
@@ -24,9 +27,36 @@ import { acknowledgeRequirement, submitRequirementEvidence } from '../start-here
  * contact, and never reads as the person's failure (RQ-261).
  *
  * `as="self"` offers the person's own gestures: acknowledging what is theirs to acknowledge, and
- * naming a record as evidence. `as="other"` is the same page for their contact, or for someone
- * who may credit it, who credits from Needs you.
+ * naming a record as evidence, which they find by searching their own records and pick from the
+ * list (`picker`; the search runs under their grants, so nothing they cannot read is offered).
+ * `as="other"` is the same page for their contact, or for someone who may credit it, who credits
+ * from Needs you.
+ *
+ * In words throughout (SAS §24B): a requirement another waits on is named by what it asks, a
+ * resource by its label, a reviewer by their role's name, and the page's digest is under
+ * Technical details.
  */
+
+/** A search for evidence on one requirement, and what it found under the person's grants. */
+export interface EvidencePicker {
+  /** `<recordId>:<requirementKey>`: the one item the search was for. */
+  readonly target: string;
+  readonly query: string;
+  readonly found:
+    | 'failed'
+    | readonly {
+        readonly id: string;
+        readonly title: string;
+        readonly kind: string;
+        readonly state: string;
+      }[];
+}
+
+const AUTHORITY_CLASS: Readonly<Record<string, string>> = {
+  normative: 'the rule to follow',
+  reference: 'for reference',
+  learning: 'to learn from',
+};
 
 const GLYPH: Readonly<Record<RequirementStatus, string>> = {
   satisfied: '✓',
@@ -50,16 +80,25 @@ function StatusChip({ status }: { readonly status: RequirementStatus }) {
 function BlockerLine({
   blocker,
   contact,
+  item,
 }: {
   readonly blocker: Blocker;
   readonly contact: string;
+  readonly item: StartHereItem;
 }) {
+  const resource =
+    blocker.kind === 'reviewer_unavailable'
+      ? undefined
+      : (item.resources.find((r) => r.id === blocker.resourceId)?.label ?? null);
+  const named = resource === null || resource === undefined ? 'a resource it needs' : resource;
   const what =
     blocker.kind === 'reviewer_unavailable'
-      ? `nobody here can accept this evidence yet (${blocker.authority.replace(/^role:/, '')})`
+      ? blocker.authority.startsWith('role:')
+        ? `nobody here yet holds the role that accepts this evidence (${roleWords(blocker.authority.slice('role:'.length))})`
+        : 'nobody here can accept this evidence yet'
       : blocker.kind === 'resource_missing'
-        ? `a resource it needs (${blocker.resourceId.slice(0, 8)}) no longer exists`
-        : `you are not yet granted a resource it needs (${blocker.resourceId.slice(0, 8)})`;
+        ? `${named} no longer exists`
+        : `you are not yet granted ${named}`;
   return (
     <li data-blocker={blocker.kind}>
       Blocked on the organization: {what}. This is the organization’s to fix, not yours; {contact}{' '}
@@ -73,11 +112,16 @@ function Item({
   recordId,
   contact,
   person,
+  outcomes,
+  picker,
 }: {
   readonly item: StartHereItem;
   readonly recordId: string;
   readonly contact: string;
   readonly person: boolean;
+  /** Every requirement's outcome on this page, by key, to name what an item waits on. */
+  readonly outcomes: ReadonlyMap<string, string>;
+  readonly picker: EvidencePicker | undefined;
 }) {
   const readable = item.resources.find((r) => r.reach === 'readable');
   const canAcknowledge =
@@ -109,12 +153,15 @@ function Item({
           {item.resources.map((resource) => (
             <li key={resource.id} data-reach={resource.reach}>
               {resource.reach === 'readable' ? (
-                <Link href={`/objects/${resource.id}`}>{resource.label ?? resource.id}</Link>
+                <Link href={`/objects/${resource.id}`}>
+                  {resource.label ?? 'Open the resource'}
+                </Link>
               ) : (
-                <span>{resource.label ?? resource.id}</span>
+                <span>{resource.label ?? 'A resource you cannot open yet'}</span>
               )}{' '}
               <span className="kf-muted">
-                — {resource.authorityClass}, revision {resource.revision}
+                — {AUTHORITY_CLASS[resource.authorityClass] ?? 'a resource'}, revision{' '}
+                {resource.revision}
               </span>
             </li>
           ))}
@@ -123,18 +170,30 @@ function Item({
       {item.blockers.length === 0 ? null : (
         <ul className="kf-sh-blockers">
           {item.blockers.map((blocker) => (
-            <BlockerLine key={JSON.stringify(blocker)} blocker={blocker} contact={contact} />
+            <BlockerLine
+              key={JSON.stringify(blocker)}
+              blocker={blocker}
+              contact={contact}
+              item={item}
+            />
           ))}
         </ul>
       )}
       {item.awaiting.length === 0 ? null : (
-        <p className="kf-muted">After: {item.awaiting.join(', ')}</p>
+        <p className="kf-muted">
+          After: {item.awaiting.map((key) => outcomes.get(key) ?? 'another requirement').join('; ')}
+        </p>
       )}
       {item.evidence === null ? null : (
         <p className="kf-sh-evidence">
-          {item.status === 'gap_revised'
-            ? `Credited at revision ${String(item.evidence.revision)}; the requirement has since changed what it asks (revision ${String(item.revision)}).`
-            : `Credited at revision ${String(item.evidence.revision)} on ${item.evidence.creditedAt.slice(0, 10)}`}
+          {item.status === 'gap_revised' ? (
+            `Credited at revision ${String(item.evidence.revision)}; the requirement has since changed what it asks (revision ${String(item.revision)}).`
+          ) : (
+            <>
+              Credited at revision {String(item.evidence.revision)} on{' '}
+              <DateTime iso={item.evidence.creditedAt} />
+            </>
+          )}
           {item.evidence.evidenceObjectId === null ? null : (
             <>
               {' '}
@@ -145,8 +204,16 @@ function Item({
       )}
       {item.submitted.length === 0 ? null : (
         <p className="kf-sh-evidence">
-          Submitted: {item.submitted.map((s) => s.evidenceObjectId.slice(0, 8)).join(', ')} — a
-          reviewer credits it from Needs you.
+          Submitted:{' '}
+          {item.submitted.map((submission, index) => (
+            <span key={submission.id}>
+              {index === 0 ? null : ', '}
+              <Link href={`/objects/${submission.evidenceObjectId}`}>
+                {item.submitted.length === 1 ? 'the record' : `record ${String(index + 1)}`}
+              </Link>
+            </span>
+          ))}{' '}
+          — a reviewer credits it from Needs you.
         </p>
       )}
       {canAcknowledge ? (
@@ -161,37 +228,106 @@ function Item({
         </form>
       ) : null}
       {canSubmit ? (
-        <form action={submitRequirementEvidence} className="kf-sh-submit">
+        <EvidenceSearch
+          recordId={recordId}
+          item={item}
+          picker={picker?.target === `${recordId}:${item.key}` ? picker : undefined}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * Find the record that shows a requirement and pick it: a search of the person's own records (a
+ * GET to this page, so it works without JavaScript), then the records found, one chosen, sent as
+ * evidence. Submitting credits nothing; a reviewer does, from Needs you.
+ */
+function EvidenceSearch({
+  recordId,
+  item,
+  picker,
+}: {
+  readonly recordId: string;
+  readonly item: StartHereItem;
+  readonly picker: EvidencePicker | undefined;
+}) {
+  const target = `${recordId}:${item.key}`;
+  const anchor = `evidence-${recordId}-${item.key}`.replaceAll(/[^A-Za-z0-9_-]/g, '-');
+  return (
+    <div className="kf-sh-submit" id={anchor} data-evidence-picker>
+      <form action={`/start-here#${anchor}`} method="get" role="search" className="kf-inline-form">
+        <input type="hidden" name="find" value={target} />
+        <label>
+          Find the record that shows it
+          <input
+            name="q"
+            type="search"
+            required
+            maxLength={200}
+            defaultValue={picker?.query ?? ''}
+            placeholder="Words from its title or text"
+            className="kf-control"
+            autoComplete="off"
+          />
+        </label>
+        <button type="submit" className="kf-button">
+          Find
+        </button>
+      </form>
+      {picker === undefined ? null : picker.found === 'failed' ? (
+        <p role="status" className="kf-status kf-status-warning">
+          Search isn’t working right now. Try again in a minute.
+        </p>
+      ) : picker.found.length === 0 ? (
+        <p role="status" className="kf-muted" data-found="0">
+          Nothing you can read matches “{picker.query}”. Try other words.
+        </p>
+      ) : (
+        <form action={submitRequirementEvidence} data-found={picker.found.length}>
           <input type="hidden" name="recordId" value={recordId} />
           <input type="hidden" name="requirementKey" value={item.key} />
           <input type="hidden" name="idempotencyKey" value={`web-submit-${randomUUID()}`} />
-          <label>
-            The record that shows it (its id)
-            <input
-              name="evidenceObjectId"
-              required
-              pattern="[0-9a-fA-F-]{36}"
-              className="kf-control"
-              autoComplete="off"
-            />
-          </label>
-          <button type="submit" className="kf-button">
+          <fieldset className="kf-sh-choices">
+            <legend>Choose the record that shows it</legend>
+            {picker.found.map((found, index) => (
+              <label key={found.id} className="kf-sh-choice">
+                <input
+                  type="radio"
+                  name="evidenceObjectId"
+                  value={found.id}
+                  required
+                  defaultChecked={index === 0 && picker.found.length === 1}
+                />{' '}
+                <span className="kf-record-title">{found.title}</span>{' '}
+                <span className="kf-muted">
+                  {plainLabel('kind', found.kind)}, {plainLabel('state', found.state).toLowerCase()}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit" className="kf-button kf-button-primary">
             Submit as evidence
           </button>
         </form>
-      ) : null}
-    </li>
+      )}
+    </div>
   );
 }
 
 export function StartHereView({
   page,
   as,
+  picker,
 }: {
   readonly page: StartHere;
   readonly as: 'self' | 'other';
+  readonly picker?: EvidencePicker;
 }) {
   const contact = page.contact.name ?? 'your named contact';
+  const outcomes = new Map(
+    page.stages.flatMap((stage) => stage.items.map((item) => [item.key, item.outcome] as const)),
+  );
   const done = page.stages.reduce((n, s) => n + s.done, 0);
   const total = page.stages.reduce((n, s) => n + s.total, 0);
   return (
@@ -210,7 +346,7 @@ export function StartHereView({
           {page.currency === 'qualified'
             ? 'Qualified.'
             : page.currency === 'qualified_with_gap'
-              ? `Qualified; a requirement has changed since (${page.gaps.join(', ')}), so only the acts it gates wait for it.`
+              ? `Qualified; ${page.gaps.length === 1 ? 'a requirement has' : 'requirements have'} changed since (${page.gaps.map((key) => outcomes.get(key) ?? 'another requirement').join('; ')}), so only the acts ${page.gaps.length === 1 ? 'it gates wait for it' : 'they gate wait for them'}.`
               : page.currency === 'open'
                 ? 'In progress. The stages are sections, not waiting rooms: start anywhere a prerequisite allows.'
                 : `This record is ${page.currency}.`}
@@ -240,6 +376,8 @@ export function StartHereView({
                   recordId={page.recordId}
                   contact={contact}
                   person={as === 'self'}
+                  outcomes={outcomes}
+                  picker={as === 'self' ? picker : undefined}
                 />
               ))}
             </ul>
@@ -248,8 +386,14 @@ export function StartHereView({
       ))}
       <p className="kf-footnote" data-digest={page.digest}>
         Generated from {as === 'self' ? 'your' : 'the'} record and pack revision{' '}
-        {page.pack.revision}; never edited. Digest {page.digest.slice(0, 12)}.
+        {page.pack.revision}; never edited.
       </p>
+      <details className="kf-technical">
+        <summary>Technical details</summary>
+        <p className="kf-note" style={{ overflowWrap: 'anywhere' }}>
+          This page’s digest, to compare with a regenerated copy: <code>{page.digest}</code>
+        </p>
+      </details>
     </article>
   );
 }

@@ -101,6 +101,7 @@ async function Masthead({ density }: { readonly density: Density }) {
             <summary className="kf-nav-link">More</summary>
             <div className="kf-more-list">
               <Link href="/master-document">Your master document</Link>
+              <Link href="/people">People</Link>
               <Link href="/documents">Controlled documents</Link>
               <Link href="/ml/runs">Model training runs</Link>
               <Link href="/ai-answers">AI answers</Link>

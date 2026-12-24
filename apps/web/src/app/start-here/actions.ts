@@ -4,13 +4,15 @@ import { redirect } from 'next/navigation';
 import { ApiError } from '../../lib/api';
 import { creditEvidence, submitEvidence } from '../../lib/api/qualification';
 import { webCaller } from '../../lib/session';
+import { inWords } from './refusal';
 
 /**
  * The person's own gestures on Start Here (ADR 0038). Each is one API call that dispatches one
  * act; the database decides it. A refusal comes back to the page as its message.
  *
  *   acknowledge  a self-acknowledged requirement: "received and reviewed", naming the resource
- *   submit       name a record as evidence; it credits nothing, a reviewer does
+ *   submit       name a record as evidence, picked from the person's own search; it credits
+ *                nothing, a reviewer does
  */
 
 function text(form: FormData, name: string): string {
@@ -25,7 +27,9 @@ async function answered(gesture: () => Promise<unknown>, done: string): Promise<
     await gesture();
   } catch (error: unknown) {
     if (error instanceof ApiError && error.isRefusal) {
-      redirect(`/start-here?${new URLSearchParams({ refused: error.message }).toString()}`);
+      redirect(
+        `/start-here?${new URLSearchParams({ refused: inWords(error.message) }).toString()}`,
+      );
     }
     throw error;
   }
@@ -54,7 +58,7 @@ export async function submitRequirementEvidence(form: FormData): Promise<void> {
   const evidence = text(form, 'evidenceObjectId').toLowerCase();
   if (!UUID.test(evidence)) {
     redirect(
-      `/start-here?${new URLSearchParams({ refused: 'Evidence is a record id, a uuid.' }).toString()}`,
+      `/start-here?${new URLSearchParams({ refused: 'Choose one of the records found, then submit it.' }).toString()}`,
     );
   }
   await answered(

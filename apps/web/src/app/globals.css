@@ -985,6 +985,62 @@ pre {
   box-sizing: border-box;
 }
 
+/* The evidence picker: the records a person's search found, one chosen by its radio. */
+.kf-sh-choices {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.kf-sh-submit .kf-sh-choice {
+  display: block;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* People: what a role grants, a quiet chip, the owner's command, and details on request. */
+.kf-role-grants {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.kf-chip-quiet {
+  margin-left: 0.5rem;
+  font-weight: normal;
+}
+
+.kf-command {
+  font-size: var(--kf-size-small);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.kf-technical {
+  margin-top: 1rem;
+  font-size: var(--kf-size-small);
+}
+
+.kf-invitation-good {
+  border-style: solid;
+}
+.kf-invitation-waiting {
+  border-style: dashed;
+}
+.kf-invitation-attention {
+  border-style: dotted;
+  border-width: 2px;
+}
+.kf-invitation-ended {
+  border-style: double;
+}
+
 /* Status by form: satisfied solid, open dashed, submitted double, a revised gap dotted with a
    triangle, blocked on the organization a heavy left rule with a barred circle. */
 .kf-sh-satisfied {

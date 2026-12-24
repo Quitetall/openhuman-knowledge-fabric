@@ -812,9 +812,12 @@ database keeps acyclic by refusing the inclusion that would close a cycle, namin
 nothing but `org.effective_access_grant`, as its fifth source, `role_preset`, with the `role_path`
 by which a grant arrived, recomputed on read rather than materialized (ADR 0016's dated note of
 2026-10-07, which the owner has not accepted); an explanation of access names that path. Defining
-and retiring a template and including and excluding a role are four institutional acts. What
-remains: a role's name is added to the vocabulary on the owner credential (`kf define-role`), and
-that records no decider. Bears on KF-SAS-RQ-269 and RQ-270.
+and retiring a template and including and excluding a role are four institutional acts. A person
+reads every role on the Roles page, in words: what each grants, read or act, on which record by its
+title (`GET /roles` names a scope only where the reader may read it), up to which classification,
+and the roles it includes; the People page shows the reader's own role the same way. What remains:
+a role's name is added to the vocabulary on the owner credential (`kf define-role`), and that
+records no decider. Bears on KF-SAS-RQ-269 and RQ-270.
 
 **100.49 There is no organization overview and no master-document page — closed.** Opened and
 closed in `0.1.0-draft.9`. The living organization overview is an ordinary record,
@@ -869,7 +872,11 @@ ending within 366 days, the clearance, with `--pack` the qualification record, a
 holding only its token's digest (`KF-QUAL-040` refuses one written any other way). The link leads
 through sign-in to Start Here, the dashboard's first panel while the person's qualification is
 open. `tests/database/joining.test.ts` and `apps/web/e2e/joining.test.mjs` walk it to a qualified
-record. What remains is §100.62 and §100.63. Bears on KF-SAS-RQ-275.
+record. Evidence is named by searching the person's own records and picking one, never by typing
+its id. Who sent an invitation and the contact it names read it as well as the person invited
+(`20261224100000`), and the People page shows each one's state in words (`GET /invitations`);
+inviting stays the owner credential's. What remains is §100.62 and §100.63. Bears on
+KF-SAS-RQ-275.
 
 **100.54 The object store's identities are a file of secrets on disk — closed.** Opened and closed
 in `0.1.0-draft.9`. `kf-objects.service` receives each identity's secret from the service manager

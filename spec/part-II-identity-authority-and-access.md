@@ -672,6 +672,15 @@ and never infers competence or grants anything. The fifth stage is a small real 
 targets are understanding the project in the first hour and a first accepted contribution on the
 first day. There is no onboarding system besides grants and qualification.
 
+**People, in words.** The People page names the reader's role and what it grants, read or act, on
+which record by its title, up to which classification, and the roles it includes; the Roles page
+says the same of every role in the organization. It lists the invitations the reader may follow —
+their own, those they sent and those naming them as the contact — and where each stands: waiting
+to be used, working through Start Here, qualified, or expired. Inviting a person and granting a
+role stay owner-credential acts (KF-SAS-RQ-236); the page shows the owner's `kf invite` command on
+request and runs nothing. Start Here's evidence is found by searching the person's own records and
+picked from what the search returns.
+
 **KF-SAS-RQ-262.** Every person SHALL be shown the same dashboard layout, each panel SHALL show
 only what that person's grants reach, and no panel, route or view SHALL branch on a role or job
 title.

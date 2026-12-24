@@ -339,6 +339,13 @@ The link, `<web>/join/<token>`, is printed once. It carries no authority: the we
 follows it only for the signed-in account the owner linked (`GET /invitations/:token` answers the
 same 404 for any other person or token), and sends them to Start Here.
 
+The web application's People page (`/people`, under More) lists each invitation to the person
+invited, the person who sent it and the contact it names (`GET /invitations`, row security since
+`20261224100000`), with where it stands: waiting, working through Start Here, qualified, or the
+link expired. It also shows this command, with the organization and the reader filled in, under
+"The owner's command". Nothing there invites anybody: the command still needs the owner credential
+on the server.
+
 ## An agent acting for a person — token shape verified, end to end derived
 
 ADR 0035: an agent that forms and dispatches an act for a named person does so on a
