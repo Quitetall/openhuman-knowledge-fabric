@@ -171,7 +171,7 @@ export default async function AssistantsPage({
                       <tr key={c.id} data-connection={c.id} data-connection-status={c.status}>
                         <td>{c.name}</td>
                         <td>{when(c.createdAt)}</td>
-                        <td>{when(c.lastUsedAt)}</td>
+                        <td data-last-used={c.lastUsedAt ?? ''}>{when(c.lastUsedAt)}</td>
                         <td>{c.status === 'revoked' ? '—' : when(c.expiresAt)}</td>
                         <td>{STATUS_WORDS[c.status]}</td>
                         <td>

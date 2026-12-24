@@ -232,9 +232,11 @@ export function pgConnectionStore(pool: Pool): ConnectionStore {
     async touch(id, at) {
       await withTransaction(pool, (tx) =>
         tx.query(
-          `update org.agent_connection set last_used_at = $2
+          // `$2::timestamptz` in both places: left to inference, `$2 - interval` made $2 an
+          // interval, and every touch failed (quietly: the broker does not wait on it).
+          `update org.agent_connection set last_used_at = $2::timestamptz
             where id = $1 and revoked_at is null
-              and (last_used_at is null or last_used_at < $2 - interval '1 minute')`,
+              and (last_used_at is null or last_used_at < $2::timestamptz - interval '1 minute')`,
           [id, at],
         ),
       );

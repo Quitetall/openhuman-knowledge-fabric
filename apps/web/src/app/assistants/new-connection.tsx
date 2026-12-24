@@ -6,6 +6,8 @@ import { forgetNewConnection } from './actions';
 /**
  * The connection token, shown once. As soon as this is drawn the cookie that carried it is
  * cleared, so reloading the page shows nothing: a person who lost it revokes it and makes another.
+ * `data-forgotten` marks the moment the clearing is done; a reload before it (a fraction of a
+ * second) can still show the token, in the same browser, from its own HttpOnly cookie.
  */
 export function NewConnection({
   name,
@@ -19,8 +21,12 @@ export function NewConnection({
   readonly claudeDesktop: string;
 }) {
   const [said, setSaid] = useState('');
+  const [forgotten, setForgotten] = useState(false);
   useEffect(() => {
-    void forgetNewConnection();
+    forgetNewConnection().then(
+      () => setForgotten(true),
+      () => undefined,
+    );
   }, []);
   const copy = (text: string) => {
     navigator.clipboard.writeText(text).then(
@@ -29,7 +35,12 @@ export function NewConnection({
     );
   };
   return (
-    <section aria-labelledby="new-connection" className="kf-status" data-new-connection="">
+    <section
+      aria-labelledby="new-connection"
+      className="kf-status"
+      data-new-connection=""
+      data-forgotten={forgotten ? '' : undefined}
+    >
       <h2 id="new-connection">Your connection token for “{name}”</h2>
       <p>
         <strong>Copy it now: it is shown only this once.</strong> Anyone who has it can read and

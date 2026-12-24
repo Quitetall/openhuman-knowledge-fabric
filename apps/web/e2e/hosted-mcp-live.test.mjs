@@ -158,7 +158,9 @@ test(
       assert.ok(bridge?.args?.includes(url), 'the Claude Desktop setup names the same address');
       assert.ok(bridge?.env?.KF_AUTH_HEADER === `Bearer ${token}`, 'and carries the token in env');
 
-      // Shown once: a reload lists the connection and no longer holds the token.
+      // Shown once: once the page has cleared the cookie that carried it, a reload lists the
+      // connection and no longer holds the token.
+      await page.locator('[data-new-connection][data-forgotten]').waitFor();
       await page.reload();
       const row = page.locator('tr[data-connection]', { hasText: name });
       await row.waitFor();
@@ -210,8 +212,15 @@ test(
       });
       assert.equal(missing.isError, true, 'a record nobody gave it is not found');
 
-      // Revoke in the app; the very next call is refused.
+      // The page says when it was last used: the server recorded the calls just made.
       await page.reload();
+      const lastUsed = await page
+        .locator('tr[data-connection]', { hasText: name })
+        .locator('td[data-last-used]')
+        .getAttribute('data-last-used');
+      assert.ok(lastUsed, 'the connection shows when it was last used');
+
+      // Revoke in the app; the very next call is refused.
       await page
         .locator('tr[data-connection]', { hasText: name })
         .locator('button[data-revoke]')
