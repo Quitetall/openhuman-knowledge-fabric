@@ -99,7 +99,8 @@ function positive(value: number | undefined, envName: string, fallback: number):
   return selected;
 }
 
-function resolvePandocPath(configured: string | undefined): string {
+/** The pandoc to run: `configured`, else `KF_PANDOC_PATH`, else the first trusted system dir's. */
+export function resolvePandocExecutable(configured: string | undefined): string {
   const explicit = configured ?? process.env['KF_PANDOC_PATH'];
   if (explicit !== undefined) {
     if (!isAbsolute(explicit)) throw new Error('KF_PANDOC_PATH must be an absolute path');
@@ -275,7 +276,7 @@ export class PandocDocumentParser implements DocumentParser {
   /** Resolved on first parse, not at construction: a host that never parses needs no pandoc. */
   #resolvedLimits(): PandocLimits {
     this.#limits ??= Object.freeze({
-      pandocPath: resolvePandocPath(this.#options.pandocPath),
+      pandocPath: resolvePandocExecutable(this.#options.pandocPath),
       timeoutMs: positive(this.#options.timeoutMs, 'KF_PANDOC_TIMEOUT_MS', DEFAULT_TIMEOUT_MS),
       maxHeapMiB: positive(
         this.#options.maxHeapMiB,

@@ -39,6 +39,7 @@ import {
   readPermittedSubtractions,
   readRecordWords,
   type CatalogueSection,
+  type CitationChange,
   type MasterDocumentCitation,
   type CitationNeed,
   type MasterDocumentReading,
@@ -91,6 +92,8 @@ export interface MasterDocumentQuery {
   readonly limit?: number;
   /** Every item of every part, unpaged: the exports. Refused over the budget like the page. */
   readonly whole?: boolean;
+  /** The reader's cursor, an instant their client keeps: marks what changed since it. */
+  readonly since?: string;
 }
 
 interface LiveRow extends Record<string, unknown> {
@@ -164,6 +167,84 @@ async function liveMembers(
 interface Marks {
   readonly openStates: ReadonlySet<string>;
   readonly needs: ReadonlyMap<string, CitationNeed>;
+  /** What happened to a record since the reader's cursor; empty when no cursor was given. */
+  readonly changes: ReadonlyMap<string, CitationChange>;
+}
+
+interface Since {
+  readonly cursor: string;
+  readonly changed: number;
+  readonly added: number;
+  readonly left: number;
+}
+
+/**
+ * What changed since the reader's cursor, for the records shown now (KF-ADR-0045 decision 6).
+ *
+ *   new      created after the cursor;
+ *   changed  written after it by an act that moves the record's `updated_at`, or held with other
+ *            content by the latest claim than by the claim the reader had at the cursor;
+ *   added    in the latest claim and not in the one the reader had at the cursor.
+ *
+ * `left` is how many records the claim at the cursor held that the reader cannot read now: a
+ * count, never which. Without a claim compiled at or before the cursor, only `new` and the row's
+ * own `changed` can be said.
+ */
+async function sinceCursor(
+  tx: Tx,
+  caller: Caller,
+  claimId: string,
+  rows: readonly LiveRow[],
+  cursor: string,
+): Promise<{ readonly changes: ReadonlyMap<string, CitationChange>; readonly since: Since }> {
+  const at = new Date(cursor);
+  const earlier = await tx.maybeOne<{ id: string }>(
+    `select /* master-document.claim-at-cursor */ id from content.master_record
+      where person_id = $1 and organization_id = $2 and compiled_at <= $3
+      order by compiled_at desc, recorded_at desc, id desc
+      limit 1`,
+    [caller.actorId, caller.organizationId, at],
+  );
+  const ids = rows.map((row) => row.id);
+  const before = new Map<string, string>();
+  let left = 0;
+  if (earlier !== undefined) {
+    const held = await tx.query<{ object_id: string; then: string; now: string | null }>(
+      `select /* master-document.claim-compare */ b.object_id::text, b.content_digest as then,
+              n.content_digest as now
+         from content.master_record_item b
+         left join content.master_record_item n
+           on n.master_record_id = $2 and n.object_id = b.object_id and n.item_state = 'included'
+        where b.master_record_id = $1 and b.item_state = 'included'
+          and b.object_id = any($3::uuid[])`,
+      [earlier.id, claimId, ids],
+    );
+    for (const row of held) before.set(row.object_id, row.now === row.then ? '' : 'moved');
+    const gone = await tx.one<{ n: string }>(
+      `select /* master-document.left */ count(*)::text as n from content.master_record_item
+        where master_record_id = $1 and item_state = 'included'
+          and not (object_id = any($2::uuid[]))`,
+      [earlier.id, ids],
+    );
+    left = Number(gone.n);
+  }
+  const changes = new Map<string, CitationChange>();
+  for (const row of rows) {
+    const then = before.get(row.id);
+    if (new Date(row.created_at) > at) changes.set(row.id, 'new');
+    else if (new Date(row.updated_at) > at || then === 'moved') changes.set(row.id, 'changed');
+    else if (earlier !== undefined && then === undefined) changes.set(row.id, 'added');
+  }
+  const values = [...changes.values()];
+  return {
+    changes,
+    since: {
+      cursor: at.toISOString(),
+      changed: values.filter((c) => c === 'new' || c === 'changed').length,
+      added: values.filter((c) => c === 'added').length,
+      left,
+    },
+  };
 }
 
 async function openStates(tx: Tx): Promise<ReadonlySet<string>> {
@@ -234,7 +315,7 @@ function citation(
     facts: words?.facts ?? [],
     open: inOpenPart && marks.openStates.has(`${row.object_type}:${row.lifecycle_state}`),
     needs: marks.needs.get(row.id) ?? null,
-    change: null,
+    change: marks.changes.get(row.id) ?? null,
   };
 }
 
@@ -453,7 +534,11 @@ export async function readMasterDocument(
 
   if (definition === undefined || covers > budget) {
     // Refused as an outline, not truncated: the catalogue by kind, a page of a kind at a time.
-    const marks: Marks = { openStates: new Set(), needs: await needsOf(tx, caller, []) };
+    const marks: Marks = {
+      openStates: new Set(),
+      needs: await needsOf(tx, caller, []),
+      changes: new Map(),
+    };
     return {
       format: MASTER_DOCUMENT_FORMAT,
       asOf,
@@ -471,6 +556,10 @@ export async function readMasterDocument(
 
   const live = await liveMembers(tx, reach, claim.id);
   const rows = live.rows;
+  const cursor =
+    query.since === undefined
+      ? undefined
+      : await sinceCursor(tx, caller, claim.id, rows, query.since);
   const marks: Marks = {
     openStates: await openStates(tx),
     needs: await needsOf(
@@ -478,6 +567,7 @@ export async function readMasterDocument(
       caller,
       rows.map((row) => row.id),
     ),
+    changes: cursor?.changes ?? new Map(),
   };
   const parents = await readParentCandidates(
     tx,
@@ -511,7 +601,7 @@ export async function readMasterDocument(
         },
         needsYou: 0,
         open: 0,
-        since: null,
+        since: cursor?.since ?? null,
         overview,
         outline: { status: 'over_budget', budget, members: covers },
         catalogue: await catalogue(tx, reach, claim.id, marks, query),
@@ -638,7 +728,7 @@ export async function readMasterDocument(
     },
     needsYou: needsYouCount,
     open: openTotal,
-    since: null,
+    since: cursor?.since ?? null,
     overview,
     outline: {
       status: 'ready',
