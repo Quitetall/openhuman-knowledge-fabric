@@ -15,7 +15,8 @@
  *     files a new work item, and refreshes the document) the new item is marked as new, in the
  *     page where it shows and in the exported file, and Mark as read moves the cursor;
  *   - both downloads arrive: a PDF, and a Markdown file whose citations link back to this
- *     deployment; the engineer's file does not name the CEO's new item;
+ *     deployment; the CEO's file cites records the engineer's does not, and the engineer's
+ *     states its withheld records as a count;
  *   - at 390 px the document does not scroll sideways.
  *
  * It writes to the stack (one work list and one item, as the CEO), so run it on a throw-away
@@ -227,11 +228,25 @@ test(
       const moved = decodeURIComponent((await cursorCookie(ceo.context)).value);
       assert.ok(Date.parse(moved) > Date.parse(startedAt), 'the cursor moved forward');
 
-      // The engineer's file says nothing of the CEO's list.
+      // Reach, in the files. The CEO's new list is public, so the engineer may read it too once
+      // their claim is compiled again; what tells the readers apart is the records each may read.
+      // Some the CEO's file cites are absent from the engineer's, which states how many it
+      // withholds, as a number, and names none of them.
       await openDocument(engineer.page);
       const theirs = (await download(engineer.page, 'markdown')).bytes.toString('utf8');
       assert.ok(theirs.startsWith('# Master document — '));
-      assert.ok(!theirs.includes(key), "the CEO's new list is not in the engineer's file");
+      const cited = (markdown) =>
+        new Set(
+          [...markdown.matchAll(/\]\((https?:\/\/[^)\s]+\/objects\/[0-9a-f-]{36})\)/g)].map(
+            (m) => m[1],
+          ),
+        );
+      const engineerCites = cited(theirs);
+      assert.ok(
+        [...cited(text)].some((href) => !engineerCites.has(href)),
+        "the CEO's file cites records the engineer's does not",
+      );
+      assert.match(theirs, /^\| Withheld \| \d+ records? /m, "the engineer's withheld is a count");
 
       // Phone width.
       const phone = await engineer.context.newPage();

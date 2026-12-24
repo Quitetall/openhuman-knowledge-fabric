@@ -360,8 +360,8 @@ jobs:
   # LIVE: veracier-live, experience-live and multi-org-live sign in through Keycloak's own form,
   # google-sign-in-live through a second realm standing in for Google (it makes the stand-in and
   # the provider itself, and removes them), master-document-live through Keycloak's form again,
-  # last because it writes (one work list and item, as the CEO) and the suites before it read
-  # counts; all five walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under
+  # in a run of its own after the rest because it writes (one work list and item, as the CEO)
+  # and the others read counts; all five walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under
   # the multi stack's project and ports), built from this checkout, with every corpus's --sample
   # loaded as its own organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
   # fixtures/veracier/fetch-sample.mjs fetches it from the EDiTh dataset at a pinned revision and
@@ -462,12 +462,20 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
-            e2e/google-sign-in-live.test.mjs e2e/master-document-live.test.mjs \
+            e2e/google-sign-in-live.test.mjs \
             || status=$?
-          # 3, one per suite above; 6 for google-sign-in-live: its test and the five steps it
-          # names (no code, enrol, link, later, unknown), each counted by node; and 1 for
+          # master-document-live writes, so it runs after the rest in a run of its own: node
+          # runs the files one invocation is given in name order, not in the order given.
+          node --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live-writes.tap" \
+            e2e/master-document-live.test.mjs \
+            || status=$?
+          # 3, one per suite in the first run; 6 for google-sign-in-live: its test and the five
+          # steps it names (no code, enrol, link, later, unknown), each counted by node; and 1 for
           # master-document-live, one test with no steps.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 10
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 9
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live-writes.tap" --min-pass 1
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',
@@ -478,6 +486,7 @@ jobs:
           install -d "${RUNNER_TEMP}/browser-live-logs"
           cp -r "${KF_STACK_STATE}/logs/." "${RUNNER_TEMP}/browser-live-logs/" 2>/dev/null || true
           cp "${RUNNER_TEMP}/browser-live.tap" "${RUNNER_TEMP}/browser-live-logs/" 2>/dev/null || true
+          cp "${RUNNER_TEMP}/browser-live-writes.tap" "${RUNNER_TEMP}/browser-live-logs/" 2>/dev/null || true
           for service in postgres seaweedfs keycloak; do
             docker logs "${KF_STACK_PROJECT}-${service}" \
               > "${RUNNER_TEMP}/browser-live-logs/container-${service}.log" 2>&1 || true

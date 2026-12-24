@@ -245,7 +245,8 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live`, `multi-org-live` and `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`); on failure it uploads the stack's logs as the
+`experience-live`, `multi-org-live` and `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), then
+`master-document-live` in a run of its own, since it writes; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does
