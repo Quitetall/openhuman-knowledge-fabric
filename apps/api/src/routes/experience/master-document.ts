@@ -276,7 +276,8 @@ async function readerHeader(tx: Tx, caller: Caller): Promise<MasterDocumentReadi
     `select /* master-document.reader */ display_name from org.person where id = $1`,
     [caller.actorId],
   );
-  const role = await tx.maybeOne<{ role_id: string }>(
+  // The acting assignment's role, in words; shown, never branched on (KF-SAS-RQ-262).
+  const acting = await tx.maybeOne<{ role_id: string }>(
     `select /* master-document.role */ role_id from org.role_assignment where id = $1`,
     [caller.actingRoleId],
   );
@@ -286,7 +287,7 @@ async function readerHeader(tx: Tx, caller: Caller): Promise<MasterDocumentReadi
   );
   return {
     name: person?.display_name ?? null,
-    role: role === undefined ? null : humanize(role.role_id),
+    role: acting === undefined ? null : humanize(acting.role_id),
     organization: organization?.legal_name ?? null,
   };
 }
