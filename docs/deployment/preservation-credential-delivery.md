@@ -88,7 +88,7 @@ The separate workstation templates are
 [timer](../../deploy/workstation/kf-host-offsite-credentials.timer.in), and
 [drill service](../../deploy/workstation/kf-host-drill-credentials.service.in)/
 [timer](../../deploy/workstation/kf-host-drill-credentials.timer.in).
-They use the existing four-field non-secret config contract and digest-versioned
+They use the existing non-secret config contract ([phone alerts](phone-alerts.md)) and digest-versioned
 sender/receiver pairs. They recover credentials only; they never run a backup,
 copy, restore, migration or promotion. No template is installed by this change.
 Preserve installed startup/migration/B2 pairs; do not overwrite their pinned
