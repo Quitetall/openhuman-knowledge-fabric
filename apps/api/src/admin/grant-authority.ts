@@ -40,6 +40,7 @@ import {
 } from '@kf/database';
 import { createControlledObject } from '@kf/record-atoms';
 import { resolveAssignmentEnd } from './assignment-end.js';
+import { assignmentTitle } from './role-words.js';
 
 export interface GrantAuthorityRequest {
   readonly personId?: string;
@@ -527,7 +528,7 @@ export async function runGrantAuthority(
         objectType: 'role_assignment',
         authorityDomain: 'organization',
         lifecycleState: 'active',
-        title: `${grant.roleId} assignment`,
+        title: assignmentTitle(grant.roleId),
         organizationId: grant.organizationId,
         createdBy: grant.grantedBy,
       });
