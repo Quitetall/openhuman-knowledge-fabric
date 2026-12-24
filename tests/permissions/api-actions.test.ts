@@ -741,9 +741,21 @@ describe('actions over HTTP', () => {
       headers: asCaller(f.reviewerId, f.reviewerRoleId),
     });
     expect(r.statusCode).toBe(200);
-    const events = r.json().events as { action_type: string; digest: string }[];
+    const events = r.json().events as {
+      action_type: string;
+      digest: string;
+      actor_id: string;
+      actor_name: string | null;
+    }[];
     expect(events.map((e) => e.action_type)).toContain('create_initiative');
     expect(events[0]!.digest).toMatch(/^[0-9a-f]{64}$/);
+    // Who acted, by the name the record holds for them: a page reads "who did what" from this.
+    const named = await withTransaction(h.adminPool, (tx) =>
+      tx.one<{ display_name: string }>('select display_name from org.person where id = $1', [
+        events[0]!.actor_id,
+      ]),
+    );
+    expect(events[0]!.actor_name).toBe(named.display_name);
   });
 
   it('refuses a malformed payload as 422 naming the field, not 500 (RQ-012)', async () => {

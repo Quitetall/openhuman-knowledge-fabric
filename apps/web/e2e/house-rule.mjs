@@ -1,0 +1,124 @@
+/* global document, NodeFilter, HTMLSelectElement */
+/**
+ * The owner's done-when rule as a check a browser test runs on a page: "No page in the navigation
+ * is a stub, a dead end, a raw error or a data dump" (SAS §24B: a person never sees a terminal, an
+ * identifier or a policy paragraph; identifiers are shown only on request).
+ *
+ * WHAT IS READ. The text a person can see: every rendered text node, the page's title (a browser
+ * tab and an installed app's window show it), and each visible form control's value, placeholder
+ * and options. Text a person must ask for — under a closed <details>, `hidden`, `display: none` —
+ * is not read, because "on request" is allowed. Attributes (`data-*`, `href`) are not read.
+ *
+ * WHAT IS REFUSED, each by name:
+ *   a raw id          a UUID, in any case
+ *   a digest          a run of 8 or more lower-case hex characters holding a digit and a letter
+ *                     (a sha256, a short digest, the first 8 characters of an id)
+ *   a code            a snake_case token (`controlled_document`, `role:technical_authority`)
+ *   an error          `Error:` or `TypeError:` and the like, or a stack frame (`at f (file:1:2)`)
+ *   a data dump       JSON: an object or array whose first member is a quoted key
+ * and, separately, sideways scrolling at the viewport's width.
+ *
+ * What it cannot see: whether a sentence is true, whether a page is a stub that happens to be
+ * written in words, or a code written in another shape (CamelCase, kebab-case). A page with no
+ * `main` is reported as a stub. Every pattern is tested to fire, and not to fire on text under a
+ * closed disclosure, by planting it in a page (house-rule.test.mjs).
+ */
+
+export const OFFENCES = [
+  {
+    name: 'a raw id',
+    pattern: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
+  },
+  { name: 'a digest', pattern: /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{8,}\b/ },
+  { name: 'a code', pattern: /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/ },
+  {
+    name: 'an error',
+    pattern: /\b(?:[A-Z][A-Za-z]*)?Error:|\bat \S+ \(\S+:\d+:\d+\)/,
+  },
+  { name: 'a data dump', pattern: /[{[]\s*"[^"\n]{1,80}"\s*:/ },
+];
+
+/** The text a person sees on the page, as one string (see the header). */
+export async function visibleText(page) {
+  return page.evaluate(() => {
+    const shown = (element) => {
+      if (element.closest('script, style, noscript, template, [hidden]')) return false;
+      // A closed disclosure shows only its summary.
+      const closed = element.closest('details:not([open])');
+      if (closed !== null && element.closest('summary')?.parentElement !== closed) return false;
+      return element.checkVisibility({
+        checkVisibilityCSS: true,
+        visibilityProperty: true,
+        contentVisibilityAuto: true,
+      });
+    };
+    const parts = [document.title];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (parent === null || node.textContent.trim() === '') continue;
+      if (parent.closest('select')) continue;
+      if (shown(parent)) parts.push(node.textContent);
+    }
+    for (const control of document.querySelectorAll(
+      'input:not([type="hidden"]), textarea, select',
+    )) {
+      if (!shown(control)) continue;
+      if (control instanceof HTMLSelectElement) {
+        for (const option of control.options) parts.push(option.textContent ?? '');
+      } else {
+        parts.push(control.value ?? '', control.getAttribute('placeholder') ?? '');
+      }
+    }
+    return parts.join('\n');
+  });
+}
+
+/** Each offence in `text`, with a short excerpt around the first match. */
+export function offencesIn(text) {
+  const found = [];
+  for (const { name, pattern } of OFFENCES) {
+    const match = pattern.exec(text);
+    if (match === null) continue;
+    const start = Math.max(0, match.index - 30);
+    const excerpt = text
+      .slice(start, match.index + match[0].length + 30)
+      .replace(/\s+/g, ' ')
+      .trim();
+    found.push({ name, excerpt });
+  }
+  return found;
+}
+
+/** Whether the page scrolls sideways at its current width. */
+export async function sideways(page) {
+  return page.evaluate(() => {
+    const root = document.scrollingElement;
+    return { scroll: root.scrollWidth, client: root.clientWidth };
+  });
+}
+
+/**
+ * Every way `page` (already loaded) breaks the rule, as plain lines: a missing `main`, sideways
+ * scrolling, and each offence in what it shows. Empty when it keeps it.
+ */
+export async function houseRuleProblems(page) {
+  const problems = [];
+  if ((await page.locator('main').count()) === 0) problems.push('no main content (a stub)');
+  const width = await sideways(page);
+  if (width.scroll > width.client) {
+    problems.push(`scrolls sideways: ${String(width.scroll)} > ${String(width.client)}`);
+  }
+  for (const { name, excerpt } of offencesIn(await visibleText(page))) {
+    problems.push(`shows ${name}: “${excerpt}”`);
+  }
+  return problems;
+}
+
+/** Every link the primary navigation offers, the "More" menu included, in order, once each. */
+export async function navigationPaths(page) {
+  const hrefs = await page
+    .locator('nav[aria-label="Primary"] a[href]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  return [...new Set(hrefs.filter((href) => href !== null && href.startsWith('/')))];
+}

@@ -645,6 +645,21 @@ is available on request, and the count of matching records the person may not se
 A person may add any file without describing it as a controlled document: each file is one ingest
 act, accepted or refused on its own, and each refusal is shown with its reason and its code.
 
+**No page is a dead end.** The owner's rule for the first release: no page in the navigation is a
+stub, a dead end, a raw error or a data dump. Service status answers in words whether the service
+is working, when the last backup finished, when the activity log was last signed and whether
+search can find every record, from the readiness the API measures as the page is asked for; every
+check is listed by its plain name on request, and what one measured is shown only to a signed-in
+person who asks. Search's kind and state are chosen from lists, the states those of the chosen
+kinds. Model training runs lists the runs the reader may read, newest first, each a link to its
+page (`GET /ml/runs`: the runs' external references and when each was recorded, under row
+security). A project's history says what was done in words and who did it by name (`GET
+/objects/:id/history` carries each actor's name where the reader may read the person); the
+record's id and each change's digest are under Technical details. `apps/web/e2e/house-rule.mjs`
+is the rule as a check: nothing a person can see holds a raw id, a digest, a snake_case code, an
+error or JSON, and no page scrolls sideways at 390 px. `done-when-live.test.mjs` walks every page
+in the navigation with it against the Véracier stack.
+
 **One click on a workstation.** A person on a workstation obtains their own organization's
 Knowledge Fabric by one install step and one click (`pnpm kf:install-launcher`,
 `docs/workspace.md`). A loopback-only page, reachable only with a per-start token, takes the

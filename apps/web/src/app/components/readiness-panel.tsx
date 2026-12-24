@@ -1,3 +1,4 @@
+import { humanize } from '../../lib/vocabulary';
 import type {
   OperationalCheckStatus,
   OperationalReadinessPartition,
@@ -21,7 +22,8 @@ const STATUS_WORD: Record<OperationalCheckStatus, string> = {
 
 /**
  * Plain names for the checks `packages/operations/src/internal/checks.ts` runs. A check this
- * table does not name is shown by its id, so a new check is visible before it is named here.
+ * table does not name is shown humanized (`new_check` → "New check"), so a new check is visible,
+ * in words, before it is named here.
  */
 const CHECK_LABELS: Readonly<Record<string, string>> = {
   schema_release: 'Database version matches this release',
@@ -41,7 +43,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
 };
 
 export function checkLabel(id: string): string {
-  return CHECK_LABELS[id] ?? id;
+  return CHECK_LABELS[id] ?? humanize(id);
 }
 
 function countChecks(count: number): string {
@@ -108,26 +110,15 @@ export function ReadinessSummary({
   );
 }
 
-function measuredFacts(
-  measured: Readonly<Record<string, number | string | null>> | undefined,
-): string | undefined {
-  if (measured === undefined) return undefined;
-  const entries = Object.entries(measured);
-  return entries.length === 0
-    ? undefined
-    : entries
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, value]) => `${key}=${value === null ? 'null' : String(value)}`)
-        .join(' · ');
-}
-
 /**
- * One readiness partition.
+ * One readiness partition: each check by its plain name and verdict.
  *
- * `redacted` keeps each check's name and verdict and drops what it measured. The detail and
- * measured facts name organizations by id, count their records, state backup posture and
- * quote the error of a check that could not run; this page renders before sign-in, and the
- * API gives that report only to its own host, so the page must not hand it on to anyone.
+ * What a check found is folded under its name ("What was found"), for whoever asks: the detail
+ * names organizations by id, counts their records, states backup posture and quotes the error of a
+ * check that could not run. `redacted` (a signed-out visitor; this page renders before sign-in,
+ * and the API gives that report only to its own host) drops it altogether. What a check measured
+ * is never printed as `key=value` text; components/../status/host-state.ts turns the numbers a
+ * person needs into sentences.
  */
 export function ReadinessPanel({
   title,
@@ -142,12 +133,10 @@ export function ReadinessPanel({
   readonly blockedLabel: string;
   readonly redacted?: boolean;
 }) {
+  const heading = `${title.toLowerCase().replaceAll(' ', '-')}-heading`;
   return (
-    <section aria-labelledby={`${title.toLowerCase().replaceAll(' ', '-')}-heading`}>
-      <h2
-        id={`${title.toLowerCase().replaceAll(' ', '-')}-heading`}
-        style={{ fontSize: '1rem', marginTop: '2rem' }}
-      >
+    <section aria-labelledby={heading}>
+      <h2 id={heading} style={{ fontSize: '1rem', marginTop: '2rem' }}>
         {title}
       </h2>
       <p className={`kf-status ${partition.ready ? 'kf-status-success' : 'kf-status-error'}`}>
@@ -155,28 +144,22 @@ export function ReadinessPanel({
         {countChecks(partition.checks.length)} run.
       </p>
       <ul style={{ paddingLeft: '1.25rem' }}>
-        {partition.checks.map((check) => {
-          const measured = redacted ? undefined : measuredFacts(check.measured);
-          const label = checkLabel(check.id);
-          return (
-            <li key={check.id} style={{ marginBottom: '0.65rem' }}>
-              {label}{' '}
-              <strong style={{ color: READINESS_COLOUR[check.status] }}>
-                — {STATUS_WORD[check.status]}
-              </strong>
-              {label === check.id ? null : (
-                <>
-                  {' '}
-                  <code className="kf-code">{check.id}</code>
-                </>
-              )}
-              <div className="kf-note">
-                {redacted ? 'Sign in to see what was measured.' : check.detail}
-              </div>
-              {measured === undefined ? null : <div className="kf-footnote">{measured}</div>}
-            </li>
-          );
-        })}
+        {partition.checks.map((check) => (
+          <li key={check.id} data-check={check.id} style={{ marginBottom: '0.65rem' }}>
+            {checkLabel(check.id)}{' '}
+            <strong style={{ color: READINESS_COLOUR[check.status] }}>
+              — {STATUS_WORD[check.status]}
+            </strong>
+            {redacted ? (
+              <div className="kf-note">Sign in to see what was found.</div>
+            ) : (
+              <details className="kf-note">
+                <summary>What was found</summary>
+                {check.detail}
+              </details>
+            )}
+          </li>
+        ))}
       </ul>
     </section>
   );
