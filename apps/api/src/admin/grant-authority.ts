@@ -423,7 +423,7 @@ export async function runGrantAuthority(
           foundingAssignmentId,
           version,
           grant.organizationId,
-          `${grant.roleId} assignment (founding)`,
+          `${assignmentTitle(grant.roleId)} (founding)`,
           grant.grantedBy,
         ],
       );
