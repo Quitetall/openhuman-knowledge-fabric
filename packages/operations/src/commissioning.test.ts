@@ -610,6 +610,78 @@ describe('planted violations — commissioning must refuse', () => {
     );
   });
 
+  // Google signs in an account the realm already has and never makes one (ADR 0048). Keycloak's
+  // stock first-login flow makes an account for any external one it has not seen, whatever
+  // registrationAllowed says, so a provider bound to it is a door nobody invited people through.
+  it.each([
+    ['bound to the stock first-login flow', 'first broker login', /runs idp-create-user-if-unique/],
+    [
+      'bound to no flow, in a realm that names the stock one',
+      undefined,
+      /idp-create-user-if-unique/,
+    ],
+    ['bound to a flow the export does not have', 'imagined flow', /is not in the export/],
+  ])('a reviewed realm with a Google provider %s', async (_label, flowAlias, reason) => {
+    const { inputs } = await commissionedHost();
+    const realm = JSON.parse(await readFile(inputs.identityPolicyPath!, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const provider = { alias: 'google', providerId: 'google', enabled: true };
+    await writeFile(
+      inputs.identityPolicyPath!,
+      JSON.stringify({
+        ...realm,
+        firstBrokerLoginFlow: 'first broker login',
+        identityProviders: [
+          flowAlias === undefined
+            ? provider
+            : { ...provider, firstBrokerLoginFlowAlias: flowAlias },
+        ],
+      }),
+    );
+    const entry = check(
+      await assessCommissioning({
+        ...inputs,
+        identityPolicyDigest: await digestOf(inputs.identityPolicyPath!),
+      }),
+      'identity_provider_policy',
+    );
+    expect(entry.status).toBe('unsatisfied');
+    expect(entry.detail).toMatch(/identity provider "google"/);
+    expect(entry.detail).toMatch(reason);
+  });
+
+  it('a reviewed realm with a Google provider bound to the committed first-login flow', async () => {
+    const { inputs } = await commissionedHost();
+    const realm = JSON.parse(await readFile(inputs.identityPolicyPath!, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    await writeFile(
+      inputs.identityPolicyPath!,
+      JSON.stringify({
+        ...realm,
+        identityProviders: [
+          {
+            alias: 'google',
+            providerId: 'google',
+            enabled: true,
+            firstBrokerLoginFlowAlias: realm['firstBrokerLoginFlow'],
+          },
+        ],
+      }),
+    );
+    const entry = check(
+      await assessCommissioning({
+        ...inputs,
+        identityPolicyDigest: await digestOf(inputs.identityPolicyPath!),
+      }),
+      'identity_provider_policy',
+    );
+    expect(entry.status).toBe('satisfied');
+  });
+
   // Token exchange is limited to clients that name themselves in the token (ADR 0035). Keycloak
   // 26.4 emits no `act` claim of its own, so an exchange-capable client without the realm's
   // `act.client_id` mapper issues tokens that pass as the person acting directly.

@@ -103,6 +103,25 @@ function configuredOrganization(env: Environment): string | undefined {
   return value.toLowerCase();
 }
 
+/**
+ * Keycloak identity-provider aliases the sign-in page may hint (`KF_WEB_IDP_HINTS`, comma
+ * separated). An alias is a short lowercase name; anything else fails startup rather than being
+ * ignored, because a hint that silently goes nowhere is a button that silently does nothing.
+ */
+function configuredHints(env: Environment): readonly string[] {
+  const raw = env['KF_WEB_IDP_HINTS']?.trim();
+  if (raw === undefined || raw === '') return [];
+  const hints = raw.split(',').map((hint) => hint.trim());
+  for (const hint of hints) {
+    if (!/^[a-z][a-z0-9-]{0,62}$/.test(hint)) {
+      throw new Error(
+        'KF_WEB_IDP_HINTS must list identity-provider aliases (lowercase letters, digits, hyphens), comma separated',
+      );
+    }
+  }
+  return [...new Set(hints)];
+}
+
 /** Resolve web identity once per request. No incomplete dogfood fallback exists. */
 export function loadWebIdentityConfig(env: Environment = process.env): WebIdentityConfig {
   const profile = required(env, 'KF_DEPLOYMENT_PROFILE');
@@ -124,6 +143,7 @@ export function loadWebIdentityConfig(env: Environment = process.env): WebIdenti
     clientId,
     redirectUri: redirectUri.toString(),
     sessionKey: configuredSessionKey(env),
+    identityProviderHints: configuredHints(env),
     ...(organizationId === undefined ? {} : { organizationId }),
   };
 }
