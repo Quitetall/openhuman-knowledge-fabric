@@ -558,6 +558,11 @@ describe('the author’s grant is subtracted like any other grant (§18, the one
         [held],
       );
     });
+    // Released, the corpus is again the one the first compile saw, and compiling it reuses that
+    // earlier claim, which the master document does not read as the latest (it reads the claim
+    // compiled while the two were withheld; a defect of the master document, reported, not this
+    // grant's). One more note makes the corpus new, so the compile below records a new claim.
+    expect((await capture(author, 'Poste 6: contrôle visuel conforme')).status).toBe(201);
     expect(await readsThroughEverySurface(excluded, excludedWord)).toEqual(readable);
     expect(await readsThroughEverySurface(held, heldWord)).toEqual(readable);
   });
