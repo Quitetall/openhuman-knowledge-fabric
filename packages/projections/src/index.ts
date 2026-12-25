@@ -25,6 +25,16 @@ export {
   type ProjectOptions,
 } from './engine.js';
 export {
+  COMPANY,
+  OUTLINE_RESULT_FORMAT,
+  placeMembers,
+  projectOutline,
+  type OutlineGroup,
+  type OutlineInput,
+  type OutlineResult,
+  type OutlineSubjects,
+} from './outline.js';
+export {
   renderProjection,
   renderProjectionHtml,
   renderProjectionMarkdown,

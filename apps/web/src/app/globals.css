@@ -773,6 +773,47 @@ pre {
   font-weight: 500;
 }
 
+/* The status page's four answers (status/host-state.ts): a question, then a verdict by form (a
+   glyph and a word in a box) and one sentence. Stacked, so nothing runs off a phone. */
+.kf-host-facts {
+  margin: var(--kf-space) 0;
+  display: grid;
+  gap: calc(var(--kf-space) * 0.6);
+}
+
+.kf-host-fact dt {
+  font-size: var(--kf-size-meta);
+  color: var(--kf-muted);
+}
+
+.kf-host-fact dd {
+  margin: 0.1rem 0 0;
+}
+
+.kf-host-good {
+  border: 1px solid var(--kf-success);
+  color: var(--kf-success);
+}
+
+.kf-host-attention {
+  border: 1px dashed var(--kf-warning);
+  color: var(--kf-warning);
+}
+
+.kf-host-bad {
+  border: 2px solid var(--kf-alert);
+  color: var(--kf-alert);
+}
+
+.kf-host-unknown {
+  border: 1px dotted var(--kf-muted);
+  color: var(--kf-muted);
+}
+
+.kf-status-checks {
+  margin-top: calc(var(--kf-space) * 1.5);
+}
+
 /* ── State chips: verified, unverified, withheld — told apart by form ─────────────────────── */
 
 .kf-chip {
@@ -814,10 +855,6 @@ pre {
   margin-bottom: var(--kf-gap);
 }
 
-.kf-digest code {
-  font-size: var(--kf-size-meta);
-}
-
 .kf-inline-form {
   margin: 0;
 }
@@ -834,6 +871,249 @@ pre {
   font-size: var(--kf-size-h2);
   font-weight: 600;
   margin: 0 0 calc(var(--kf-space) * 0.5);
+}
+
+/* The document (KF-ADR-0045): a title block, contents, then subjects and their parts. Every
+   rule here holds at 390 px with no sideways scroll, and the whole page prints as a document. */
+
+.kf-md-kicker {
+  margin: 0;
+  font-size: var(--kf-size-meta);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--kf-muted);
+}
+
+.kf-md-titleblock dd {
+  overflow-wrap: anywhere;
+}
+
+.kf-md-generated {
+  font-size: var(--kf-size-small);
+  color: var(--kf-muted);
+  font-style: italic;
+  margin: 0 0 calc(var(--kf-space) * 0.5);
+}
+
+.kf-md-contents {
+  margin-top: var(--kf-gap);
+  padding: calc(var(--kf-space) * 0.75) var(--kf-space);
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.5rem;
+}
+
+.kf-md-contents-title {
+  font-family: var(--kf-serif);
+  font-size: var(--kf-size-h3);
+  margin: 0 0 calc(var(--kf-space) * 0.4);
+}
+
+.kf-md-contents ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  line-height: var(--kf-leading-list);
+}
+
+.kf-md-contents ol ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  padding-left: 0;
+  list-style: none;
+  font-size: var(--kf-size-small);
+  margin-bottom: calc(var(--kf-space) * 0.4);
+}
+
+.kf-md-subject {
+  margin-top: calc(var(--kf-gap) * 1.25);
+  padding-top: calc(var(--kf-space) * 0.75);
+  border-top: 2px solid var(--kf-ink);
+}
+
+.kf-md-subject-meta {
+  margin: 0 0 calc(var(--kf-space) * 0.5);
+  font-size: var(--kf-size-small);
+  color: var(--kf-muted);
+}
+
+.kf-md-part {
+  margin-top: calc(var(--kf-space) * 1.25);
+}
+
+.kf-md-part-title {
+  font-family: var(--kf-serif);
+  font-size: var(--kf-size-h3);
+  font-weight: 600;
+  margin: 0 0 calc(var(--kf-space) * 0.4);
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid var(--kf-rule);
+}
+
+.kf-md-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem var(--kf-space);
+}
+
+.kf-md-downloads {
+  margin: 0;
+}
+
+.kf-md-cite {
+  padding: calc(var(--kf-space) * 0.5) 0;
+  border-bottom: 1px solid var(--kf-rule);
+  break-inside: avoid;
+}
+
+.kf-md-cite-title {
+  margin: 0 0 0.25rem;
+  font-size: var(--kf-size-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kf-md-prose {
+  margin: 0 0 0.4rem;
+  max-width: var(--kf-measure);
+  line-height: var(--kf-leading-prose);
+  overflow-wrap: anywhere;
+}
+
+.kf-md-facts {
+  margin-bottom: 0.3rem;
+}
+
+.kf-md-fact {
+  display: contents;
+}
+
+.kf-md-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.8rem;
+  margin: 0.2rem 0 0;
+  font-size: var(--kf-size-meta);
+  color: var(--kf-muted);
+}
+
+.kf-md-marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.kf-md-mark-open {
+  color: var(--kf-warning);
+}
+
+.kf-md-mark-needs {
+  color: var(--kf-alert);
+  border-style: double;
+  border-width: 3px;
+}
+
+.kf-md-mark-change {
+  color: var(--kf-info);
+  border-style: dashed;
+}
+
+.kf-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--kf-size-small);
+  line-height: var(--kf-leading-list);
+}
+
+.kf-md-table th,
+.kf-md-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.35rem 0.5rem 0.35rem 0;
+  border-bottom: 1px solid var(--kf-rule);
+  overflow-wrap: anywhere;
+}
+
+.kf-md-table th {
+  font-size: var(--kf-size-meta);
+  font-weight: 600;
+  color: var(--kf-muted);
+}
+
+.kf-md-table td:first-child {
+  font-weight: 500;
+}
+
+/* At phone width a table row becomes a card: each cell on its own line, labelled. */
+@media (max-width: 40rem) {
+  .kf-md-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .kf-md-table,
+  .kf-md-table tbody,
+  .kf-md-table tr,
+  .kf-md-table td {
+    display: block;
+    width: 100%;
+  }
+  .kf-md-table tr {
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--kf-rule);
+  }
+  .kf-md-table td {
+    border: 0;
+    padding: 0.05rem 0;
+  }
+  .kf-md-table td:not(:first-child)::before {
+    content: attr(data-label) ': ';
+    color: var(--kf-muted);
+  }
+  .kf-md-marks {
+    margin-left: 0;
+    display: flex;
+    margin-top: 0.2rem;
+  }
+  .kf-md-marks .kf-badge {
+    white-space: normal;
+  }
+}
+
+@media print {
+  .kf-masthead,
+  .kf-md-actions,
+  .kf-density {
+    display: none !important;
+  }
+  .kf-md {
+    max-width: none;
+    padding: 0;
+  }
+  .kf-md a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .kf-md-subject {
+    break-before: page;
+  }
+  .kf-md-subject:first-of-type {
+    break-before: auto;
+  }
+  .kf-md-part-title,
+  .kf-doc-heading {
+    break-after: avoid;
+  }
+  .kf-md-table tr,
+  .kf-md-cite {
+    break-inside: avoid;
+  }
 }
 
 /* A record's fields (the Object View): label beside value, stacked at phone width. */
@@ -983,6 +1263,62 @@ pre {
 .kf-sh-submit .kf-control {
   width: 100%;
   box-sizing: border-box;
+}
+
+/* The evidence picker: the records a person's search found, one chosen by its radio. */
+.kf-sh-choices {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.kf-sh-submit .kf-sh-choice {
+  display: block;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* People: what a role grants, a quiet chip, the owner's command, and details on request. */
+.kf-role-grants {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.kf-chip-quiet {
+  margin-left: 0.5rem;
+  font-weight: normal;
+}
+
+.kf-command {
+  font-size: var(--kf-size-small);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.kf-technical {
+  margin-top: 1rem;
+  font-size: var(--kf-size-small);
+}
+
+.kf-invitation-good {
+  border-style: solid;
+}
+.kf-invitation-waiting {
+  border-style: dashed;
+}
+.kf-invitation-attention {
+  border-style: dotted;
+  border-width: 2px;
+}
+.kf-invitation-ended {
+  border-style: double;
 }
 
 /* Status by form: satisfied solid, open dashed, submitted double, a revised gap dotted with a
@@ -1931,4 +2267,42 @@ pre {
   font-size: var(--kf-size-meta);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Notification settings: one section per way of being told, the steps on request, the choices. */
+.kf-notify-section {
+  margin-top: 1.75rem;
+}
+
+.kf-notify-steps {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.kf-notify-steps ol {
+  padding-left: 1.25rem;
+}
+
+.kf-notify-form {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+}
+
+.kf-notify-choices {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+/* Install the app: one section per device. */
+.kf-install-section {
+  margin-top: 1.5rem;
+}
+
+.kf-install-section ol {
+  padding-left: 1.25rem;
 }

@@ -315,26 +315,67 @@ function masterDocument(reader) {
   const panels = READERS[reader].panels;
   const overviewPanel = panels.find((panel) => panel.id === 'overview');
   const ov = overviewPanel.empty ? null : overviewPanel.overview;
+  const claim = panels.find((panel) => panel.id === 'master_document').claim;
+  const item = line(
+    'Rapport de conformité 2026 — une ligne de titre assez longue pour plier',
+    'artifact',
+    'draft',
+  );
   return {
-    format: 'kf-master-document-v1',
-    claim: panels.find((panel) => panel.id === 'master_document').claim,
+    format: 'kf-master-document-v2',
+    asOf: '2026-10-07T08:00:00.000Z',
+    reader: { name: 'Reader', role: 'Engineer', organization: 'Véracier SAS' },
+    claim,
+    scope: { covers: 2101, readable: 2100, noLongerInScope: 1, withheld: 3 },
+    needsYou: 0,
+    open: 0,
+    since: null,
     overview: ov,
-    sections: [
-      {
-        objectType: 'artifact',
-        title: 'Artifact',
-        count: 2100,
-        items: [
-          line(
-            'Rapport de conformité 2026 — une ligne de titre assez longue pour plier',
-            'artifact',
-            'draft',
-          ),
-        ],
-        noLongerInScope: 1,
-        next: id(),
-      },
-    ],
+    outline: {
+      status: 'ready',
+      subjects: [
+        {
+          key: 'organization',
+          kind: 'company',
+          title: 'Véracier SAS',
+          subject: null,
+          count: 2100,
+          open: 0,
+          parts: [
+            {
+              id: 'documents',
+              title: 'Documents',
+              count: 2100,
+              open: 0,
+              items: [
+                {
+                  objectId: item.id,
+                  objectType: 'artifact',
+                  kind: 'Artifact',
+                  title: item.title,
+                  displayTitle: item.title,
+                  lifecycleState: 'draft',
+                  state: 'Draft',
+                  classification: 'internal',
+                  verification: unverified,
+                  checked: { verified: false, by: null, on: null, how: null },
+                  revision: 1,
+                  createdAt: item.updatedAt,
+                  updatedAt: item.updatedAt,
+                  text: [],
+                  facts: [],
+                  open: false,
+                  needs: null,
+                  change: null,
+                },
+              ],
+              next: id(),
+            },
+          ],
+        },
+      ],
+    },
+    catalogue: [],
   };
 }
 
@@ -673,7 +714,7 @@ test(
       await page.getByRole('heading', { name: 'Knowledge Fabric', level: 1 }).waitFor();
       assert.equal(await page.getByText('What is built').count(), 0);
       await page.goto(`${webOrigin}/status`);
-      await page.getByRole('heading', { name: 'What is built' }).waitFor();
+      await page.getByRole('heading', { name: 'Service status', level: 1 }).waitFor();
       // The installable app: its manifest and icons reach a signed-out browser, with no
       // redirect to sign in (docs/workspace.md, "Use it on Windows").
       const manifestLink = await page.locator('link[rel="manifest"]').getAttribute('href');
@@ -993,8 +1034,11 @@ test(
       await page.goto(`${webOrigin}/master-document`);
       await shoot(page, 'master-document-compact');
       await page.getByRole('button', { name: 'Refresh' }).waitFor();
-      await page.getByRole('link', { name: /Show more artifact/ }).waitFor();
-      await page.getByText(/One record compiled here is no longer yours to read/).waitFor();
+      await page.getByRole('link', { name: /Show more of documents/ }).waitFor();
+      await page
+        .locator('[data-no-longer="1"]')
+        .getByText(/one record put together here you may no longer read — not shown/)
+        .waitFor();
 
       // (d) phone width: read the dashboard and the master document, open a record, capture.
       for (const density of ['compact', 'comfortable']) {

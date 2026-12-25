@@ -162,3 +162,4 @@ export {
   sealDestination,
   type DestinationOpener,
 } from './push-destination.js';
+export { ntfySender, PushFailed, type PushMessage, type PushSender } from './push-send.js';

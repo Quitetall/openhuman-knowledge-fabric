@@ -399,6 +399,37 @@ describe('the dashboard', () => {
   });
 });
 
+describe('the roles', () => {
+  it('names each scope by its title where the reader may read it, and never otherwise', async () => {
+    type Roles = {
+      roles: {
+        roleId: string;
+        templates: {
+          scopeObjectId: string;
+          scopeTitle: string | null;
+          organizationWide: boolean;
+        }[];
+        includes: { roleId: string }[];
+      }[];
+    };
+    const forEngineer = (await get(engineer, '/roles')).body as unknown as Roles;
+    const titles = (body: Roles, role: string) =>
+      body.roles
+        .find((r) => r.roleId === role)
+        ?.templates.map((t) => t.scopeTitle)
+        .sort();
+    expect(titles(forEngineer, 'x_engineer')).toEqual(['Seal wear', 'Servo valve']);
+    expect(titles(forEngineer, 'x_staff')).toEqual(['What we are doing']);
+    expect(forEngineer.roles.find((r) => r.roleId === 'x_engineer')?.includes).toEqual([
+      expect.objectContaining({ roleId: 'x_staff' }),
+    ]);
+    // A reader who cannot read the project or the risk is never told their titles.
+    const forNobody = JSON.stringify((await get(nobody, '/roles')).body);
+    expect(forNobody).not.toContain('Servo valve');
+    expect(forNobody).not.toContain('Seal wear');
+  });
+});
+
 describe('the master document', () => {
   it('is the compiled claim, overview first when in scope, every item re-read live', async () => {
     const missing = (await get(engineer, '/master-document')).body;
@@ -407,14 +438,25 @@ describe('the master document', () => {
 
     const compiled = await act('compile_master_record', [engineer.id], {}, engineer);
     expect(compiled.status).toBe('applied');
-    const body = (await get(engineer, '/master-document')).body as {
+    interface Reading {
+      format: string;
       claim: { status: string; memberCount: number; currency: string };
-      sections: { objectType: string; items: { objectId: string }[]; noLongerInScope: number }[];
-    };
+      scope: { readable: number; noLongerInScope: number };
+      outline: {
+        status: string;
+        subjects: { parts: { items: { objectId: string }[] }[] }[];
+      };
+    }
+    const shown = (reading: Reading) =>
+      reading.outline.subjects.flatMap((s) =>
+        s.parts.flatMap((p) => p.items.map((i) => i.objectId)),
+      );
+    const body = (await get(engineer, '/master-document')).body as unknown as Reading;
+    expect(body.format).toBe('kf-master-document-v2');
     expect(body.claim.status).toBe('compiled');
     expect(body.claim.currency).toBe('current');
-    const items = body.sections.flatMap((s) => s.items.map((i) => i.objectId));
-    expect(items).toEqual(expect.arrayContaining([project, risk, overviewId]));
+    expect(body.outline.status).toBe('ready');
+    expect(shown(body)).toEqual(expect.arrayContaining([project, risk, overviewId]));
 
     // Revoke the engineer's reach to the risk after compiling: the page stops showing it at once,
     // counts it, and never names it.
@@ -425,11 +467,10 @@ describe('the master document', () => {
       ),
     }));
     await act('revoke_role_scope', [f.organizationId], { preset_grant_id: templates[0]!.id });
-    const after = (await get(engineer, '/master-document?type=risk')).body as typeof body;
+    const after = (await get(engineer, '/master-document')).body as unknown as Reading;
     expect(after.claim.currency).toBe('unknown');
-    const riskSection = after.sections.find((s) => s.objectType === 'risk')!;
-    expect(riskSection.items).toEqual([]);
-    expect(riskSection.noLongerInScope).toBe(1);
+    expect(shown(after)).not.toContain(risk);
+    expect(after.scope.noLongerInScope).toBe(body.scope.noLongerInScope + 1);
     expect(JSON.stringify(after)).not.toContain('Seal wear');
   });
 });

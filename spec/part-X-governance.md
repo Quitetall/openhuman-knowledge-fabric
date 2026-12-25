@@ -751,7 +751,10 @@ narrowed.** Narrowed in `0.1.0-draft.9`. `latestClaim` reads the stored format h
 permitted set after naming writes (§100.42). What remains is what their contracts require:
 `GET /master-record` reads and returns the whole manifest and every item's payload (164 MB and
 5–35 s over 50 000 records), and a whole-corpus projection reads every member (`master_sections`
-4–9 s at that size). Paging either is a wire change. Bears on KF-SAS-RQ-110 and RQ-201.
+4–9 s at that size). Paging either is a wire change. The master document (§24B, ADR 0045) now reads
+every member of its claim to place it, bounded by the outline's member budget of 10 000; above it,
+it reads one kind at a time by the claim's own item index, as before. Bears on KF-SAS-RQ-110 and
+RQ-201.
 
 **100.44 The embedding pump sends one request at a time — closed.** Opened and closed in
 `0.1.0-draft.9`. The worker claimed a batch of the embedding queue and handed each record's text to
@@ -812,9 +815,12 @@ database keeps acyclic by refusing the inclusion that would close a cycle, namin
 nothing but `org.effective_access_grant`, as its fifth source, `role_preset`, with the `role_path`
 by which a grant arrived, recomputed on read rather than materialized (ADR 0016's dated note of
 2026-10-07, which the owner has not accepted); an explanation of access names that path. Defining
-and retiring a template and including and excluding a role are four institutional acts. What
-remains: a role's name is added to the vocabulary on the owner credential (`kf define-role`), and
-that records no decider. Bears on KF-SAS-RQ-269 and RQ-270.
+and retiring a template and including and excluding a role are four institutional acts. A person
+reads every role on the Roles page, in words: what each grants, read or act, on which record by its
+title (`GET /roles` names a scope only where the reader may read it), up to which classification,
+and the roles it includes; the People page shows the reader's own role the same way. What remains:
+a role's name is added to the vocabulary on the owner credential (`kf define-role`), and that
+records no decider. Bears on KF-SAS-RQ-269 and RQ-270.
 
 **100.49 There is no organization overview and no master-document page — closed.** Opened and
 closed in `0.1.0-draft.9`. The living organization overview is an ordinary record,
@@ -859,8 +865,12 @@ link. `kf-notify@urgent` pushed one fixed line, naming nothing, through the oper
 `core.urgent_notifications`. Its login executes those functions and reads no table. A person's notification setting is their own and never an agent's
 (`KF-NOTIFY-001`). The urgent boundary is a time and an item, at the database's microsecond
 precision (`20261007500100`); an item whose transaction began before a run and committed after it
-is still behind that run's boundary, and the digest lists it. What remains is §100.57. Bears on
-KF-SAS-RQ-274.
+is still behind that run's boundary, and the digest lists it. A person turns the daily email and
+the urgent push on or off on `/settings/notifications`. The email's relay is `kf-notify`'s alone,
+so the API cannot see whether one is configured; `KF_EMAIL_DIGEST=connected` in the API's
+environment says so, and until it does the page says plainly that email is not connected yet.
+The email goes at 07:00 (`kf-notify-digest.timer`); its time is the host's, and a time of the
+person's own choosing is not built. Bears on KF-SAS-RQ-274.
 
 **100.53 There is no invitation and no Start Here — closed.** Opened and closed in
 `0.1.0-draft.9`. Joining is `kf invite`, an owner-credential run (KF-SAS-RQ-236) that creates the
@@ -869,7 +879,11 @@ ending within 366 days, the clearance, with `--pack` the qualification record, a
 holding only its token's digest (`KF-QUAL-040` refuses one written any other way). The link leads
 through sign-in to Start Here, the dashboard's first panel while the person's qualification is
 open. `tests/database/joining.test.ts` and `apps/web/e2e/joining.test.mjs` walk it to a qualified
-record. What remains is §100.62 and §100.63. Bears on KF-SAS-RQ-275.
+record. Evidence is named by searching the person's own records and picking one, never by typing
+its id. Who sent an invitation and the contact it names read it as well as the person invited
+(`20261224100000`), and the People page shows each one's state in words (`GET /invitations`);
+inviting stays the owner credential's. What remains is §100.62 and §100.63. Bears on
+KF-SAS-RQ-275.
 
 **100.54 The object store's identities are a file of secrets on disk — closed.** Opened and closed
 in `0.1.0-draft.9`. `kf-objects.service` receives each identity's secret from the service manager
@@ -912,8 +926,12 @@ since it opens only under the deployment's key. `core.urgent_pushes` gives each 
 each person who may read every record it names at send time, with a title only at or below the
 provider ceiling. `kf-notify@urgent` pushes it once per item and person and retries a failed
 person alone; anyone without a destination is told by the digest, and `KF_NOTIFY_PUSH_PERSON`
-keeps the alert path (`tests/database/push-destination.test.ts`). What remains is §100.69, and a
-web page for setting the destination. Bears on KF-SAS-RQ-274.
+keeps the alert path (`tests/database/push-destination.test.ts`). The web page for setting it,
+`/settings/notifications`, sends one fixed test message first (`POST
+/notification-destination/test`, the same sender `kf-notify` uses, recorded nowhere, once per
+person in fifteen seconds and never for an agent) and saves the address only once that test is
+accepted; the page never shows the address back (`apps/web/e2e/notifications.test.mjs`). What
+remains is §100.69. Bears on KF-SAS-RQ-274.
 
 **100.58 What a person types is not classified.** The router classifies what the Fabric put in a
 turn's context; text a person types or pastes into a question can reach a provider when that
@@ -1038,7 +1056,8 @@ manifests compiled off the request path. Bears on KF-SAS-RQ-201.
 **100.71 A corpus that returns to an earlier state leaves the newer claim latest.** Opened in
 `0.1.0-draft.9`. After a reader's corpus goes A → B → A, the refresh reuses claim A, but the latest
 claim is chosen by `compiled_at`, so B stays latest and the reader is told stale on every view, and
-refreshing does not clear it. Bears on KF-SAS-RQ-112.
+refreshing does not clear it. The master document reads the same latest claim, so in that
+state it shows B's members, each re-read live. Bears on KF-SAS-RQ-112.
 
 **100.72 An assigner who cannot read the record they assign has the act rolled back.** Opened in
 `0.1.0-draft.9`. `assign_qualification`'s receipt reads the new record under the assigner's row
@@ -1122,6 +1141,50 @@ host or a provider, a decision on which classifications may reach it (§24B keep
 and `restricted` content from providers) and a way to record recognition confidence as conversion
 loss; none is taken here. Bears on KF-SAS-RQ-100.
 
+**100.84 Signing in from the installed iPhone app is not proven to return into it.** Opened in
+`0.1.0-draft.9` (2026-12-24). The identity provider answers on another port of the host
+(`:8444`), which is another origin, so it is outside the installed app's scope. An iPhone opens
+such a page in a Safari sheet over the app, and a Home Screen app keeps its cookies apart from
+Safari's (Apple, WWDC23 session 10120). Whether the sign-in's return to `/auth/callback` closes the
+sheet and lands in the app with the sign-in's state cookie is not documented by Apple, and one
+public report describes it landing without it. Nobody has run it on a device. The fix that makes
+the question moot is to serve the identity provider under the web application's own origin
+(`https://HOST/realms/…` behind the reverse proxy). The device checks are in `docs/workspace.md`
+("Signing in from the iPhone app"). Bears on KF-SAS-RQ-161.
+
+**100.85 The master document places a record only by the links it declares.** Opened 2026-12-24
+(ADR 0045). A record goes under a product or project only when one of `MASTER_DOCUMENT_SUBJECTS`'
+typed fields or relations leads there. Records whose kind has no such field, and that no edge
+joins to a product or project, read under the company: in the Véracier sample that is every
+requirement, risk and test, because the sample draws no `verifies`, `mitigates` or `implements`
+edge to a product. People per project are only the role assignments scoped to it. Bears on
+KF-SAS-RQ-267.
+
+**100.86 The master document's outline is computed on every view and bounded at 10 000 members.**
+Opened 2026-12-24 (ADR 0045). The outline re-reads and places every member of the reader's claim
+each time the page or an export is read; it has not been timed above the Véracier sample. Above
+the `master_document` member budget the outline is refused and the document is read by kind. A
+claim is immutable, so the placement could be kept with it once compiled. Bears on KF-SAS-RQ-201
+and RQ-267.
+
+**100.87 "Since you last read" misses writes that leave a record's row alone, and stays on one
+browser.** Opened 2026-12-24 (ADR 0045). A record is marked changed when its `updated_at` moved after
+the reader's cursor, or when the latest claim holds other content for it than the claim at the
+cursor; an act that writes only a side table (a verification, a relation) and is not yet compiled
+is not marked until a refresh compiles it. The cursor is a cookie, so another browser or device
+starts its own, and clearing cookies starts it again. "Left your view" counts what the claim at
+the cursor held that the reader cannot read now, which includes a record that was already
+unreadable at the cursor but still in that claim. Bears on KF-SAS-RQ-267.
+
+**100.88 A PDF of the master document is made in the API's own process tree.** Opened 2026-12-24
+(ADR 0045). pandoc and pdflatex run under `prlimit` (3 GiB address space, processor time to the
+deadline, 64 MiB per file), pandoc's heap is capped at 512 MiB, and the group is killed whole at
+60 s, at most one per person and two per API process; the unit's MemoryMax and TasksMax bound
+the rest. The address space is not the memory used: GHC's runtime reserves two-thirds of the
+limit for its heap at start, and under 1 GiB a render had 25 MiB left and failed now and then.
+A larger organization's document may need more than that heap or 60 s, and is then refused, not
+cut short; the Markdown download has no such limit. Bears on KF-SAS-RQ-267.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
@@ -1195,7 +1258,8 @@ rather than reinterpreting it, and a chain or sequence never moves back to an ol
   `kf-qualification-pack-v1` and `kf-qualification-requirement-v1` (a pack revision's document and
   a requirement's definition), `kf-start-here-v1` (a generated Start Here),
   `kf-invitation-token-v1` (the only form of an invitation's token the database holds) and
-  `kf-invite-request-v1` (a `kf invite` run's request); and this document's revision schema
+  `kf-invite-request-v1` (a `kf invite` run's request); since ADR 0045, `kf-outline-result-v1`
+  (which subject and part each member of a master document reads in); and this document's revision schema
   `oh.war/sas-revision/v1`.
 - **Recorded labels for formats that carried no tag, kept so what was recorded still verifies:**
   `kf-audit-link-v1` (every link before `20260924001100`), `kf-document-parse-v1` (every parse
