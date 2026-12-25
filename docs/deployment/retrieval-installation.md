@@ -90,6 +90,12 @@ shows when it is done (all zeros):
 # sudo -u postgres psql -d kf -c 'select * from retrieval.embedding_backlog()'
 ```
 
+A record is embedded from its title and the start of its text, its first 8,000 characters: the
+embedder refuses an input over 8,192 tokens rather than cut it, and 8,000 characters fit in every
+script (`EMBEDDED_TEXT_LIMIT` in `apps/worker/src/embedding.ts` gives the measurements). The rest of
+a long record is found by its words. A record the worker gave up on before this limit existed
+(`gave_up` in the backlog) is queued again with `retrieval.enqueue_embedding`, as above, naming it.
+
 On kf-vps-1 (2026-12-25) the five records then on the host were embedded within two minutes.
 Because the engine's key arrived before `kf-retrieval-credentials.path` was enabled, the engine
 was started once by hand (`systemctl start lamu-retrieval`); from the next boot the path unit

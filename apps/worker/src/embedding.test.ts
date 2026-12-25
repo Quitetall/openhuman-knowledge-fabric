@@ -9,8 +9,11 @@ import type { Pool } from '@kf/database';
 import type { RetrievalClient } from '@kf/retrieval';
 import {
   checkEngineAtStartup,
+  drainEmbeddings,
+  EMBEDDED_TEXT_LIMIT,
   failureOf,
   startEmbeddingPump,
+  textToEmbed,
   type EmbeddingDrainResult,
 } from './embedding.js';
 import { embeddingConcurrency } from './config.js';
@@ -115,3 +118,57 @@ describe('the worker’s startup check of the retrieval engine', () => {
     await expect(checkEngineAtStartup(probing(refused))).rejects.toThrow(/vectors_only_write/);
   });
 });
+
+describe('the text a record is embedded from', () => {
+  it('is the whole text up to the limit, and the start of a longer one', () => {
+    const short = 'Private host runbook\n\nThis is the deployment contract.';
+    expect(textToEmbed(short)).toBe(short);
+    const exact = 'a'.repeat(EMBEDDED_TEXT_LIMIT);
+    expect(textToEmbed(exact)).toBe(exact);
+    const long = 'Title\n\n' + 'word '.repeat(20_000);
+    expect(textToEmbed(long)).toBe(long.slice(0, EMBEDDED_TEXT_LIMIT));
+  });
+
+  it('never ends on half of a character outside the basic plane', () => {
+    const text = 'a'.repeat(EMBEDDED_TEXT_LIMIT - 1) + '📄' + 'b'.repeat(10);
+    const cut = textToEmbed(text);
+    expect(cut).toBe('a'.repeat(EMBEDDED_TEXT_LIMIT - 1));
+    // Well formed: no lone surrogate at the end.
+    expect(encodeURIComponent(cut)).toBe('a'.repeat(EMBEDDED_TEXT_LIMIT - 1));
+  });
+
+  it('is what the pump hands the engine (kf-vps-1, 2026-12-25: a 92,758-character runbook)', async () => {
+    const runbook = 'Private host runbook\n\n' + 'This is the deployment contract. '.repeat(2_811);
+    const claimed = [
+      { object_id: OBJECT, organization_id: ORGANIZATION, text: runbook, claim: CLAIM },
+    ];
+    const sql: string[] = [];
+    const pool = {
+      connect: () =>
+        Promise.resolve({
+          query: (text: string) => {
+            sql.push(text);
+            const rows = text.includes('claim_embeddings') ? claimed.splice(0, 1) : [];
+            return Promise.resolve({ rows });
+          },
+          release: () => undefined,
+        }),
+    } as unknown as Pool;
+    const sent: string[] = [];
+    const client = {
+      probe: () => Promise.resolve({ ok: true, hello: {} }),
+      writeVector: (request: { readonly text: string }) => {
+        sent.push(request.text);
+        return Promise.resolve({ objectId: OBJECT, generation: 'g1' });
+      },
+    } as unknown as RetrievalClient;
+    const drained = await drainEmbeddings(pool, client);
+    expect(drained.embedded).toBe(1);
+    expect(sent).toEqual([runbook.slice(0, EMBEDDED_TEXT_LIMIT)]);
+    expect(sql.some((text) => text.includes('complete_embedding'))).toBe(true);
+  });
+});
+
+const OBJECT = '01a2ac22-e5a2-7fa5-bebe-00d82d0582af';
+const ORGANIZATION = '01a268d1-0c8b-7926-80cb-3e07af7c8d8f';
+const CLAIM = '01a2ac22-0000-7000-8000-000000000001';
