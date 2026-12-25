@@ -80,7 +80,13 @@ $ scp knowledge-fabric-<id>.tar.gz knowledge-fabric-<id>.tar.gz.sha256 <host>.<t
 ```
 
 `install-release.sh` verifies the tree against that digest, switches `/opt/kf` by one rename and
-writes `/var/lib/kf/commissioning/release-verification.json`.
+writes `/var/lib/kf/commissioning/release-verification.json`. On a host where semantic search is
+installed (not this first one, yet) it also re-renders semantic search's two contracts for the
+release it made live, and says which two services to restart to serve it; when the release pins an
+engine, runtime, model or unit the host does not have, it exits 3 with the release live and names
+`provision-host.sh --only retrieval`, which installs it
+([retrieval installation](retrieval-installation.md#following-a-release)). A later release is
+installed the same way, and `install-release.sh rollback` follows the same rule.
 
 ## 3. Provision, then the database
 

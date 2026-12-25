@@ -698,10 +698,16 @@ What `install` does, in order, and what it refuses:
 4. Points `/opt/kf.previous` at the release that was live, then swaps `/opt/kf` by creating a
    new link under a temporary name and renaming it over the old one with `mv -T` — one
    `rename(2)`, so every reader sees either the old release or the new one, never neither.
+5. Where semantic search is installed, re-renders its two contracts for the release now live
+   (`provision-host.sh --only retrieval-contracts`): from the engine, runtime and model already
+   installed, with no network and no secret. A release that pins one the host does not have, or
+   whose retrieval units differ, is left live with both contracts unchanged, and the script exits
+   3 naming `provision-host.sh --only retrieval`, which installs it
+   ([retrieval installation](retrieval-installation.md#following-a-release)).
 
 `rollback` re-verifies the previous release against its recorded digest and swaps the two links
-the same way; the release rolled back from becomes `/opt/kf.previous`, so a second `rollback`
-rolls forward again. It refuses when there is no previous release, when the previous release was
+the same way, then re-renders semantic search's contracts as step 5 does; the release rolled back
+from becomes `/opt/kf.previous`, so a second `rollback` rolls forward again. It refuses when there is no previous release, when the previous release was
 never installed by this script (no record), or when it no longer verifies. It changes files only:
 it does not stop or start a service and never touches the database — see
 [application-only rollback](#migration-and-rollback-rehearsal) for when that is allowed. Both

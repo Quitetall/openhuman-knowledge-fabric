@@ -9,6 +9,15 @@
 # Changes files only. It never stops or starts a service and never touches the database: the
 # migration is `migrate-release.sh apply`, and when an application-only rollback is allowed is a
 # decision the deployment document states, not one this script can make.
+#
+# Semantic search follows the switch. Its two contracts name the live release, and its startup and
+# key broker refuse any other (startup_release_mismatch). Until 2026-12-25 they went on naming the
+# old release after every install, and semantic search stayed off until a person ran
+# `provision-host.sh --only retrieval`. Where it is installed, both are now re-rendered here for the
+# release just made live, by `provision-host.sh --only retrieval-contracts` beside this script: from
+# the engine, runtime and model already on the host, with no network, no secret, no account, unit
+# or service touched. A piece the release pins differently is not installed here: the release stays
+# live, and the command that installs it is named, with exit 3.
 
 set -Eeuo pipefail
 export LC_ALL=C
@@ -27,8 +36,14 @@ install   verify RELEASE_DIRECTORY with `migrate-release.sh check`, record what 
 rollback  re-verify LINK.previous against its recorded digest and swap the two links.
 status    print the live and previous releases and their recorded digests.
 
+install and rollback then re-render semantic search's two contracts for the release made live,
+when it is installed here (/etc/kf/retrieval-runtime.json or /etc/kf/retrieval-key-release.json),
+with `provision-host.sh --only retrieval-contracts`. They exit 3 when the release is live but
+semantic search cannot follow it without an install: the message names the command that does.
+
 KF_INSTALL_ROOT (default /opt) holds LINK and the release directories; KF_INSTALL_LINK (default
-kf) names the live link inside it.
+kf) names the live link inside it. KF_PROVISION_ROOT (tests only) prefixes the host paths, as it
+does for provision-host.sh.
 EOF
 }
 
@@ -143,6 +158,25 @@ record_verification() {
     echo "warning: could not write $evidence_directory/release-verification.json; kf-commissioning's evidence_receipts will report it missing" >&2
 }
 
+# Semantic search's contracts, re-rendered for the release that is now live (see the header). Run
+# after the switch, because the contracts must name the live release, and by this script's own
+# provision-host.sh with the live release's pins, as `migrate-release.sh check` is this script's
+# own: a rollback to a release older than this function still follows. Its report goes to stderr,
+# beside the verifier's; the lock is not handed to it.
+host_root="${KF_PROVISION_ROOT:-}"
+follow_retrieval() {
+  local name="$1" provisioner="$script_directory/provision-host.sh"
+  [ -e "$host_root/etc/kf/retrieval-runtime.json" ] ||
+    [ -e "$host_root/etc/kf/retrieval-key-release.json" ] || return 0
+  if [ -x "$provisioner" ] &&
+    KF_RELEASE_DIR="$install_root/$name" "$provisioner" --only retrieval-contracts >&2 8>&-; then
+    echo "semantic search follows it: /etc/kf/retrieval-runtime.json and /etc/kf/retrieval-key-release.json name $name; restart kf-embedding.service and lamu-retrieval.service to serve it"
+    return 0
+  fi
+  echo "semantic search does not follow $name yet (what it lacks is listed above); it refuses to start until: $live_link/scripts/deploy/provision-host.sh --only retrieval, then systemctl restart kf-embedding.service lamu-retrieval.service" >&2
+  return 3
+}
+
 acquire_lock() {
   mkdir -p -- "$state_directory"
   chmod 0755 "$state_directory"
@@ -212,6 +246,7 @@ case "$command_name" in
     swap_link "$live_link" "$candidate_name"
     record_verification "$candidate_name" "$manifest"
     echo "installed: $live_link -> $candidate_name (previous: ${live:-none})"
+    follow_retrieval "$candidate_name" || exit $?
     ;;
 
   rollback)
@@ -236,5 +271,6 @@ case "$command_name" in
     swap_link "$live_link" "$previous"
     record_verification "$previous" "$(record_value manifest_sha256 "$record")"
     echo "rolled back: $live_link -> $previous (previous: $live)"
+    follow_retrieval "$previous" || exit $?
     ;;
 esac
