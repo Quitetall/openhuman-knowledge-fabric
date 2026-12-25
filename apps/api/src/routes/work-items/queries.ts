@@ -9,6 +9,7 @@
  * applied acts are read.
  */
 
+import { notSubtractedSql } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import type { Category, WorkItemResolution, WorkItemState } from '@kf/work-post';
 
@@ -46,19 +47,27 @@ export interface ListSummaryRow extends Record<string, unknown> {
   readonly changed_at: Date;
 }
 
-/** Every list row security shows, with its counts: one statement. */
-export async function listSummaries(tx: Tx): Promise<ListSummaryRow[]> {
+/**
+ * Every list row security shows, with its counts: one statement. An item takes its list's
+ * classification (KF-WORK-002), so a reader the list's grant reaches reaches its items; what the
+ * counts must still leave out is what the one rule subtracts from this reader — their exclusions
+ * and every hold (`notSubtractedSql`) — so an item they may not read is neither counted nor dates
+ * the list. The route applies the read gate to the lists themselves.
+ */
+export async function listSummaries(tx: Tx, personId: string): Promise<ListSummaryRow[]> {
   return tx.query<ListSummaryRow>(
     `select /* work-items.lists */ l.id, l.key, o.title, o.classification, l.independent_close,
-            (count(i.id) filter (where io.lifecycle_state = 'open'))::int as open,
-            (count(i.id) filter (where io.lifecycle_state = 'closed'))::int as closed,
+            (count(io.id) filter (where io.lifecycle_state = 'open'))::int as open,
+            (count(io.id) filter (where io.lifecycle_state = 'closed'))::int as closed,
             greatest(o.updated_at, max(io.updated_at)) as changed_at
        from work.work_list l
        join core.object o on o.id = l.id
        left join work.work_item i on i.list_id = l.id
-       left join core.object io on io.id = i.id
+       left join core.object io
+         on io.id = i.id and ${notSubtractedSql('io.id', '$1', 'io.organization_id')}
       group by l.id, l.key, o.title, o.classification, l.independent_close, o.updated_at
       order by l.key`,
+    [personId],
   );
 }
 

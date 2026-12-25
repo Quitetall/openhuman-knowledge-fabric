@@ -3,16 +3,27 @@
  *
  * The dashboard's lists (Recent record, Work in flight) must stay fast for a reader of fifty
  * thousand records, so they cannot enumerate the permitted set and sort it in the application.
- * They apply the SAME rule every read surface applies (`coveringGrants`, ADR 0016/0027) inside
+ * They apply the SAME rule every read surface applies (`reaches`, ADR 0016/0027, §18–§19) inside
  * the query instead: a record is listed when row security shows it AND a live read grant covers
  * it at its classification — an organization-wide grant up to its ceiling, or a grant on that
- * record up to its own. The coverage comes from `org.effective_access_grant`, the one view; this
- * is that answer applied in SQL, not a second policy. The result is re-checked against the same
- * coverage in the application before it is returned, so a mistake here can only drop a record,
- * never add one.
+ * record up to its own — AND it is not subtracted: no unreleased exclusion of this reader names
+ * it and no unreleased retention hold is on it (`notSubtractedSql`). The coverage comes from
+ * `org.effective_access_grant`, the one view, and the subtractions from the two tables
+ * `readPermittedSubtractions` reads; this is that answer applied in SQL, not a second policy. The
+ * result is re-checked against the same coverage in the application before it is returned, so a
+ * mistake here can only drop a record, never add one, and the total counts only what the rule
+ * admits.
+ *
+ * Until 2026-12-24 the subtraction was missing from both, so a record the reader was excluded
+ * from, or one under hold, was listed by its title in Recent and Work in flight and counted.
  */
 
-import { coveringGrants, type AccessCoverage } from '@kf/authorization';
+import {
+  notSubtractedSql,
+  reaches,
+  type AccessCoverage,
+  type ReadCoverage,
+} from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import { recordVerification, type RecordVerification } from '@kf/domain';
 import { readableExtractionSources, titleList, type TitledFields } from '../record-titles.js';
@@ -78,6 +89,8 @@ interface Row extends Record<string, unknown> {
 
 export interface GrantedRecordQuery {
   readonly organizationId: string;
+  /** The reader: whose exclusions subtract. */
+  readonly personId: string;
   readonly limit: number;
   /** Only these object types; absent, every type but `exclude`. */
   readonly types?: readonly string[];
@@ -98,17 +111,19 @@ export interface GrantedRecordQuery {
  */
 export async function grantedRecords(
   tx: Tx,
-  coverage: AccessCoverage,
+  coverage: ReadCoverage,
   query: GrantedRecordQuery,
 ): Promise<{ readonly records: readonly GrantedRecord[]; readonly total: number }> {
   const params = coverageParameters(coverage);
-  const filters: string[] = [];
   const values: unknown[] = [
     query.organizationId,
     params.organizationRank,
     params.objectIds,
     params.objectRanks,
+    query.personId,
   ];
+  // Not subtracted: the reader's own exclusions, and every hold (the one rule's last two steps).
+  const filters: string[] = [notSubtractedSql('o.id', '$5', '$1')];
   if (query.types !== undefined) {
     values.push([...query.types]);
     filters.push(`o.object_type = any($${String(values.length)}::text[])`);
@@ -133,7 +148,7 @@ export async function grantedRecords(
       );
     }
   }
-  const where = filters.length === 0 ? '' : ` and ${filters.join(' and ')}`;
+  const where = ` and ${filters.join(' and ')}`;
   const limit = `$${String(values.length + 1)}`;
   const columns = `o.id, o.object_type, o.title, o.lifecycle_state, o.classification, o.updated_at`;
   const rows = await tx.query<Row>(
@@ -185,8 +200,8 @@ export async function grantedRecords(
   );
   const covered = rows
     // The same rule, in the application: a record the query let through that the coverage does
-    // not reach is dropped here rather than shown.
-    .filter((row) => coveringGrants(coverage, row.id, row.classification).length > 0)
+    // not reach, or that is subtracted, is dropped here rather than shown.
+    .filter((row) => reaches(coverage, { id: row.id, classification: row.classification }))
     .map((row) => ({
       id: row.id,
       objectType: row.object_type,
@@ -204,12 +219,10 @@ export async function grantedRecords(
             },
       ),
     }));
-  const reaches = (id: string, classification: string): boolean =>
-    coveringGrants(coverage, id, classification).length > 0;
   const sources = await readableExtractionSources(
     tx,
     covered.map((r) => r.id),
-    reaches,
+    (id, classification) => reaches(coverage, { id, classification }),
   );
   const records = titleList(covered, (r) => r.id, sources).slice(0, query.limit);
   return { records, total: Number(total.n) };

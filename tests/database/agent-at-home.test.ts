@@ -12,12 +12,17 @@
  *     KF-NOTIFY-002), and nobody else reads it;
  *   - the notifier's login reads no table, and what it is given for a digest is exactly what Needs
  *     you lists for each person, with a title and an identifier only at or below the ceiling;
- *   - an urgent push is derived from proposals waiting on a person, and honours their setting.
+ *   - an urgent push is derived from proposals waiting on a person, and honours their setting;
+ *   - a record the person is excluded from, or one under a hold, is not theirs to read (SAS §19):
+ *     neither Needs you nor the digest names it, gives its identifier, or counts it
+ *     (20261225013200).
  *
  * Each guard is FALSIFIED in the last block: removed, the forbidden thing happens.
  */
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ActionRejected, type ActionRequest } from '@kf/actions';
 import { InMemoryObjectStore } from '@kf/artifacts';
@@ -356,6 +361,71 @@ describe('the digest is Needs you, redacted for a channel the deployment does no
   });
 });
 
+/** Exclude the reviewer from one record, and place a hold on another. */
+async function subtractFromReviewer(excluded: string, held: string): Promise<void> {
+  await withTransaction(h.adminPool, async (tx) => {
+    await bindContext(tx, f, f.reviewerId);
+    await tx.query(
+      `insert into content.person_entitlement_exclusion
+         (subject_id, organization_id, object_id, reason_class, reason, authorizer,
+          created_by_action)
+       values ($1, $2, $3, 'exclusion', 'agent at home suite', $4, $5)`,
+      [f.reviewerId, f.organizationId, excluded, f.reviewerId, f.clearanceActionId],
+    );
+    await tx.query(
+      `insert into core.retention_hold (object_id, reason, placed_by)
+       values ($1, 'agent at home suite', $2)`,
+      [held, f.reviewerId],
+    );
+  });
+}
+
+const EXCLUDED_TITLE = 'Internal: the reviewer is excluded from this bench note';
+const HELD_TITLE = 'Internal: this bench note is under a retention hold';
+let excludedId: string;
+let heldId: string;
+
+describe('a record the person may not read by the one rule is neither listed nor counted', () => {
+  it('drops an excluded and a held record from Needs you and the digest alike', async () => {
+    excludedId = await agentObservation(EXCLUDED_TITLE, 'internal');
+    heldId = await agentObservation(HELD_TITLE, 'internal');
+    const toVerify = async () =>
+      (
+        await withTransaction(h.pool, async (tx) => {
+          await bindReader(tx, f, f.reviewerId);
+          return needsYou(tx, { ...principal('reviewer'), authentication: {} } as never);
+        })
+      ).toVerify;
+    const before = { listed: await toVerify(), digest: await digestFor(f.reviewerId) };
+    expect(before.listed.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([excludedId, heldId]),
+    );
+    expect(JSON.stringify(before.digest)).toContain(EXCLUDED_TITLE);
+    expect(JSON.stringify(before.digest)).toContain(HELD_TITLE);
+
+    await subtractFromReviewer(excludedId, heldId);
+
+    const after = { listed: await toVerify(), digest: await digestFor(f.reviewerId) };
+    const listedIds = after.listed.items.map((item) => item.id);
+    expect(listedIds).not.toContain(excludedId);
+    expect(listedIds).not.toContain(heldId);
+    expect(listedIds).toContain(internalId);
+    // Not counted either: one fewer to verify for each, in the list and in the digest.
+    expect(after.listed.items).toHaveLength(before.listed.items.length - 2);
+    expect(after.listed.total).toBe(before.listed.total - 2);
+    expect(after.digest).toHaveLength(before.digest.length - 2);
+    const serialized = JSON.stringify(after.digest);
+    for (const unseen of [excludedId, heldId, EXCLUDED_TITLE, HELD_TITLE, 'agent at home suite']) {
+      expect(serialized).not.toContain(unseen);
+    }
+    // The exclusion is only the reviewer's, the hold everyone's: the performer, whom nothing
+    // excludes, still waits on the excluded record, and not on the held one.
+    const performerRows = JSON.stringify(await digestFor(f.performerId));
+    expect(performerRows).toContain(EXCLUDED_TITLE);
+    expect(performerRows).not.toContain(HELD_TITLE);
+  });
+});
+
 describe('an urgent push is derived from what waits on a person', () => {
   it('a proposal waiting on the person is urgent, once, and their setting silences it', async () => {
     const since = (
@@ -471,6 +541,34 @@ describe('each guard, falsified', () => {
     } finally {
       await clearance('restricted');
     }
+  });
+
+  it('without the subtractions, an excluded and a held record are named in the digest', async () => {
+    // The definition before 20261225013200 is that migration's down section; put it back, and the
+    // records the reviewer may not read are titled in their digest again.
+    const migration = readFileSync(
+      join(
+        import.meta.dirname,
+        '..',
+        '..',
+        'database',
+        'migrations',
+        '20261225013200_a_notification_reads_by_the_one_rule.sql',
+      ),
+      'utf8',
+    );
+    const [up, down] = migration.split('-- migrate:down');
+    const named = async () => JSON.stringify(await digestFor(f.reviewerId));
+    expect(await named()).not.toContain(EXCLUDED_TITLE);
+    await withTransaction(h.adminPool, (tx) => tx.query(down!));
+    try {
+      expect(await named()).toContain(EXCLUDED_TITLE);
+      expect(await named()).toContain(HELD_TITLE);
+    } finally {
+      await withTransaction(h.adminPool, (tx) => tx.query(up!.replace('-- migrate:up', '')));
+    }
+    expect(await named()).not.toContain(EXCLUDED_TITLE);
+    expect(await named()).not.toContain(HELD_TITLE);
   });
 
   it('without the routing bound and its check, an owner widens the ceiling to restricted', async () => {
