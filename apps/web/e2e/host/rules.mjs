@@ -173,9 +173,11 @@ export function photoRefusal({ url, web, text, secrets }) {
 /**
  * What a text field holds is never photographed: a ntfy address typed into a form is a secret,
  * and a field's value is the one text a page check does not read. Its label and the page around
- * it are kept; check boxes and radio buttons, which hold no text, are kept too.
+ * it are kept; check boxes and radio buttons, which hold no text, are kept too. The panel that
+ * shows a new assistant connection's token once is masked whole.
  */
-export const MASKED_FIELDS = 'input:not([type="checkbox"]):not([type="radio"]), textarea';
+export const MASKED_FIELDS =
+  'input:not([type="checkbox"]):not([type="radio"]), textarea, [data-new-connection]';
 
 /** The options every screenshot is taken with. */
 export function screenshotOptions(page, path) {
@@ -207,7 +209,7 @@ export function receiptDocuments(run, secrets) {
     (r) =>
       `| ${cell(r.feature)} | ${cell(r.title)} | ${r.outcome} | ${cell(
         [...r.notes, r.problem ?? '', r.reason ?? ''].filter(Boolean).join('; '),
-      )} | ${r.screenshots.map((s) => `[${s}](${s})`).join(' ')} |`,
+      )} | ${[...r.screenshots, ...(r.files ?? [])].map((s) => `[${s}](${s})`).join(' ')} |`,
   );
   const readme = [
     `# Receipts: ${run.web}, release ${run.release}`,
@@ -216,7 +218,7 @@ export function receiptDocuments(run, secrets) {
       `${receipt.failed} failed, ${receipt.skipped} skipped. A skipped step was not shown; ` +
       'its reason is beside it.',
     '',
-    '| Feature | Step | Outcome | Notes | Screenshots |',
+    '| Feature | Step | Outcome | Notes | Screenshots and files |',
     '|---|---|---|---|---|',
     ...rows,
     '',
@@ -275,6 +277,35 @@ export function signInRefusal(url, { web, loopback, loopbackOnly, issuer }) {
     `refused to sign in on ${parsed.origin}: it is neither the host nor its declared sign-in ` +
     '(--issuer)'
   );
+}
+
+/**
+ * Why an assistant connection token may not be sent to `url`, or null when it may: for a deployed
+ * host only the host's own origin (its `/mcp`), on this computer only localhost. The address is
+ * the one the app names; it is checked before the token leaves the runner.
+ */
+export function tokenDestinationRefusal(url, { web, loopback, loopbackOnly }) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'refused to send the connection token to a page with no address';
+  }
+  if (loopback || loopbackOnly) {
+    if (LOCAL_HOSTS.has(parsed.hostname) && /^https?:$/.test(parsed.protocol)) return null;
+    return `refused to send the connection token to ${parsed.origin}: not on this computer`;
+  }
+  if (parsed.protocol === 'https:' && parsed.origin === web) return null;
+  return `refused to send the connection token to ${parsed.origin}: it is not the host`;
+}
+
+/** The number of pages `pdfinfo` reports for the PDF at `path`, or undefined without pdfinfo. */
+export function pdfPages(path, run) {
+  const info = run('pdfinfo', [path], { encoding: 'utf8', timeout: 30_000 });
+  if (info.error !== undefined) return undefined;
+  const pages = /^Pages:\s+(\d+)$/m.exec(info.stdout ?? '');
+  if (info.status !== 0 || pages === null) throw new Error('pdfinfo cannot read the PDF');
+  return Number(pages[1]);
 }
 
 /** Types `value` into `selector` only when the page is a sign-in the run may use (signInRefusal). */

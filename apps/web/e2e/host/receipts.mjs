@@ -322,6 +322,7 @@ async function main() {
     for (const step of selected) {
       const notes = [];
       const shots = [];
+      const files = [];
       visited = new Set();
       const begun = Date.now();
       let error;
@@ -340,6 +341,26 @@ async function main() {
           voice,
           env: ENV,
           tmp,
+          loopback: SIGN_IN.loopback || SIGN_IN.loopbackOnly,
+          // A secret a step comes to hold (a connection token shown once) is scrubbed and never
+          // photographed from then on, like the store's.
+          secret: (value) => {
+            if (typeof value === 'string' && value.length >= 8 && !SECRETS.includes(value)) {
+              SECRETS.unshift(value);
+              SECRETS.sort((a, b) => b.length - a.length);
+            }
+          },
+          // A file the step fetched from the host, kept beside the screenshots in the receipt.
+          keep: (name, bytes) => {
+            if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name))
+              throw new Error('a kept file needs a plain name');
+            if (SECRETS.some((secret) => bytes.includes(secret))) {
+              throw new Error('refused to keep a file that holds a secret');
+            }
+            writeFileSync(join(OUT, name), bytes);
+            files.push(name);
+            return join(OUT, name);
+          },
         });
         if (shots.length === 0) shots.push(await shot(page, step.id));
       } catch (thrown) {
@@ -365,6 +386,7 @@ async function main() {
         ...(step.creates === undefined ? {} : { creates: step.creates }),
         notes,
         screenshots: shots,
+        ...(files.length === 0 ? {} : { files }),
         visited: [...visited],
         durationMs: Date.now() - begun,
       });

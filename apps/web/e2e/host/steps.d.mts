@@ -26,3 +26,5 @@ export function testPush(
     readonly shot: (page: unknown, name: string) => Promise<unknown>;
   },
 ): Promise<void>;
+/** Revokes every live connection named `name`; a sentence when one is still live, else null. */
+export function revokeLive(page: unknown, web: string, name: string): Promise<string | null>;

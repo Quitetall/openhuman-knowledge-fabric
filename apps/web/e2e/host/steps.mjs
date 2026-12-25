@@ -33,6 +33,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -45,7 +46,13 @@ import {
   runbookPdf,
 } from './content.mjs';
 import { houseRuleProblems, navigationPaths } from '../house-rule.mjs';
-import { askVerdict, meaningVerdict } from './rules.mjs';
+import {
+  askVerdict,
+  meaningVerdict,
+  pdfPages,
+  receiptTitle,
+  tokenDestinationRefusal,
+} from './rules.mjs';
 
 /** What no page may show a person: the owner's done-when rule 2, checked on every page visited. */
 export function offenders(text) {
@@ -56,6 +63,11 @@ export function offenders(text) {
   if (/^\s*(Error|TypeError|ReferenceError):/m.test(text)) found.push('a raw error');
   if (/^\s*[{[]\s*"/m.test(text)) found.push('a data dump');
   return found;
+}
+
+/** `text` as a literal inside a regular expression. */
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** The worker indexes and embeds what an act touched shortly after it commits. */
@@ -271,6 +283,32 @@ function inRelease(ctx, path, response) {
     ctx.skip(`not in this release: this host has no ${path}`);
   }
   assert.equal(response?.status(), 200, `${path} answered ${response?.status()}`);
+}
+
+/**
+ * Revokes, on /assistants, every live assistant connection named `name`, and says so when one is
+ * still live after (null when none is). Run whatever a step did before it, so no run leaves a
+ * token that reads as the member. Exported for its test (tests/deployment/host-receipts.test.ts).
+ */
+export async function revokeLive(page, web, name) {
+  const live = page.locator('tr[data-connection][data-connection-status="live"]', {
+    hasText: name,
+  });
+  let left;
+  try {
+    await open(page, web, '/assistants');
+    for (let tries = 0; tries < 5 && (await live.count()) > 0; tries += 1) {
+      await live.first().locator('button[data-revoke]').click();
+      await page.waitForLoadState('domcontentloaded');
+      await page.locator('main[data-assistants]').waitFor();
+    }
+    left = await live.count();
+  } catch (error) {
+    left = `unknown (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`;
+  }
+  return left === 0
+    ? null
+    : `THE CONNECTION IS STILL LIVE (${left}): revoke “${name}” by hand on /assistants`;
 }
 
 /**
@@ -915,7 +953,8 @@ export const STEPS = [
     id: 'master-document',
     feature: 'Master document',
     title:
-      'The master document reads by subject, cites records that open, and exports a PDF and Markdown',
+      'The master document reads by subject, cites records that open, and exports a PDF and ' +
+      'Markdown (both kept in the receipt)',
     creates:
       'the receipts member’s own master document, put together by its first visit as for any ' +
       'reader; a later run reads it as it stands and does not press Refresh',
@@ -943,6 +982,7 @@ export const STEPS = [
       const own = page.locator('[data-record]', { hasText: CHECKLIST.items[0] }).first();
       if ((await own.count()) > 0)
         note(`the receipts checklist shows in it: “${CHECKLIST.items[0]}”`);
+      // Both exports, kept in the receipt as the member received them.
       for (const format of ['pdf', 'markdown']) {
         const link = page.locator(`main a[data-download="${format}"]`);
         await shows(page, link, `the ${format} download`);
@@ -952,11 +992,25 @@ export const STEPS = [
         const chunks = [];
         for await (const chunk of await download.createReadStream()) chunks.push(chunk);
         const bytes = Buffer.concat(chunks);
-        if (format === 'pdf') assert.equal(bytes.subarray(0, 5).toString('latin1'), '%PDF-');
-        else assert.match(bytes.toString('utf8'), /^#\s/m, 'the Markdown has a heading');
-        note(
-          `${format} export: “${download.suggestedFilename()}”, ${bytes.length} bytes (not kept)`,
-        );
+        const name = `master-document.${format === 'pdf' ? 'pdf' : 'md'}`;
+        const path = ctx.keep(name, bytes);
+        if (format === 'pdf') {
+          assert.equal(bytes.subarray(0, 5).toString('latin1'), '%PDF-', 'the PDF is a PDF');
+          const pages =
+            pdfPages(path, spawnSync) ??
+            (bytes.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
+          assert.ok(pages > 0, 'the PDF has pages');
+          note(`PDF export “${download.suggestedFilename()}”: ${pages} pages, kept as ${name}`);
+        } else {
+          const text = bytes.toString('utf8');
+          assert.match(text, /^#\s/m, 'the Markdown has a heading');
+          const cited = text.match(new RegExp(`${escapeRegExp(web)}/objects/`, 'g')) ?? [];
+          assert.ok(cited.length > 0, 'the Markdown’s citations link back to this host');
+          note(
+            `Markdown export “${download.suggestedFilename()}”: ${cited.length} citations link ` +
+              `back to this host, kept as ${name}`,
+          );
+        }
       }
       const cite = page.locator('main section.kf-md-subject a[href^="/objects/"]').first();
       await shows(page, cite, 'a citation');
@@ -1012,6 +1066,155 @@ export const STEPS = [
     },
   },
   {
+    id: 'mcp',
+    feature: 'Agents over MCP with an in-app token',
+    title:
+      'An assistant connected from More → Connect an assistant reads over the host’s /mcp as ' +
+      'its member, and is refused once revoked',
+    creates:
+      'one assistant connection "Receipt <release>: receipts run" per run, revoked by the same ' +
+      'run whatever happens (it stays listed as revoked); a rerun makes its own and revokes it, ' +
+      'and any live one of that name an earlier run left',
+    async run(ctx) {
+      const { page, web, release, note, shot, loopback } = ctx;
+      const call = (url, body, token) =>
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(30_000),
+        });
+      const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+      if (!loopback) {
+        // A host without hosted MCP (an earlier release, or not set up) does not serve /mcp.
+        const probe = await call(`${web}/mcp`, list);
+        if (probe.status === 404) {
+          ctx.skip(
+            `not on this host: ${web}/mcp answers 404 (hosted MCP needs a release that has it ` +
+              'and its host setup, docs/agents/mcp.md)',
+          );
+        }
+        assert.equal(probe.status, 401, `${web}/mcp refuses a call without a token`);
+        note(`${web}/mcp is served, and refuses a call without a token (401)`);
+      }
+      await page.setViewportSize(DESKTOP);
+      await open(page, web, '/');
+      const entry = page.locator('nav[aria-label="Primary"] a[href="/assistants"]');
+      assert.equal(await entry.count(), 1, 'More offers “Connect an assistant”');
+      const more = page.locator('nav[aria-label="Primary"] details', { has: entry });
+      if (!(await entry.isVisible())) await more.locator('summary').first().click();
+      await entry.click();
+      await page.waitForURL(`${web}/assistants`);
+      await page.locator('main[data-assistants]').waitFor();
+      if ((await page.locator('[data-assistants-off]').count()) > 0) {
+        ctx.skip(
+          'not on this host: Connect an assistant says assistant connections are not set up ' +
+            `(“${(await page.locator('[data-assistants-off]').innerText()).trim()}”)`,
+        );
+      }
+      const name = receiptTitle(release, 'receipts run');
+      const live = page.locator('tr[data-connection][data-connection-status="live"]', {
+        hasText: name,
+      });
+      let client;
+      let failure;
+      let url;
+      let token;
+      try {
+        const form = page.locator('form[data-connect-form]');
+        await form.locator('input[name="name"]').fill(name);
+        await form.getByRole('button', { name: 'Make connection token' }).click();
+        const fresh = page.locator('[data-new-connection]');
+        await shows(page, fresh, 'the new connection', 60_000);
+        await page.locator('[data-new-connection][data-forgotten]').waitFor();
+        const shown = async (selector) =>
+          ((await fresh.locator(selector).textContent()) ?? '').trim();
+        token = await shown('[data-connection-token]');
+        // From here on the token is a secret: scrubbed, and no page that shows it is photographed.
+        ctx.secret(token);
+        assert.ok(token.startsWith('kfc_'), 'the page shows a connection token');
+        const command = await shown('[data-claude-code-command]');
+        const parsed =
+          /^claude mcp add --transport http --scope user knowledge-fabric (\S+) --header "Authorization: Bearer (\S+)"$/.exec(
+            command,
+          );
+        assert.ok(parsed !== null, 'the Claude Code command has the documented shape');
+        assert.ok(parsed[2] === token, 'the command carries the token shown');
+        url = parsed[1];
+        const refusal = tokenDestinationRefusal(url, { web, loopback, loopbackOnly: loopback });
+        if (refusal !== null) throw new Error(refusal);
+        if (!loopback) assert.equal(url, `${web}/mcp`, 'the app names this host’s /mcp');
+        note(
+          `a connection “${name}” was made; its token was shown once, and the page names ${url}`,
+        );
+        await page.reload();
+        await live.first().waitFor();
+        assert.equal(await page.locator('[data-new-connection]').count(), 0, 'shown once');
+        assert.ok(!(await page.content()).includes(token), 'the token is not on the page again');
+        await shot(page, 'mcp-connected');
+
+        const { Client, StreamableHTTPClientTransport } =
+          await import('@modelcontextprotocol/client');
+        client = new Client({ name: 'kf-receipts', version: '1.0.0' });
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(url), {
+            requestInit: { headers: { authorization: `Bearer ${token}` } },
+          }),
+        );
+        const tools = (await client.listTools()).tools.map((tool) => tool.name);
+        assert.ok(tools.includes('search') && tools.includes('read_record'), 'search and read');
+        note(`initialize and tools/list: ${tools.length} tools, search and read_record among them`);
+        const search = await client.callTool({
+          name: 'search',
+          arguments: { query: RUNBOOK.word, limit: 20 },
+        });
+        assert.notEqual(search.isError, true, 'search answers');
+        const hits = search.structuredContent?.lexical?.hits ?? [];
+        const runbook = hits.find((hit) => String(hit.title).includes('private-host runbook'));
+        assert.ok(
+          runbook !== undefined,
+          `search for “${RUNBOOK.word}” finds the private-host runbook (capture-upload adds it)`,
+        );
+        const record = await client.callTool({
+          name: 'read_record',
+          arguments: { id: runbook.objectId },
+        });
+        assert.notEqual(record.isError, true, 'the runbook opens');
+        assert.ok(JSON.stringify(record.structuredContent).includes(runbook.objectId));
+        note(
+          `search for “${RUNBOOK.word}” found “${runbook.title}” among ${hits.length} hits, and ` +
+            'read_record opened it, as the member reads it',
+        );
+      } catch (error) {
+        failure = error;
+      }
+      await client?.close().catch(() => undefined);
+      // Revoked whatever happened: no run leaves a token that reads as the member.
+      const problem = await revokeLive(page, web, name);
+      if (problem !== null) {
+        throw new Error(
+          problem + (failure === undefined ? '' : `. Before that: ${failure.message ?? failure}`),
+        );
+      }
+      if (failure !== undefined) throw failure;
+      note(`the connection was revoked in the app`);
+      await page
+        .locator('tr[data-connection][data-connection-status="revoked"]', { hasText: name })
+        .first()
+        .waitFor();
+      await shot(page, 'mcp-revoked');
+      const after = await call(url, list, token);
+      assert.equal(after.status, 401, 'a call with the revoked token is refused');
+      const said = await after.json().catch(() => ({}));
+      assert.equal(said.error, 'connection_revoked', 'refused because it was revoked');
+      note('the next call with the revoked token was refused: 401, connection revoked');
+    },
+  },
+  {
     id: 'nav-walk',
     feature: 'Read',
     title:
@@ -1049,12 +1252,6 @@ export const STEPS = [
  * STEPS and its entry here removed; the receipt lists these, so a gap is never silent.
  */
 export const PENDING = [
-  {
-    id: 'hosted-mcp',
-    feature: 'Agents over MCP with an in-app token',
-    outcome: 'not-in-release',
-    reason: 'not in this release: hosted MCP with a token made in the app',
-  },
   {
     id: 'qualification',
     feature: 'People (invite, Start Here, qualification, role presets)',

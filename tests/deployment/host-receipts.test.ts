@@ -37,6 +37,7 @@ import {
   MASKED_FIELDS,
   outcomeOf,
   parseRunnerArgs,
+  pdfPages,
   photoRefusal,
   plainTitle,
   receiptDocuments,
@@ -47,9 +48,10 @@ import {
   secretsFromEnv,
   signInRefusal,
   Skip,
+  tokenDestinationRefusal,
   webOrigin,
 } from '../../apps/web/e2e/host/rules.mjs';
-import { offenders, PENDING, STEPS, testPush } from '../../apps/web/e2e/host/steps.mjs';
+import { offenders, PENDING, revokeLive, STEPS, testPush } from '../../apps/web/e2e/host/steps.mjs';
 import { base32Decode, freshCode, hotp, totp } from '../../apps/web/e2e/host/totp.mjs';
 
 const ROOT = join(__dirname, '..', '..');
@@ -340,7 +342,7 @@ describe('what the runner puts on a host', () => {
   });
 
   it('documents for every step that creates content how a rerun avoids adding it again', () => {
-    for (const id of ['capture-upload', 'capture-folder', 'capture-phone', 'work-items'])
+    for (const id of ['capture-upload', 'capture-folder', 'capture-phone', 'work-items', 'mcp'])
       expect(STEPS.find((step) => step.id === id)?.creates).toMatch(/rerun|later run/);
     expect(existsSync(join(ROOT, 'docs/assets/layers.svg'))).toBe(true);
   });
@@ -407,15 +409,15 @@ describe('skipped is never passed', () => {
       expect(gap.reason).not.toBe('');
     }
     expect(PENDING.map((gap) => gap.id)).toEqual(
-      expect.arrayContaining(['hosted-mcp', 'qualification', 'people-invite']),
+      expect.arrayContaining(['qualification', 'people-invite', 'sign-in-passkey-google']),
     );
     const runner = join(ROOT, 'apps/web/e2e/host/receipts.mjs');
     const listed = spawnSync(process.execPath, [runner, '--list'], { encoding: 'utf8' });
     expect(listed.stdout).toContain(
-      '(hosted-mcp)\tAgents over MCP with an in-app token\tnot in this release',
+      '(qualification)\tPeople (invite, Start Here, qualification, role presets)\tnot in this release',
     );
     // A feature in this release has its step, not a gap.
-    for (const id of ['master-document', 'people', 'notifications', 'install-iphone'])
+    for (const id of ['master-document', 'mcp', 'people', 'notifications', 'install-iphone'])
       expect(ids.has(id), id).toBe(true);
     const refused = spawnSync(
       process.execPath,
@@ -428,7 +430,7 @@ describe('skipped is never passed', () => {
         '--release',
         'r',
         '--only',
-        'hosted-mcp',
+        'qualification',
       ],
       {
         env: {
@@ -441,7 +443,7 @@ describe('skipped is never passed', () => {
       },
     );
     expect(refused.status).toBe(2);
-    expect(refused.stderr).toContain('no step for hosted-mcp: not in this release');
+    expect(refused.stderr).toContain('no step for qualification: not in this release');
   });
 });
 
@@ -593,9 +595,11 @@ describe('a ntfy topic is a secret', () => {
     expect(options.fullPage).toBe(true);
     expect(asked).toEqual([MASKED_FIELDS]);
     // Text fields are masked; choices (which hold no text) are kept.
-    expect(MASKED_FIELDS).toMatch(
-      /^input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\), textarea$/,
-    );
+    expect(MASKED_FIELDS.split(', ')).toEqual([
+      'input:not([type="checkbox"]):not([type="radio"])',
+      'textarea',
+      '[data-new-connection]',
+    ]);
     const web = 'https://kf.example';
     expect(
       photoRefusal({ url: `${web}/settings/notifications`, web, text: 'Connected.', secrets }),
@@ -842,4 +846,114 @@ describe('the test push never leaves a phone connected', () => {
     await expect(failed).rejects.toThrow('the page shows the ntfy address back');
     expect(run.log.some((line) => line.startsWith('photograph'))).toBe(false);
   });
+});
+
+describe('an assistant connection token', () => {
+  const deployed = { web: 'https://kf-vps-1.example.ts.net', loopback: false, loopbackOnly: false };
+
+  it('is sent only to the host’s own origin, or to localhost for a fixture stack', () => {
+    expect(tokenDestinationRefusal(`${deployed.web}/mcp`, deployed)).toBeNull();
+    for (const elsewhere of [
+      'https://mcp.example/mcp',
+      'http://kf-vps-1.example.ts.net/mcp',
+      'https://kf-vps-1.example.ts.net:8444/mcp',
+      'http://localhost:4660/mcp',
+      'nothing',
+    ])
+      expect(tokenDestinationRefusal(elsewhere, deployed), elsewhere).toMatch(/^refused/);
+    const fixture = { web: 'http://localhost:3650', loopback: true, loopbackOnly: true };
+    expect(tokenDestinationRefusal('http://localhost:4660/mcp', fixture)).toBeNull();
+    expect(tokenDestinationRefusal(`${deployed.web}/mcp`, fixture)).toMatch(/not on this computer/);
+  });
+
+  it('is masked in every screenshot, and kept out of every kept file', () => {
+    expect(MASKED_FIELDS).toContain('[data-new-connection]');
+    const runner = readFileSync(join(ROOT, 'apps/web/e2e/host/receipts.mjs'), 'utf8');
+    expect(runner).toMatch(/secret: \(value\) => \{[\s\S]*?SECRETS\.unshift\(value\)/);
+    expect(runner).toContain("throw new Error('refused to keep a file that holds a secret')");
+  });
+
+  /** A stand-in /assistants page: each revoke takes one live row away, unless it fails. */
+  const assistants = (rows: number, revokes: boolean) => {
+    let live = rows;
+    const clicks: string[] = [];
+    const page = {
+      goto: async (to: string) => {
+        clicks.push(`load ${new URL(to).pathname}`);
+      },
+      waitForLoadState: async () => undefined,
+      locator: () => ({
+        count: async () => live,
+        waitFor: async () => undefined,
+        first: () => ({
+          waitFor: async () => undefined,
+          locator: () => ({
+            click: async () => {
+              clicks.push('revoke');
+              if (revokes) live -= 1;
+            },
+          }),
+        }),
+      }),
+    };
+    return { page, clicks };
+  };
+
+  it('is revoked, with any live one of its name an earlier run left', async () => {
+    const run = assistants(2, true);
+    expect(await revokeLive(run.page, 'https://kf.example', 'Receipt r1: receipts run')).toBeNull();
+    expect(run.clicks).toEqual(['load /assistants', 'revoke', 'revoke']);
+  });
+
+  it('fails loudly when it cannot be revoked', async () => {
+    const run = assistants(1, false);
+    expect(await revokeLive(run.page, 'https://kf.example', 'Receipt r1: receipts run')).toBe(
+      'THE CONNECTION IS STILL LIVE (1): revoke “Receipt r1: receipts run” by hand on /assistants',
+    );
+  });
+
+  it('is revoked after whatever the step did, then refused 401 as revoked', () => {
+    const source = readFileSync(join(ROOT, 'apps/web/e2e/host/steps.mjs'), 'utf8');
+    const step = source.slice(source.indexOf("id: 'mcp'"), source.indexOf("id: 'nav-walk'"));
+    const caught = step.indexOf('failure = error;');
+    const revoked = step.indexOf('await revokeLive(page, web, name)');
+    const rethrown = step.indexOf('if (failure !== undefined) throw failure;');
+    const refused = step.indexOf(
+      "assert.equal(after.status, 401, 'a call with the revoked token is refused')",
+    );
+    expect(caught).toBeGreaterThan(0);
+    expect(revoked).toBeGreaterThan(caught);
+    expect(rethrown).toBeGreaterThan(revoked);
+    expect(refused).toBeGreaterThan(rethrown);
+    expect(step).toContain('ctx.secret(token)');
+    // Skipped, never passed, where the host does not serve /mcp.
+    expect(step).toMatch(/probe\.status === 404\) \{\s*ctx\.skip\(/);
+  });
+});
+
+describe('the master document’s exports', () => {
+  it('counts a PDF’s pages with pdfinfo, and says when it cannot', () => {
+    const answer =
+      (stdout: string, status = 0) =>
+      () => ({ status, stdout });
+    expect(pdfPages('/x.pdf', answer('Title: x\nPages:          3\n'))).toBe(3);
+    expect(() => pdfPages('/x.pdf', answer('Syntax Error', 1))).toThrow('pdfinfo');
+    expect(
+      pdfPages('/x.pdf', () => ({ error: new Error('ENOENT'), status: null, stdout: null })),
+    ).toBeUndefined();
+  });
+
+  it.skipIf(spawnSync('pdfinfo', ['-v']).error !== undefined)(
+    'reads a real PDF’s pages (the runbook PDF this runner makes)',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'kf-receipts-pdf-'));
+      try {
+        const path = join(dir, 'runbook.pdf');
+        writeFileSync(path, runbookPdf(ROOT, '2026-12-25').buffer);
+        expect(pdfPages(path, spawnSync)).toBeGreaterThan(1);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

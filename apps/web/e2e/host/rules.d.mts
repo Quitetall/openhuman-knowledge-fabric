@@ -79,6 +79,7 @@ export interface StepResult {
   readonly creates?: string;
   readonly notes: readonly string[];
   readonly screenshots: readonly string[];
+  readonly files?: readonly string[];
   readonly visited: readonly string[];
   readonly durationMs: number;
 }
@@ -113,3 +114,15 @@ export function guardedFill(
   value: string,
   where: SignInPlace,
 ): Promise<void>;
+export function tokenDestinationRefusal(
+  url: string,
+  where: { readonly web: string; readonly loopback: boolean; readonly loopbackOnly: boolean },
+): string | null;
+export function pdfPages(
+  path: string,
+  run: (
+    command: string,
+    args: readonly string[],
+    options: { encoding: 'utf8'; timeout: number },
+  ) => { error?: Error | undefined; status: number | null; stdout?: string | null },
+): number | undefined;
