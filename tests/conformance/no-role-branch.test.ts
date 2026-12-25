@@ -48,6 +48,10 @@ const SURFACES = [
   'apps/web/src/app/join',
   'apps/web/src/app/qualification',
   'apps/web/src/lib/api/qualification.ts',
+  // People (ADR 0040 decisions 3 and 12): your role, every role and the invitations you may
+  // follow. Every role is described the same way, from the grants the API returned for it.
+  'apps/web/src/app/people',
+  'apps/web/src/lib/api/people.ts',
   // Work items (KF-ADR-0044): the lists, the board, an item, the report, and their reads. A board
   // differs from person to person only in what the API answered.
   'apps/web/src/app/work',

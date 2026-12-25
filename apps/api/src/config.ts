@@ -61,6 +61,13 @@ export interface ApiConfig {
    */
   readonly pushDestination?: { readonly publicKey: string; readonly servers: readonly string[] };
   /**
+   * Whether the daily email digest can reach anyone (KF_EMAIL_DIGEST: `connected` once kf-notify's
+   * relay, /etc/kf/notify/smtp.json, is in place). The relay is kf-notify's alone and this process
+   * cannot read it, so the operator says so here; unset, the notification settings page says
+   * plainly that email is not connected yet. Absent is not connected.
+   */
+  readonly emailDigest?: 'connected' | 'not_connected';
+  /**
    * Bearer for the detailed GET /readiness report from a non-loopback caller. Absent means only
    * a direct loopback connection sees the detail; everyone else gets the bare verdict.
    */
@@ -319,6 +326,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     pushDestination = { publicKey: destinationKey.trim(), servers };
   }
 
+  const emailDigestRaw = (env['KF_EMAIL_DIGEST'] ?? '').trim();
+  if (!['', 'connected', 'not_connected'].includes(emailDigestRaw)) {
+    throw new ConfigError(
+      `KF_EMAIL_DIGEST must be connected or not_connected, got ${JSON.stringify(emailDigestRaw)}`,
+    );
+  }
+  const emailDigest = emailDigestRaw === 'connected' ? 'connected' : 'not_connected';
+
   const s3Endpoint = env['S3_ENDPOINT'];
   const s3Region = env['S3_REGION'];
   const s3AccessKeyId = env['S3_ACCESS_KEY_ID'];
@@ -498,6 +513,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     ...(durableStore === undefined ? {} : { durableStore }),
     ...(masterRecordLinkSecret === undefined ? {} : { masterRecordLinkSecret }),
     ...(pushDestination === undefined ? {} : { pushDestination }),
+    emailDigest,
     ...(readinessToken === undefined ? {} : { readinessToken }),
     effectiveAtBackdate: { maxDays: backdateDays, backdatableActions },
   };

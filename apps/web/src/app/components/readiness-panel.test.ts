@@ -28,13 +28,14 @@ describe('ReadinessPanel', () => {
         redacted: true,
       }),
     );
-    expect(html).toContain('search_index');
+    expect(html).toContain('Search is up to date');
     expect(html).toContain('needs attention');
     expect(html).not.toContain(ORG);
     expect(html).not.toContain('organizations=1');
+    expect(html).toContain('Sign in to see what was found.');
   });
 
-  it('shows a signed-in operator the full detail', () => {
+  it('shows a signed-in operator the full detail, folded under the check', () => {
     const html = renderToStaticMarkup(
       createElement(ReadinessPanel, {
         title: 'Measured service readiness',
@@ -43,7 +44,7 @@ describe('ReadinessPanel', () => {
         blockedLabel: 'Not ready.',
       }),
     );
-    expect(html).toContain(ORG);
+    expect(html).toMatch(/<details[^>]*><summary>What was found<\/summary>[^<]*01930000/);
   });
 });
 
@@ -96,7 +97,7 @@ describe('ReadinessSummary', () => {
 });
 
 describe('ReadinessPanel wording', () => {
-  it('shows a plain label and a plain verdict, keeping the raw id beside it', () => {
+  it('shows a plain label and a plain verdict, and neither the raw id nor what was measured', () => {
     const html = renderToStaticMarkup(
       createElement(ReadinessPanel, {
         title: 'Service checks',
@@ -107,7 +108,27 @@ describe('ReadinessPanel wording', () => {
     );
     expect(html).toContain('Search is up to date');
     expect(html).toContain('needs attention');
-    expect(html).toContain('<code');
+    expect(html).not.toContain('<code');
+    expect(html).not.toMatch(/>search_index</);
+    expect(html).not.toContain('organizations=');
     expect(html).toContain('1 check run.');
+  });
+
+  it('names a check it has no label for in words, never by its code', () => {
+    const html = renderToStaticMarkup(
+      createElement(ReadinessPanel, {
+        title: 'Service checks',
+        partition: {
+          ready: true,
+          checks: [
+            { id: 'new_check', scope: 'service' as const, status: 'ok' as const, detail: 'x' },
+          ],
+        },
+        readyLabel: 'Ready.',
+        blockedLabel: 'Not ready.',
+      }),
+    );
+    expect(html).toContain('New check');
+    expect(html).not.toMatch(/new_check</);
   });
 });

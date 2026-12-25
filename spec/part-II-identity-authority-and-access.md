@@ -221,7 +221,7 @@ withheld count, the master document, Ask, the dashboard and the explanation, wit
 own. The dispatcher writes it once, for every act, over the records the act's materializer created
 (`createdRecords`, composed in `@kf/orchestrator`), so a create path added later is covered without
 being wired. `tests/conformance/create-act-coverage.test.ts` names the two acts whose records their
-effect creates, which it does not cover (§100.84).
+effect creates, which it does not cover (§100.85).
 
 The grant is made only on what holds nothing but its author's own content: a note, a photo, a file
 (`AUTHOR_READ_TYPES`). A record that gathers other records — a document composition renders its
@@ -717,7 +717,9 @@ organization's path.
 **Notifications are quiet by default.** A daily email digest lists what needs the person, and an
 immediate ntfy push is sent only for an urgent item: a person blocked on the organization, a failed
 alert, or an act someone is waiting on. The push shares the path the operational alerts use
-(§87). Each person may set their own push destination, which is stored sealed (§100.57). A
+(§87). Each person may set their own push destination, which is stored sealed (§100.57), on
+`/settings/notifications`, where they also turn the digest and the push on or off; a server that
+cannot yet send a push or an email says so there in words rather than offering it. A
 notification leaves the host, so it names the item and links to it, and carries no record content
 the preceding paragraph would keep from a provider.
 
@@ -743,6 +745,21 @@ offered again with one button. A folder's hidden and system files are left out a
 limits (10 MB a file, 1,000 files at a time) are stated on the page, and on an iPhone or iPad,
 where no folder can be chosen, the page says to choose several files at once from Files.
 
+**No page is a dead end.** The owner's rule for the first release: no page in the navigation is a
+stub, a dead end, a raw error or a data dump. Service status answers in words whether the service
+is working, when the last backup finished, when the activity log was last signed and whether
+search can find every record, from the readiness the API measures as the page is asked for; every
+check is listed by its plain name on request, and what one measured is shown only to a signed-in
+person who asks. Search's kind and state are chosen from lists, the states those of the chosen
+kinds. Model training runs lists the runs the reader may read, newest first, each a link to its
+page (`GET /ml/runs`: the runs' external references and when each was recorded, under row
+security). A project's history says what was done in words and who did it by name (`GET
+/objects/:id/history` carries each actor's name where the reader may read the person); the
+record's id and each change's digest are under Technical details. `apps/web/e2e/house-rule.mjs`
+is the rule as a check: nothing a person can see holds a raw id, a digest, a snake_case code, an
+error or JSON, and no page scrolls sideways at 390 px. `done-when-live.test.mjs` walks every page
+in the navigation with it against the Véracier stack.
+
 **One click on a workstation.** A person on a workstation obtains their own organization's
 Knowledge Fabric by one install step and one click (`pnpm kf:install-launcher`,
 `docs/workspace.md`). A loopback-only page, reachable only with a per-start token, takes the
@@ -757,6 +774,13 @@ built (§100.73).
 **A phone reads, verifies and captures.** At phone width a person can read the dashboard and
 records, verify from Needs you, capture text, a photo or a voice note as an observation (§8A), and
 talk to the agent. Heavier work is designed for a desktop and still works on a phone.
+
+**It installs as an app.** From Edge on Windows (the manifest) and from Safari on an iPhone (Add to
+Home Screen: the 180-pixel touch icon, the app's title and the ordinary status bar,
+`appleWebApp`), Knowledge Fabric opens as an app of its own; **Install the app**
+(`/help/install`, open to anyone) says how on each. The installed app is the same site in its
+own window and keeps nothing for offline use. Whether signing in from the installed iPhone app
+returns into it, with the identity provider on another port of the host, is not proven (§100.84).
 
 **A record shows its file.** A record that is a photo shows the photo, fitted to the screen, with
 the record's title as its alternative text; one that is a voice note plays in the page. Both are
@@ -787,6 +811,16 @@ specify. The in-app agent is the guide, under §24A's rule that an assistant exp
 and never infers competence or grants anything. The fifth stage is a small real Warrant. The
 targets are understanding the project in the first hour and a first accepted contribution on the
 first day. There is no onboarding system besides grants and qualification.
+
+**People, in words.** The People page names the reader's role and what it grants, read or act, on
+which record by its title, up to which classification, and the roles it includes; the Roles page
+says the same of every role in the organization, counting a role's records where it holds more
+than three of a kind and listing them, and why each was granted, on request. It lists the invitations the reader may follow —
+their own, those they sent and those naming them as the contact — and where each stands: waiting
+to be used, working through Start Here, qualified, or expired. Inviting a person and granting a
+role stay owner-credential acts (KF-SAS-RQ-236); the page shows the owner's `kf invite` command on
+request and runs nothing. Start Here's evidence is found by searching the person's own records and
+picked from what the search returns.
 
 **KF-SAS-RQ-262.** Every person SHALL be shown the same dashboard layout, each panel SHALL show
 only what that person's grants reach, and no panel, route or view SHALL branch on a role or job
