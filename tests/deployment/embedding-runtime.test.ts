@@ -206,7 +206,7 @@ it('does not execute model code or accept a malformed pin at the verification CL
   expect(readFileSync(join(root, 'bin/python3.13'), 'utf8')).toBe('public interpreter fixture');
 });
 
-it('assembles every directory 0755 under the installer’s 077 umask (kf-vps-1, 2026-12-25)', () => {
+it('assembles every directory 0755 and every file readable under the installer’s 077 umask (kf-vps-1, 2026-12-25)', () => {
   // provision-host.sh runs with umask 077. mkdirSync's mode is masked by it, so until the
   // assembler set modes explicitly the runtime's directories came out 0700 and the embedding
   // account could not reach its own interpreter.
@@ -246,6 +246,13 @@ it('assembles every directory 0755 under the installer’s 077 umask (kf-vps-1, 
   ]) {
     expect(statSync(join(destination, directory)).mode & 0o777, directory || '.').toBe(0o755);
   }
+  // Every file the embedding account reads, the closure it verifies included, is 0644 or 0755.
+  expect(statSync(join(destination, 'RUNTIME-CLOSURE.json')).mode & 0o777).toBe(0o644);
+  expect(statSync(join(destination, 'bin/python3.13')).mode & 0o777).toBe(0o755);
+  expect(
+    statSync(join(destination, 'lib/python3.13/site-packages/public_package/__init__.py')).mode &
+      0o777,
+  ).toBe(0o644);
 });
 
 it('names its own refusal code, and nothing else, when it refuses', () => {
