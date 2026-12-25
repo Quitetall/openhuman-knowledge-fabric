@@ -129,7 +129,13 @@ export interface MasterDocumentPanel {
     | {
         readonly status: 'compiled';
         readonly id: string;
+        /** When the claim was first compiled: its own `compiled_at`. Not what the reader is told. */
         readonly compiledAt: string;
+        /**
+         * When the master document was last put together, which the panel says: the person's
+         * newest compilation, which inserted the claim or reused it (SAS §58).
+         */
+        readonly lastCompiledAt: string;
         readonly corpusDigest: string;
         readonly memberCount: number;
         /**
@@ -211,11 +217,10 @@ async function masterDocumentPanel(tx: Tx, reader: Reader): Promise<MasterDocume
   const claim = await latestMasterRecordClaim(tx, reader.actorId, reader.organizationId);
   if (claim === undefined)
     return { id: 'master_document', empty: false, claim: { status: 'missing' } };
-  const facts = await tx.one<{ compiled_at: Date; members: string }>(
-    `select /* experience.claim-header */ m.compiled_at,
-            (select count(*) from content.master_record_item i
-              where i.master_record_id = m.id and i.item_state = 'included')::text as members
-       from content.master_record m where m.id = $1`,
+  const facts = await tx.one<{ members: string }>(
+    `select /* experience.claim-header */ count(*)::text as members
+       from content.master_record_item i
+      where i.master_record_id = $1 and i.item_state = 'included'`,
     [claim.id],
   );
   const known = await currencyFromRecord(
@@ -229,7 +234,8 @@ async function masterDocumentPanel(tx: Tx, reader: Reader): Promise<MasterDocume
     claim: {
       status: 'compiled',
       id: claim.id,
-      compiledAt: new Date(facts.compiled_at).toISOString(),
+      compiledAt: claim.compiledAt,
+      lastCompiledAt: claim.lastCompiledAt,
       corpusDigest: claim.corpusDigest,
       memberCount: Number(facts.members),
       currency: known?.status === 'current' ? 'current' : 'unknown',

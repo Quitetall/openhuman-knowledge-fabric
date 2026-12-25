@@ -156,6 +156,47 @@ describe('fetchMasterRecord', () => {
     expect(result.rendering.projectionDigest).toBe('p1');
   });
 
+  it('says which reuse a compilation was: an unchanged corpus, or a return to an earlier claim', async () => {
+    const said = async (compiled: Record<string, unknown>): Promise<string> => {
+      const fake = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith('/master-record/compile')) {
+          return new Response(JSON.stringify({ actionId: 'a1', status: 'applied', ...compiled }), {
+            status: 200,
+          });
+        }
+        return url.endsWith('/master-record')
+          ? new Response(JSON.stringify({ corpus_digest: 'c0ffee' }), { status: 200 })
+          : new Response('<p>record</p>', {
+              status: 200,
+              headers: { 'x-kf-projection-digest': 'p1', 'x-kf-corpus-digest': 'c0ffee' },
+            });
+      }) as typeof fetch;
+      let errors = '';
+      const code = await runMasterRecordCommand(
+        ['--token-file', await tokenFile(), '--organization', ORG, '--acting-role', ROLE],
+        { KF_API_ORIGIN: 'https://api.kf.internal' },
+        new Writable({ write: (_chunk, _enc, done) => done() }),
+        new Writable({
+          write: (chunk, _enc, done) => {
+            errors += String(chunk);
+            done();
+          },
+        }),
+        fake,
+      );
+      expect(code).toBe(0);
+      return errors.split('\n')[0]!;
+    };
+    expect(await said({ reused: true, unchanged: true })).toBe(
+      'compile: 200 (corpus unchanged, claim reused)',
+    );
+    // The claim reused was not the latest: the record changed, back to an earlier claim (§58).
+    expect(await said({ reused: true, unchanged: false })).toBe(
+      'compile: 200 (corpus returned to an earlier claim, which it reused)',
+    );
+  });
+
   it('surfaces a refusal with its status and body rather than an empty file', async () => {
     const fake = (async () =>
       new Response(JSON.stringify({ error: 'unknown_subject' }), { status: 401 })) as typeof fetch;

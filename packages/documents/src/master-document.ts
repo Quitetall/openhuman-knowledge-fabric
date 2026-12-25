@@ -130,7 +130,13 @@ export interface MasterDocumentReading {
     | {
         readonly status: 'compiled';
         readonly id: string;
+        /** When the claim was first compiled: its own `compiled_at`. Not what the reader is told. */
         readonly compiledAt: string;
+        /**
+         * When the document was last put together, which the reader is told: the person's newest
+         * compilation, which inserted the claim or reused it (SAS §58).
+         */
+        readonly lastCompiledAt: string;
         readonly corpusDigest: string;
         readonly memberCount: number;
         readonly currency: 'current' | 'unknown';

@@ -60,18 +60,31 @@ export function registerMasterRecordRoute(
             : {}),
         });
         const record = await latestMasterRecord(tx, identity.actorId, identity.organizationId);
-        return { result, record };
+        // A reuse this act recorded: the claim it reused was not the person's latest, so the
+        // corpus returned to an earlier state and the document changed (SAS §58).
+        const reuse = await tx.maybeOne<{ id: string }>(
+          `select /* master-record.compile-reuse */ id from content.master_record_reuse
+            where recorded_by_action = $1`,
+          [result.actionId],
+        );
+        return { result, record, reuseRecorded: reuse !== undefined };
       });
       // 201 only when THIS action produced the claim. An unchanged corpus reuses the existing
       // record (ADR 0013): the action is recorded, the claim is not new, and saying "created"
       // would tell the caller a record exists that it already had.
-      const created =
-        !result.result.replayed &&
+      const made =
         result.record !== undefined &&
         String(result.record['recorded_by_action']) === String(result.result.actionId);
-      return reply
-        .code(created ? 201 : 200)
-        .send({ ...result.result, reused: !created, record: result.record });
+      const created = !result.result.replayed && made;
+      // `unchanged`: the claim reused is the one that was already latest, so nothing the master
+      // document holds changed and the time it was last put together stays. A reuse of an
+      // earlier claim is not unchanged: it is the person's latest again, put together now.
+      return reply.code(created ? 201 : 200).send({
+        ...result.result,
+        reused: !created,
+        unchanged: !made && !result.reuseRecorded,
+        record: result.record,
+      });
     } catch (error: unknown) {
       const refusal = actionRejectionBody(error);
       if (refusal !== undefined) return reply.code(refusal.status).send(refusal.body);
@@ -107,7 +120,7 @@ export function registerMasterRecordRoute(
             error: 'master_record_stale',
             currentCorpusDigest: reading.currentCorpusDigest,
           });
-        const { record, manifest, verifications } = reading;
+        const { record, manifest, verifications, lastCompiledAt } = reading;
         const withdrawn = Array.isArray(manifest?.withdrawn) ? manifest.withdrawn : [];
         const included = Array.isArray(manifest?.included) ? manifest.included : [];
         // Staleness is a CORPUS question (ADR 0013): is the stored claim still the exact set the
@@ -184,6 +197,9 @@ export function registerMasterRecordRoute(
         const withholdings = await masterRecordWithholdings(tx, String(record['id']));
         return reply.send({
           ...record,
+          // When the record was last put together: the newest compilation, which inserted this
+          // claim or reused it (SAS §58). `compiled_at` above is the claim's own.
+          lastCompiledAt,
           stale,
           currentCorpusDigest,
           sections: sectionsSummary,

@@ -101,6 +101,8 @@ export async function readCurrentMasterRecord(
       readonly record: Record<string, unknown>;
       readonly manifest: MasterRecordManifest;
       readonly verifications: ReadonlyMap<string, RecordVerification>;
+      /** When the record was last put together: the newest compilation, inserted or reused. */
+      readonly lastCompiledAt: string;
     }
 > {
   const reading = await current(tx, reader);
@@ -113,6 +115,7 @@ export async function readCurrentMasterRecord(
     status: 'ready',
     record,
     manifest,
+    lastCompiledAt: reading.claim.lastCompiledAt,
     verifications:
       reading.currency.permitted === undefined
         ? await verifications(

@@ -157,7 +157,8 @@ const READERS = {
         claim: {
           status: 'compiled',
           id: id(),
-          compiledAt: '2026-10-07T08:00:00.000Z',
+          compiledAt: '2026-10-01T08:00:00.000Z',
+          lastCompiledAt: '2026-10-07T08:00:00.000Z',
           corpusDigest: 'c'.repeat(64),
           memberCount: 2142,
           currency: 'current',
@@ -964,6 +965,16 @@ test(
         'every panel of a full dashboard, in layout order',
       );
       assert.deepEqual(engineerPanels, ceoPanels, 'one layout for everyone');
+      // The master document's panel says when it was last put together: the claim was first
+      // compiled on 1 October and put together again, by a compilation that reused it, on
+      // 7 October (§58).
+      reader = 'ceo';
+      await page.goto(`${webOrigin}/`);
+      const claimFacts = page.locator('[data-panel="master_document"] .kf-facts');
+      assert.match(await claimFacts.innerText(), /Last put together\s+7 Oct 2026/);
+      assert.doesNotMatch(await claimFacts.innerText(), /1 Oct 2026/);
+      reader = 'engineer';
+      await page.goto(`${webOrigin}/`);
       // The in-app agent (M4) is Home's ask box, before the layout and not a panel of it.
       assert.equal(await page.locator('main > .kf-askbox').count(), 1);
       assert.equal(await page.locator('.kf-askbox[data-panel]').count(), 0);

@@ -120,7 +120,7 @@ export function ClaimSummary({ claim }: { readonly claim: ClaimHeader }) {
     <dl className="kf-facts">
       <div>
         <dt>Last put together</dt>
-        <dd>{formatDate(claim.compiledAt)}</dd>
+        <dd>{formatDate(claim.lastCompiledAt)}</dd>
       </div>
       <div>
         <dt>Records</dt>

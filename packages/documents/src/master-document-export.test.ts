@@ -99,7 +99,8 @@ function reading(extra: Partial<MasterDocumentReading> = {}): MasterDocumentRead
     claim: {
       status: 'compiled',
       id: '00000000-0000-4000-8000-00000000c1a1',
-      compiledAt: '2026-12-20T07:00:00.000Z',
+      compiledAt: '2026-11-28T07:00:00.000Z',
+      lastCompiledAt: '2026-12-20T07:00:00.000Z',
       corpusDigest: 'f'.repeat(64),
       memberCount: 4,
       currency: 'current',
@@ -178,6 +179,10 @@ describe('renderMasterDocumentMarkdown', () => {
   it('opens with the title block, then the contents by subject', () => {
     expect(md.startsWith('# Master document — Véracier SA\n')).toBe(true);
     expect(md).toContain('| Whose view | Youssef Amrani, Quality engineer |');
+    // When it was last put together: a compilation that reused the claim counts, not only the
+    // one that first compiled it (§58).
+    expect(md).toContain('| Covers | 4 records, put together 20 Dec 2026 |');
+    expect(md).not.toContain('28 Nov 2026');
     expect(md).toContain('7 records you could be granted, and are not — counted, never named');
     expect(md).toContain('1 open · 1 need you');
     expect(md).toContain('1 changed, 0 added, 2 left your view');

@@ -73,6 +73,19 @@ every view and through every refresh (§100.71). The currency rows below are del
 decides it: they are transient, swept and dropped on restore, and which claim is latest must not
 change when the sweep runs. What a recorded reuse does not tell is §100.98.
 
+**A reader is told when their master record was last put together** (`20261225135824`). The
+master document's header, the dashboard's panel, the document's Markdown and PDF, and
+`GET /master-record` (`lastCompiledAt`, which the MCP `master_record` tool returns) say the time of
+the person's newest compilation, which inserted the latest claim or reused it.
+`content.latest_master_compilation` chooses that compilation, its claim and its time, and
+`content.latest_master_record` is its claim, so which claim is latest and when it was put together
+cannot disagree. A claim's `compiled_at` keeps its meaning: when that claim was compiled, as its
+manifest and record digest hold it; it ranks claims, and the readings carry it as `compiledAt`
+beside the time the reader is told. A compilation that reuses the claim already latest records
+nothing, so it does not move the time: nothing the document holds changed, and the page says that
+nothing had changed since it was last put together. `POST /master-record/compile` says which case
+it was (`unchanged`).
+
 **Currency is known without recounting the corpus** (`20260926110100`). Comparing the current corpus
 to the recorded one means enumerating the whole permitted set with every member's payload, and an
 Object View asked that on every read, so reading one record cost reading all of them. The database

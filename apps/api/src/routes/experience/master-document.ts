@@ -503,10 +503,6 @@ export async function readMasterDocument(
       catalogue: [],
     };
   }
-  const header = await tx.one<{ compiled_at: Date }>(
-    `select /* master-document.header */ compiled_at from content.master_record where id = $1`,
-    [claim.id],
-  );
   const known = await currencyFromRecord(
     tx,
     { personId: caller.actorId, organizationId: caller.organizationId },
@@ -524,7 +520,8 @@ export async function readMasterDocument(
   const claimHeader = {
     status: 'compiled' as const,
     id: claim.id,
-    compiledAt: new Date(header.compiled_at).toISOString(),
+    compiledAt: claim.compiledAt,
+    lastCompiledAt: claim.lastCompiledAt,
     corpusDigest: claim.corpusDigest,
     memberCount: covers,
     currency: known?.status === 'current' ? ('current' as const) : ('unknown' as const),

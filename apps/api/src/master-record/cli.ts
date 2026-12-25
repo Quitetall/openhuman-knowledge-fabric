@@ -114,6 +114,8 @@ export interface MasterRecordCompileOutcome {
   readonly status: number;
   readonly actionId?: string;
   readonly reused?: boolean;
+  /** The claim reused was already the latest: nothing the record holds changed. */
+  readonly unchanged?: boolean;
 }
 
 export interface MasterRecordFetchResult {
@@ -187,6 +189,7 @@ export async function fetchMasterRecord(
       status: response.status,
       ...(typeof body['actionId'] === 'string' ? { actionId: body['actionId'] } : {}),
       ...(typeof body['reused'] === 'boolean' ? { reused: body['reused'] } : {}),
+      ...(typeof body['unchanged'] === 'boolean' ? { unchanged: body['unchanged'] } : {}),
     };
   }
 
@@ -230,7 +233,12 @@ export async function runMasterRecordCommand(
     const args = parseMasterRecordArgs(argv);
     const result = await fetchMasterRecord(args, env, fetchImpl);
     if (result.compiled !== undefined) {
-      const reused = result.compiled.reused === true ? ' (corpus unchanged, claim reused)' : '';
+      const reused =
+        result.compiled.reused !== true
+          ? ''
+          : result.compiled.unchanged === false
+            ? ' (corpus returned to an earlier claim, which it reused)'
+            : ' (corpus unchanged, claim reused)';
       errorOutput.write(`compile: ${result.compiled.status}${reused}\n`);
     }
     errorOutput.write(`corpus digest:     ${result.rendering.corpusDigest}\n`);

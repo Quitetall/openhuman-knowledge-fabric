@@ -185,6 +185,7 @@ function parseClaim(value: unknown): ClaimHeader {
     status: 'compiled',
     id: str(c['id'], 'claim.id'),
     compiledAt: str(c['compiledAt'], 'claim.compiledAt'),
+    lastCompiledAt: str(c['lastCompiledAt'], 'claim.lastCompiledAt'),
     corpusDigest: str(c['corpusDigest'], 'claim.corpusDigest'),
     memberCount: count(c['memberCount'], 'claim.memberCount'),
     currency,
