@@ -131,14 +131,19 @@ export async function sideways(page) {
  * Every way `page` (already loaded) breaks the rule, as plain lines: a missing `main`, sideways
  * scrolling, and each offence in what it shows. Empty when it keeps it.
  */
-export async function houseRuleProblems(page) {
+export async function houseRuleProblems(page, { ownText = [] } = {}) {
   const problems = [];
   if ((await page.locator('main').count()) === 0) problems.push('no main content (a stub)');
   const width = await sideways(page);
   if (width.scroll > width.client) {
     problems.push(`scrolls sideways: ${String(width.scroll)} > ${String(width.client)}`);
   }
-  for (const { name, excerpt } of offencesIn(await visibleText(page))) {
+  // `ownText`: words the caller itself put on the host as content (the receipts runner names its
+  // records after the release, whose id may be a build id such as knowledge-fabric-ba7ce745c8f3).
+  // A person's title is theirs to word; what the rule is for is what the application prints.
+  let text = await visibleText(page);
+  for (const own of ownText) if (own !== '') text = text.split(own).join(' ');
+  for (const { name, excerpt } of offencesIn(text)) {
     problems.push(`shows ${name}: “${excerpt}”`);
   }
   return problems;

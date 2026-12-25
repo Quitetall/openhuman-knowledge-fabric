@@ -167,6 +167,15 @@ export const DOCUMENT_SECTIONS = [
             from content.master_record_withholding order by master_record_id, id`,
   },
   {
+    // Each compilation that reused a claim which was not then the person's latest, which made it
+    // their latest again (20261225065821). Without it a restore would choose the latest claim by
+    // compilation time alone, and a corpus that had returned to an earlier state would read stale.
+    name: 'master-record-reuses',
+    sql: `select id, master_record_id, person_id, organization_id, compiled_at, recorded_at,
+                 recorded_by, recorded_by_action
+            from content.master_record_reuse order by organization_id, person_id, compiled_at, id`,
+  },
+  {
     name: 'master-record-links',
     sql: `select id, master_record_id, token_digest, scope, issued_at, expires_at, issued_by,
                  issued_by_action

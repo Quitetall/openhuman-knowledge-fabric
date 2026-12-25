@@ -115,9 +115,7 @@ export async function latestClaim(
     `select /* context-source.latest-claim */
             id, corpus_digest, manifest_format as format
        from content.master_record
-      where person_id = $1 and organization_id = $2
-      order by compiled_at desc, recorded_at desc, id desc
-      limit 1`,
+      where id = content.latest_master_record($1, $2)`,
     [reader.actorId, reader.organizationId],
   );
   if (row === undefined) return undefined;

@@ -623,10 +623,12 @@ export async function buildApp(
       ...(semantic === undefined ? {} : { semantic }),
     });
     await registerIdentifierRoutes(app, { pool, identify });
-    // The experience's reads (ADR 0040): the dashboard, the overview, the master document, roles.
+    // The experience's reads (ADR 0040): the dashboard, the overview, the master document, roles,
+    // and which preset changes the reader may make (the dispatcher's preflight, as above).
     registerExperienceRoutes(app, {
       pool,
       identify,
+      preflight: preflightInTransaction,
       ...(config.projectionsArtifact === undefined
         ? {}
         : { projections: loadProjectionDefinitions(config.projectionsArtifact) }),

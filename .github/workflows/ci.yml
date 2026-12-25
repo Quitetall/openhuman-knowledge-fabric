@@ -311,15 +311,15 @@ jobs:
   # reason the job allows (tests/deployment/browser-suite-gate.test.ts).
   #
   # MOCKED: browser, experience, gestures-capture, joining, master-document, notifications, pages,
-  # people, reader-model and work-items serve their own OIDC provider, API and model from the test
-  # process (reader-model's model is a stand-in on 127.0.0.1 that the browser calls itself, as it
-  # would the reader's Ollama), and build and start the web application themselves (`next build`
-  # into .next-e2e-<pid>, then `next start`), so they need only the web application's workspace
-  # packages and Chromium. house-rule needs no build: it plants each offence the owner's rule
-  # refuses in a page and requires the check to report it. The floor is every mocked test that
-  # runs here, the capture and record suites and master-document included. Every e2e file runs,
-  # so a new mocked suite is gated the day it lands; the live ones skip here, for their own reason
-  # only, and run below.
+  # people, reader-model, role-presets and work-items serve their own OIDC provider, API and model
+  # from the test process (reader-model's model is a stand-in on 127.0.0.1 that the browser calls
+  # itself, as it would the reader's Ollama), and build and start the web application themselves
+  # (`next build` into .next-e2e-<pid>, then `next start`), so they need only the web application's
+  # workspace packages and Chromium. house-rule needs no build: it plants each offence the owner's
+  # rule refuses in a page and requires the check to report it. The floor is every mocked test
+  # that runs here, the capture and record suites and master-document included. Every e2e file
+  # runs, so a new mocked suite is gated the day it lands; the live ones skip here, for their own
+  # reason only, and run below.
   browser-mocked:
     name: browser · mocked
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -368,11 +368,12 @@ jobs:
   # google-sign-in-live through a second realm standing in for Google (it makes the stand-in and
   # the provider itself, and removes them), done-when-live holds every page in the navigation, at
   # desktop width and 390 px, to e2e/house-rule.mjs (the owner's rule), and master-document-live
-  # signs in through Keycloak's form in a run of its own after the rest, because it writes (one
-  # work list and item, as the CEO) and veracier-live reads counts. qualification-live carries a
-  # pack from the drafting page through another person's approval to a person qualified from
-  # Start Here, as four of the fixture's people; what it writes (a pack, a record, one accepted
-  # report) is nothing veracier-live counts. All of them walk a real stack:
+  # and role-presets-live sign in through Keycloak's form in a run of their own after the rest,
+  # because they write (one work list and item, and one role-preset template made and retired, as
+  # the CEO) and veracier-live reads counts. qualification-live carries a pack from the drafting
+  # page through another person's approval to a person qualified from Start Here, as four of the
+  # fixture's people; what it writes (a pack, a record, one accepted report) is nothing
+  # veracier-live counts. All of them walk a real stack:
   # fixtures/multi/stack.sh (the Véracier stack script under the multi stack's project and ports),
   # built from this checkout, with every corpus's --sample loaded as its own organization. The
   # Véracier sample is not committed (80 PDFs, 69 MB), so
@@ -488,6 +489,7 @@ jobs:
           KF_QUALIFICATION_LIVE: '1'
           KF_AUTHOR_READS_LIVE: '1'
           KF_MASTER_DOCUMENT_LIVE: '1'
+          KF_ROLE_PRESETS_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
           # The stack's hosted MCP server listens on the API port + 10 (fixtures/veracier/stack/stack.sh).
           KF_HOSTED_MCP_URL: http://localhost:4210/mcp
@@ -509,23 +511,23 @@ jobs:
             e2e/qualification-live.test.mjs \
             e2e/author-reads-live.test.mjs \
             || status=$?
-          # master-document-live writes, so it runs after the rest in a run of its own: node
-          # runs the files one invocation is given in name order, not in the order given.
+          # master-document-live and role-presets-live write, so they run after the rest in a run
+          # of their own: node runs the files one invocation is given in name order, not in the
+          # order given.
           node --test --test-concurrency=1 \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live-writes.tap" \
-            e2e/master-document-live.test.mjs \
+            e2e/master-document-live.test.mjs e2e/role-presets-live.test.mjs \
             || status=$?
           # 12: one each for veracier-live, experience-live, multi-org-live, hosted-mcp-live,
           # reader-model-live, capture-pdf-live, add-folder-live, record-media-live,
           # record-verify-live and author-reads-live, and done-when-live's two (the walk; people and
           # notifications). 6 for google-sign-in-live: its test and the five steps it names (no
           # code, enrol, link, later, unknown), each counted. 1 for qualification-live: a pack
-          # drafted, approved by another person, assigned, and qualified from Start Here. And 1 for
-          # master-document-live, one
-          # test with no steps, in the second run.
+          # drafted, approved by another person, assigned, and qualified from Start Here. And 2 in
+          # the second run: master-document-live and role-presets-live, one test each with no steps.
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 19
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live-writes.tap" --min-pass 1
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live-writes.tap" --min-pass 2
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

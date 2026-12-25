@@ -187,8 +187,8 @@ interface Since {
  *   added    in the latest claim and not in the one the reader had at the cursor.
  *
  * `left` is how many records the claim at the cursor held that the reader cannot read now: a
- * count, never which. Without a claim compiled at or before the cursor, only `new` and the row's
- * own `changed` can be said.
+ * count, never which. Without a claim the reader had at the cursor (one compiled, or reused, at
+ * or before it), only `new` and the row's own `changed` can be said.
  */
 async function sinceCursor(
   tx: Tx,
@@ -198,11 +198,11 @@ async function sinceCursor(
   cursor: string,
 ): Promise<{ readonly changes: ReadonlyMap<string, CitationChange>; readonly since: Since }> {
   const at = new Date(cursor);
+  // The claim that was the reader's latest at the cursor: a compilation then may have reused one.
   const earlier = await tx.maybeOne<{ id: string }>(
-    `select /* master-document.claim-at-cursor */ id from content.master_record
-      where person_id = $1 and organization_id = $2 and compiled_at <= $3
-      order by compiled_at desc, recorded_at desc, id desc
-      limit 1`,
+    `select /* master-document.claim-at-cursor */ id
+       from (select content.latest_master_record($1, $2, null, $3) as id) claim
+      where id is not null`,
     [caller.actorId, caller.organizationId, at],
   );
   const ids = rows.map((row) => row.id);
