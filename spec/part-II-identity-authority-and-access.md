@@ -224,6 +224,74 @@ overlap in time.
 **KF-SAS-RQ-246.** A delegated role assignment or access grant SHALL NOT be delegated again, and
 every new role assignment and project membership SHALL end within 366 days of its start.
 
+**A person reads what they added** (2026-12-24). New records default to `internal`, and a
+person's grants may reach only `public` ones: Véracier's entity-scoped staff read `public`
+organization-wide and their entity's records by grant, and on a host whose roles carry no preset
+grants every member but the owner reads little more. Such a person captured a note or uploaded a
+file and was then told it did not exist. Now the act that creates an observation or an artifact
+also records a read grant on it to its author, when no grant already reaches it at its
+classification. The grant goes
+to the act's actor and nobody else; it is `read` and never `act`; it is capped at the record's
+classification and open-ended; and its reason says the author reads what they added. It is a row in
+`org.access_grant` granted by the creating act, so it is on the audit chain with that act, the
+record's history shows the act, and `revoke_access` revokes it like any grant. It is an input to
+the one read rule above, not a second path beside it: every reader sees it through
+`org.effective_access_grant` as it sees any direct grant (the read gate, search and its withheld
+count, the master document, Ask, the dashboard and the explanation), and the rule's subtractions
+apply to it as to any grant, so an unreleased exclusion of the author from the record, or a hold on
+it, withholds it from its author too until it is released. The dispatcher writes it once, for every act, over the records the act's materializer created
+(`createdRecords`, composed in `@kf/orchestrator`), so a create path added later is covered without
+being wired. `tests/conformance/create-act-coverage.test.ts` names the two acts whose records their
+effect creates, which it does not cover (§100.96).
+
+The grant is made only on what holds nothing but its author's own content: a note, a photo, a file
+(`AUTHOR_READ_TYPES`). A record that gathers other records — a document composition renders its
+inputs, and its act checks their classification but not that its author may read each one; a
+qualification pack, an organization overview or a baseline gathers the same way — is read by its
+author as by anyone else, through their reach or `grant_access`. A grant on it could let its author
+read through it what their own grants withhold. The list is closed, so a type added later is not
+granted until it is named, in the code and in the database's check.
+
+Three other designs were weighed. A standing rule in the coverage, that an author reads their own
+records, is simpler but implicit: there is no row to revoke when the organization decides an author
+should no longer read something they added, and every reader that applies coverage in SQL (the
+notification digest, the dashboard's candidate query) would need the clause as well. When an author
+leaves, the two end alike, because a revoked identity link reads nothing. Granting every time,
+covered or not, adds a row for every record anyone adds. Classifying a new record down to what its
+author's grants reach widens who reads it: a note moved from `internal` to `public` is read by every
+member.
+
+A person never adds a record above what they may read. The insert policy already refused it, as a
+row-security violation that reached a person capturing a note as a 500. The refusal now comes first,
+in words, before anything is recorded: `classification_not_granted` (403), "A record classified
+internal is above what you may read (public), so it was not added." The record is refused rather
+than classified down, for the reason above.
+
+The database checks the shape of every grant an act records (`20261225055509`). `grant_access`
+makes any grant on its targets, its authority decided on the ledger row (§20). `create_work_list`
+makes its creator's read and act on the list it created (KF-ADR-0044). Any other act makes only its
+actor's read on an observation or artifact it created, capped at that record's classification.
+Before this, any act's transaction could write any grant, to anyone: a caller that bypassed the
+dispatcher could record a note and grant itself organization-wide `act` beside it. "It created" is
+read from the record: it was created by this actor in this act's transaction. So that this cannot be
+forged, the facts it rests on are permanent on the application's logins: a record is created at its
+transaction's start, and its `created_by`, `created_at`, `object_type` and `organization_id` never
+change. Until now an act could rewrite `created_by` on any record it could see. A later act, or one
+that rewrote who created a record, is refused; only `grant_access` grants an author read again once
+it is revoked.
+
+**REQ-280.** When a person's act creates an observation or an artifact that no grant of theirs
+reaches at its classification, the same act SHALL record a read grant on that record to that person,
+capped at the record's classification and revocable like any grant; it SHALL NOT record one on a
+record that gathers other records. A person SHALL NOT create a record above what they may read, and
+SHALL be told so in words.
+
+**REQ-281.** The database SHALL refuse an access grant recorded by an act other than `grant_access`,
+except the creating act's grant to its own actor on the record it created in that act: read at the
+record's classification on an observation or artifact, or read and act on a work list. On the
+application's logins, who created a record, when, as what type and in which organization SHALL NOT
+change.
+
 ## 19. Explaining a denial
 
 A denial that cannot be explained is indistinguishable from a bug, and it teaches people to ask

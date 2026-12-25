@@ -21,6 +21,7 @@ export {
   type ActionMaterializer,
   type ActionRequest,
   type ActionResult,
+  type CreatedRecordsEffect,
   type DispatcherOptions,
   type EffectContext,
   type ObjectRow,

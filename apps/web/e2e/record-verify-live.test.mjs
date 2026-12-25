@@ -28,8 +28,8 @@ const LIVE = process.env.KF_RECORD_VERIFY_LIVE === '1';
 const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/$/, '');
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
-// The author reads organization-wide (a group director), so his own internal notes are his to
-// open; an entity-scoped person reads only `public` organization-wide and could not.
+// The author reads organization-wide (a group director). An entity-scoped author would open their
+// own internal note too, by its author grant (REQ-280; author-reads-live.test.mjs).
 const AUTHOR = 'antoine.morel';
 const VERIFIER = 'farida.benziane';
 const NO_AUTHORITY = 'helene.daubrac';

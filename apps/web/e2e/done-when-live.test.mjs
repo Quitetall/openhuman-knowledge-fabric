@@ -228,6 +228,10 @@ test(
       await page.getByRole('button', { name: 'Save my choices' }).click();
       await page.waitForURL(/done=Saved/);
       assert.equal(await page.getByLabel('Do not email me').isChecked(), !emailWas);
+      // Open the page afresh before saving again: the address already says "done=Saved", so the
+      // wait below would return before the second save's reload, and the steps after it would act
+      // on a page that reload then replaces (CI, 2026-12-25: the test push was never sent).
+      await open(page, '/settings/notifications');
       await page.getByLabel(emailWas ? 'Do not email me' : 'Send it each morning').check();
       await page.getByRole('button', { name: 'Save my choices' }).click();
       await page.waitForURL(/done=Saved/);

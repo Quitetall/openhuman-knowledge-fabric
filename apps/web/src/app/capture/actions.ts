@@ -13,7 +13,7 @@ import {
   type IngestedMedia,
 } from '../../lib/api/capture';
 import { webCaller } from '../../lib/session';
-import { captureRefusal } from './refusal';
+import { captureRefusal, noteRefusal } from './refusal';
 import type { CaptureState } from './state';
 
 /**
@@ -51,6 +51,9 @@ export async function captureNote(previous: CaptureState, form: FormData): Promi
       message: 'Choose how the photo or voice note is classified, at or below your clearance.',
     };
   }
+  // Which request a refusal answers: a photo's or voice note's classification is the person's
+  // choice, the note's is not (refusal.ts).
+  let refusalWords = captureRefusal;
   try {
     const ingested: IngestedMedia[] = [];
     for (const item of media) {
@@ -67,6 +70,7 @@ export async function captureNote(previous: CaptureState, form: FormData): Promi
       );
     }
     const subjects = [...(input.subjects ?? []), ...ingested.map((m) => m.artifactId)];
+    refusalWords = noteRefusal;
     const outcome = await captureObservation(
       { ...input, ...(subjects.length === 0 ? {} : { subjects }) },
       caller,
@@ -79,7 +83,7 @@ export async function captureNote(previous: CaptureState, form: FormData): Promi
     };
   } catch (error: unknown) {
     if (error instanceof ApiError && error.isRefusal) {
-      return { status: 'refused', gestureId: input.gestureId, message: captureRefusal(error.code) };
+      return { status: 'refused', gestureId: input.gestureId, message: refusalWords(error.code) };
     }
     throw error;
   }

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { UNVERIFIED_LABEL } from '../../lib/api/verification';
 import { CaptureResult } from './capture-result';
-import { captureRefusal } from './refusal';
+import { captureRefusal, noteRefusal } from './refusal';
 
 const outcome = {
   observationId: '019ff405-2ec7-736e-898a-1f5687a80a48',
@@ -77,5 +77,12 @@ describe('CaptureResult', () => {
     expect(captureRefusal('no_live_assignment')).toMatch(/no current role/);
     expect(captureRefusal('invalid_capture_body')).toMatch(/couldn’t be read/);
     expect(captureRefusal('a_code_from_next_year')).not.toMatch(/a_code|_/);
+  });
+
+  it('says a note above the person’s clearance needs a clearance, not a choice on the form', () => {
+    // A note has no classification field: "choose a wider group" would send them looking for one.
+    expect(noteRefusal('classification_not_granted')).toMatch(/^A note is recorded for everyone/);
+    expect(noteRefusal('classification_not_granted')).not.toMatch(/Choose/);
+    expect(noteRefusal('no_live_assignment')).toBe(captureRefusal('no_live_assignment'));
   });
 });
