@@ -257,6 +257,94 @@ export function aeroRevision2(packs, { key = KEYS.containment, behavioural }) {
   };
 }
 
+/**
+ * A pack written as a person writes one on the drafting page: plain words, two requirements, the
+ * programme's own records picked at the revision they have now. It composes nothing, so it stands
+ * alone; the loader drafts it as the quality director, has the technical authority approve it —
+ * a person other than its drafter (KF-SAS-RQ-047) — and assigns it to one AV-3000 engineer with
+ * the programme director as their contact, so Start Here and Needs you have something real in
+ * them on a fresh stack.
+ */
+export const NEWCOMER = 'veracier.av3000-newcomer';
+
+export const NEWCOMER_KEYS = {
+  specification: 'veracier.av3000-newcomer.specification',
+  leakTest: 'veracier.av3000-newcomer.leak-test',
+};
+
+/**
+ * @param {{
+ *   resources: {
+ *     specification: { id: string, revision: string },
+ *     leakTest: { id: string, revision: string },
+ *   },
+ *   roles: { owner: string },
+ * }} options
+ */
+export function newcomerPack({ resources, roles }) {
+  return {
+    format: 'kf-qualification-pack-v1',
+    key: NEWCOMER,
+    revision: 1,
+    title: 'AV-3000 programme: your first weeks',
+    owner: `role:${roles.owner}`,
+    closing: 'on_evidence',
+    requirements: [
+      {
+        key: NEWCOMER_KEYS.specification,
+        revision: 1,
+        part: 'role',
+        stage: 'role_read_in',
+        outcome:
+          'Has read specification SP-AV3000 Rev F, the servo-valve this programme builds, before working on it.',
+        evidence_mode: 'acknowledge',
+        accepted_by: 'self',
+        mandatory: true,
+        consequence: {
+          kind: 'unreliable',
+          statement:
+            'Work would be done against a revision of the specification the programme no longer builds to.',
+        },
+        resources: [
+          {
+            id: resources.specification.id,
+            revision: resources.specification.revision,
+            authority_class: 'normative',
+            label: 'Specification SP-AV3000 Rev F',
+          },
+        ],
+        formats: ['reading'],
+      },
+      {
+        key: NEWCOMER_KEYS.leakTest,
+        revision: 1,
+        part: 'role',
+        stage: 'references',
+        outcome:
+          'Knows where the pressure-tightness test of lot 2024-0312 is recorded, and opens it before releasing a valve from that lot.',
+        evidence_mode: 'locate',
+        accepted_by: 'contact',
+        mandatory: true,
+        consequence: {
+          kind: 'unsafe',
+          statement:
+            'A valve that leaks under pressure could leave the line without anyone reading the test that should have stopped it.',
+        },
+        resources: [
+          {
+            id: resources.leakTest.id,
+            revision: resources.leakTest.revision,
+            authority_class: 'reference',
+            label: 'Lot 2024-0312 pressure-tightness test',
+          },
+        ],
+        prerequisites: [NEWCOMER_KEYS.specification],
+        formats: ['reading'],
+      },
+    ],
+  };
+}
+
 /** The people the fixture walks from invitation to qualified, one per pack. */
 export const JOINERS = [
   {

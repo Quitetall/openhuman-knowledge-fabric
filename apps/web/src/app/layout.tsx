@@ -105,6 +105,7 @@ async function Masthead({ density }: { readonly density: Density }) {
             <div className="kf-more-list">
               <Link href="/master-document">Your master document</Link>
               <Link href="/people">People</Link>
+              <Link href="/qualification/packs">Qualification packs</Link>
               <Link href="/settings/notifications">Notifications</Link>
               <Link href="/help/install">Install the app</Link>
               <Link href="/documents">Controlled documents</Link>

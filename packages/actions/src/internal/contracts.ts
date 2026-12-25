@@ -190,6 +190,10 @@ export const DEFAULT_SEPARATION_OF_DUTY: Readonly<Record<string, readonly string
   issue_acceptance: ['work_execution'],
   accept_work_package: ['work_package'],
   approve_invoice: ['invoice'],
+  // Approving a qualification pack judges its draft (ADR 0038 decision 3; 20261224230000). A
+  // pack in `draft` has one revision, drafted by the envelope's creator; a later revision is
+  // approved by the act that writes it (supersede_qualification_pack), so it is never targeted here.
+  approve_qualification_pack: ['qualification_pack'],
   // Whoever admitted a record is the one person whose "I checked it" means least (RQ-230). The
   // database refuses it too (20260923000200); this gives the refusal its proper name first.
   verify_record: [],

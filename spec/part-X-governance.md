@@ -962,16 +962,22 @@ that person's own record; crediting, accepting, assigning, withdrawing and super
 remains is §100.63. Bears on KF-SAS-RQ-275.
 
 **100.62 Some qualification acts have no web gesture — narrowed.** Opened and narrowed in
-`0.1.0-draft.9`. `/qualification/packs/new` drafts a pack field by field: the web builds the closed
-`kf-qualification-pack-v1` document and checks it with `@kf/qualification`'s own
-`validatePackDocument` against `GET /qualification/packs/drafting`, which returns the approved
-parts as the act resolves them, before sending `draft_qualification_pack`, which the API validates
-again. `/qualification/<id>` offers `withdraw_qualification` and `supersede_qualification` only
-where `GET /qualification/records/:id/gestures` offers them, which is the dispatcher's own
+`0.1.0-draft.9`, narrowed again on 2026-12-24. `/qualification/packs/new` drafts a pack by
+choosing: the web builds the closed `kf-qualification-pack-v1` document from roles chosen in words,
+records found in the reader's own search and referenced at the revision
+`GET /qualification/packs/references` reads for them, and ticked gated acts and prerequisites, and
+checks it with `@kf/qualification`'s own `validatePackDocument` against
+`GET /qualification/packs/drafting` before sending `draft_qualification_pack`, which the API
+validates again. `/qualification/packs` (in the navigation) lists the packs; a pack's page offers
+`approve_qualification_pack` to another person than its drafter (§24A, §100.90) and, once approved,
+`assign_qualification`. `/qualification/<id>` offers `withdraw_qualification`,
+`supersede_qualification` and, for a pack that closes on acceptance, `accept_qualification`, each
+only where `GET /qualification/records/:id/gestures` offers it, which is the dispatcher's own
 preflight for the reader (KF-SAS-RQ-061) and the state machine's transition, never a role
-(`tests/database/qualification-gestures.test.ts`, `apps/web/e2e/gestures-capture.test.mjs`). What
-remains: approving, retiring and superseding a pack, and assigning a record, are dispatched only
-through the API, and nothing yet links to the drafting page. Bears on KF-SAS-RQ-254 and RQ-275.
+(`tests/database/qualification-gestures.test.ts`, `tests/database/qualification-packs.test.ts`,
+`apps/web/e2e/gestures-capture.test.mjs`, `apps/web/e2e/qualification-packs.test.mjs`,
+`apps/web/e2e/qualification-live.test.mjs`). What remains: retiring and superseding a pack are
+dispatched only through the API. Bears on KF-SAS-RQ-254 and RQ-275.
 
 **100.63 A qualification record's envelope is `internal`.** ADR 0038 decision 12 and §24A call a
 qualification record confidential, but `assign_qualification` and `kf invite` create its envelope at
@@ -1053,10 +1059,12 @@ manifests compiled off the request path. Bears on KF-SAS-RQ-201.
 claim is chosen by `compiled_at`, so B stays latest and the reader is told stale on every view, and
 refreshing does not clear it. Bears on KF-SAS-RQ-112.
 
-**100.72 An assigner who cannot read the record they assign has the act rolled back.** Opened in
-`0.1.0-draft.9`. `assign_qualification`'s receipt reads the new record under the assigner's row
-security, so an assigner who is neither its contact nor a reviewer of its pack fails at the receipt
-and the whole act rolls back. Bears on KF-SAS-RQ-254.
+**100.72 An assigner who cannot read the record they assign has the act rolled back — closed.**
+Opened in `0.1.0-draft.9`, closed on 2026-12-24. `assign_qualification`'s receipt read the new
+record under the assigner's row security, so an assigner who was neither its contact nor a reviewer
+of its pack failed at the receipt and the whole act rolled back. The receipt now names the record
+from the act's own row when the assigner cannot read it, and the record stays unread by them
+(decision 12; `tests/database/qualification-packs.test.ts`). Bears on KF-SAS-RQ-254.
 
 **100.73 There is no packaged installer.** Opened in `0.1.0-draft.9` (2026-10-18). The one-click
 workspace (§24B) needs a Linux workstation with Node, pnpm and Docker and one install step from a
@@ -1136,6 +1144,19 @@ the question moot is to serve the identity provider under the web application's 
 (`https://HOST/realms/…` behind the reverse proxy). The device checks are in `docs/workspace.md`
 ("Signing in from the iPhone app"). Bears on KF-SAS-RQ-161.
 
+**100.90 A pack's approval is another person's; two consequences are the owner's.** Opened in
+`0.1.0-draft.9` (2026-12-24, `20261224230000`). ADR 0038 decision 3 makes approving a pack an institutional act, and
+decision 13 names the technical authority its approver "until the organization appoints otherwise".
+This specification reads KF-SAS-RQ-047 as covering it, as §100.56 read it for verifying one's own
+agent's record: approving judges the drafting, so the drafter of a revision is refused its approval
+(`separation_of_duty`, `KF-QUAL-005`), and the web offers it only to someone else. Two
+consequences are decisions, not corrections. An organization of one person cannot approve a pack,
+because nobody else holds the act; ADR 0004 records a one-person founding as "not achieved", and
+decision 13 could instead be read as letting the technical authority approve what they drafted,
+recorded as self-approval. And `supersede_qualification_pack` still writes a revision approved in
+the same act by the person who wrote it, so a later revision has one reader; splitting it into a
+draft and another person's approval would close that. Bears on KF-SAS-RQ-047 and RQ-254.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
@@ -1178,7 +1199,7 @@ answerable in one place. The dispatcher's thirteen codes are in §28. Beyond the
 | `KF-CHAT-001` to `KF-CHAT-004` | the in-app agent, on an answer: no answer from the model (`-001`); a citation of a record the turn was not given (`-002`); for an answer written on the reader's computer, a turn token forged, altered, expired, or prepared for another reader or context (`-003`), or already finished (`-004`) (ADR 0046, §24B) |
 | `KF-NOTIFY-001` to `KF-NOTIFY-004` | the database, on a notification preference or push destination: set by an agent for its person (`-001`), a preference written other than by `set_notification_preference` (`-002`), a destination written other than by `set_push_destination` (`-003`), or a destination that is not a sealed envelope, in every session (`-004`) (§100.57) |
 | `KF-QUAL-001` | the database, at the moment of an act whose type declares `requires_qualification`, after act-grant coverage, naming the requirement the actor lacks a current credit for (§24A) |
-| `KF-QUAL-002` to `KF-QUAL-050` | qualification's other rules (`20261007400000`, `@kf/qualification`): pack and record rows written only by their acts, gaps answered only for the bound actor, a requirement revision defined once, and pack rows retired or approved only by their acts (`-002` to `-004`); a credit written only by its act, never by an agent, which also never accepts a record, on a record the creditor may read, against a requirement of the record's pack in force, by the authority it names, never of the creditor's own work or record, on evidence the creditor can see that is accepted work (`-010` to `-017`); a record closed while mandatory requirements lack current evidence, or accepted by someone who may not (`-020`, `-021`); a record assigned an unapproved pack or a non-member, and evidence submitted by anyone but the record's own person or their agent (`-030`, `-031`); an invitation written other than by the owner credential (`-040`); a pack document that does not validate (`-050`) |
+| `KF-QUAL-002` to `KF-QUAL-050` | qualification's other rules (`20261007400000`, `@kf/qualification`): pack and record rows written only by their acts, gaps answered only for the bound actor, a requirement revision defined once, and pack rows retired or approved only by their acts (`-002` to `-004`); a pack revision approved by the person who drafted it (`-005`, `20261224230000`); a credit written only by its act, never by an agent, which also never accepts a record, on a record the creditor may read, against a requirement of the record's pack in force, by the authority it names, never of the creditor's own work or record, on evidence the creditor can see that is accepted work (`-010` to `-017`); a record closed while mandatory requirements lack current evidence, or accepted by someone who may not (`-020`, `-021`); a record assigned an unapproved pack or a non-member, and evidence submitted by anyone but the record's own person or their agent (`-030`, `-031`); an invitation written other than by the owner credential (`-040`); a pack document that does not validate (`-050`) |
 
 ## 102. Digest and canonicalization conventions
 
