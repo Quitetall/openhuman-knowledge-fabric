@@ -1661,8 +1661,13 @@ test(
       // Served as every host's nginx serves it, with `Referrer-Policy: no-referrer`: the browser
       // then sends `Origin: null` with the sign-out form, and a route that compared the origin
       // alone refused it with a bare 403 (kf-vps-1, 2026-12-25; fromOwnPages in lib/auth/origin).
+      // Only pages are rewritten. The form's POST goes out as the browser sent it: a request
+      // re-sent through route.fetch loses the browser's Sec-Fetch-Site, which the check reads.
       await page.route('**/*', async (route) => {
-        if (route.request().resourceType() !== 'document') return route.continue();
+        const request = route.request();
+        if (request.resourceType() !== 'document' || request.method() !== 'GET') {
+          return route.continue();
+        }
         const response = await route.fetch();
         await route.fulfill({
           response,
