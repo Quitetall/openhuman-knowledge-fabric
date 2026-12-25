@@ -326,6 +326,20 @@ export function webOrigin(raw) {
   throw new Error('--web must be the host https origin (or http on localhost for a fixture stack)');
 }
 
+/**
+ * Whether a page's address is on the host's web origin: the same scheme, name and port, compared as
+ * origins. Never a string prefix: a sign-in served from a port on the host's own name
+ * (`https://host:8444/realms/...`) starts with `https://host`, and a runner that took it for the
+ * host's own page skipped the sign-in form and stopped, not signed in (kf-vps-1, 2026-12-25).
+ */
+export function onWeb(url, web) {
+  try {
+    return new URL(String(url)).origin === new URL(web).origin;
+  } catch {
+    return false;
+  }
+}
+
 /** Words that would make what the runner creates read as test data on a real host. */
 const NOT_REAL = /\b(test|tests|testing|lorem|ipsum|foo|bar|dummy|fake|sample|example)\b/i;
 

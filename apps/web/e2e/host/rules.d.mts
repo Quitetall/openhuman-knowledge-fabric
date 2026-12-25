@@ -18,6 +18,7 @@ export function accountFromEnv(
 export function secretsFromEnv(env: Readonly<Record<string, string | undefined>>): string[];
 export function makeScrub(secrets: readonly string[]): (text: unknown) => string;
 export function webOrigin(raw: string | undefined): { web: string; loopback: boolean };
+export function onWeb(url: string | URL, web: string): boolean;
 export function releaseId(raw: string | undefined): string;
 export function plainTitle(text: string): string;
 export function receiptTitle(release: string, subject: string): string;

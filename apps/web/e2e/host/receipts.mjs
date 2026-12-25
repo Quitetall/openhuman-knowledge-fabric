@@ -57,6 +57,7 @@ import {
   exitCode,
   guardedFill,
   issuerOrigin,
+  onWeb,
   makeScrub,
   outcomeOf,
   parseRunnerArgs,
@@ -228,7 +229,7 @@ async function signInOn(page, which, account) {
   // A page only a signed-in member sees: the home page shows a stranger a "Sign in" page instead
   // of sending them to sign in, so opening it would skip the sign-in this step shows.
   await page.goto(`${WEB}/search`);
-  if (!page.url().startsWith(WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
+  if (!onWeb(page.url(), WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
     await guardedFill(page, '#username', account.username, SIGN_IN);
     await guardedFill(page, '#password', account.password, SIGN_IN);
     const remember = page.locator('#rememberMe');
@@ -246,7 +247,7 @@ async function signInOn(page, which, account) {
       await page.locator('#kc-login').click();
     }
   }
-  await page.waitForURL((url) => url.href.startsWith(WEB) && !url.pathname.startsWith('/auth/'));
+  await page.waitForURL((url) => onWeb(url, WEB) && !url.pathname.startsWith('/auth/'));
   if (new URL(page.url()).pathname === '/session/select') {
     const picker = page.locator('form[action="/auth/context"]:has(input[type="radio"])');
     // The roles are listed by the API, which answers 503 while the attestor is briefly away;
@@ -334,7 +335,7 @@ async function main() {
     page.on('framenavigated', (frame) => {
       if (frame !== page.mainFrame()) return;
       const url = frame.url();
-      if (!url.startsWith(WEB)) return;
+      if (!onWeb(url, WEB)) return;
       const { pathname, search } = new URL(url);
       if (pathname.startsWith('/auth/')) return;
       visited.add(scrub(`${pathname}${search}`));
