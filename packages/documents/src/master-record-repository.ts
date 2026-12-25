@@ -189,6 +189,30 @@ export async function enumeratePermissionSet(
   }));
 }
 
+/**
+ * What a person's permitted set leaves out whatever their grants say: their own unreleased
+ * entitlement exclusions, and every unreleased retention hold on a record of the organization.
+ * One rule, read by `enumeratePermittedSet` and by every live re-read that must agree with it (the
+ * master document's, KF-ADR-0045). Ids only: nothing here says why, so nothing here may be shown.
+ */
+export async function readPermittedSubtractions(
+  tx: Tx,
+  personId: string,
+  organizationId: string,
+): Promise<ReadonlySet<string>> {
+  const excluded = await tx.query<{ object_id: string } & Record<string, unknown>>(
+    `select /* master-record.subtractions */ object_id from content.person_entitlement_exclusion
+      where subject_id = $1 and organization_id = $2 and released_at is null
+     union
+     select hold.object_id
+       from core.retention_hold hold
+       join core.object object on object.id = hold.object_id
+      where object.organization_id = $2 and hold.released_at is null`,
+    [personId, organizationId],
+  );
+  return new Set(excluded.map((row) => row.object_id));
+}
+
 /** Apply subtractive person entitlement to the RLS enumeration for invariant re-checks. */
 export async function enumeratePermittedSet(
   tx: Tx,
@@ -200,17 +224,7 @@ export async function enumeratePermittedSet(
 ): Promise<readonly PermissionMember[]> {
   const visible = await enumeratePermissionSet(tx, organizationId, memberFormat, only);
   const coverage = await enumerateAccessCoverage(tx, personId, organizationId);
-  const excluded = await tx.query<{ object_id: string } & Record<string, unknown>>(
-    `select object_id from content.person_entitlement_exclusion
-      where subject_id = $1 and organization_id = $2 and released_at is null
-     union
-     select hold.object_id
-       from core.retention_hold hold
-       join core.object object on object.id = hold.object_id
-      where object.organization_id = $2 and hold.released_at is null`,
-    [personId, organizationId],
-  );
-  const excludedIds = new Set(excluded.map((row) => row.object_id));
+  const excludedIds = await readPermittedSubtractions(tx, personId, organizationId);
   return visible.filter(
     (member) =>
       !excludedIds.has(member.objectId) &&

@@ -590,6 +590,28 @@ includes it. The overview is generated from the record, every statement linking 
 It is evaluated over the reader's own corpus as every projection is (§59), so a statement drawn
 from a record the reader cannot see is withheld and counted, never shown.
 
+**The master document reads as one document.** It opens with a title block: whose view, as of
+when, how many records it covers, and how many are withheld, as one count (ADR 0037). Its contents
+are by subject, not by record type: the company, then each product, then each project, and under
+each the parts one projection definition sets, `master_document` — purpose, current state,
+requirements, design and decisions, risks, verification, open issues, documents and people, and
+the remainder every definition has (§59). A record goes under the product or project its typed
+fields and relations lead to, by a declared table of links read under the reader's row security;
+a record no link leads from, or whose only parents the reader cannot read, is the company's, and
+a parent the reader cannot read is never named. Every record shown is a citation — a link, its
+kind and state in words, whether it is verified, by whom when the reader may read the verifier,
+its revision and its date, and what its authors wrote — and every one is read again live, so a
+record whose grant was revoked after compiling is counted and not shown. Open items stand first in
+their part and are marked, as is what waits on the reader. Above the definition's member budget
+the outline is refused, not truncated, and the document is read by kind instead (ADR 0014). This
+is [ADR 0045](../decisions/atoms/KF-ADR-0045-the-master-document-reads-as-a-document.md). What
+changed since the reader last read is marked in place — new, changed, added to their view — against
+a cursor their own browser keeps, one per person and organization; the server records no reading,
+and what left their view is one count. The whole document downloads as one Markdown file, escaped,
+every citation an absolute link back, or as one PDF rendered by pandoc and pdflatex under the
+document parser's hardening and a process-group cap; above the budget the download is refused
+(413), not cut short.
+
 **Roles are composable presets of scope.** A role is a preset: assigning it grants its scope, so
 an engineer receives the engineering documents and a CEO what a CEO's master document should hold.
 A role may include other roles, and inclusion is a directed acyclic graph the database keeps

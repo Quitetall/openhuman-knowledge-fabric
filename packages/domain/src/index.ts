@@ -85,3 +85,10 @@ export {
   type AgentField,
   type AgentFieldKind,
 } from './agent-acts.js';
+export {
+  actSentence,
+  humanize,
+  plainLabel,
+  VOCABULARY_CODES,
+  type VocabularyGroup,
+} from './vocabulary.js';
