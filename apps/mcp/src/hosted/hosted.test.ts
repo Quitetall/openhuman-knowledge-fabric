@@ -374,8 +374,16 @@ describe('sealing', () => {
     expect(sealer.open(sealed, binding)).toBe('refresh-secret');
     expect(() => sealer.open(sealed, { ...binding, delegationId: 'd-2' })).toThrow(SealRefused);
     expect(() => sealer.open(sealed, { ...binding, subject: 'someone-else' })).toThrow(SealRefused);
-    const flipped = sealed.slice(0, -2) + (sealed.endsWith('A') ? 'B' : 'A') + sealed.slice(-1);
-    expect(() => sealer.open(flipped, binding)).toThrow(SealRefused);
+    // Every seal draws a fresh nonce, so tamper many. The character changed is the one tested:
+    // choosing it by the last character while changing the one before left the envelope as it
+    // was once in about 64 runs, and main's CI went red on 0137a50d.
+    for (let i = 0; i < 64; i += 1) {
+      const fresh = sealer.seal('refresh-secret', binding);
+      const at = fresh.length - 2;
+      const tampered = fresh.slice(0, at) + (fresh[at] === 'A' ? 'B' : 'A') + fresh.slice(at + 1);
+      expect(tampered).not.toBe(fresh);
+      expect(() => sealer.open(tampered, binding)).toThrow(SealRefused);
+    }
     expect(() => sealerFromKey(randomBytes(32)).open(sealed, binding)).toThrow(SealRefused);
   });
 
