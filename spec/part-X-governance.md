@@ -751,7 +751,10 @@ narrowed.** Narrowed in `0.1.0-draft.9`. `latestClaim` reads the stored format h
 permitted set after naming writes (§100.42). What remains is what their contracts require:
 `GET /master-record` reads and returns the whole manifest and every item's payload (164 MB and
 5–35 s over 50 000 records), and a whole-corpus projection reads every member (`master_sections`
-4–9 s at that size). Paging either is a wire change. Bears on KF-SAS-RQ-110 and RQ-201.
+4–9 s at that size). Paging either is a wire change. The master document (§24B, ADR 0045) now reads
+every member of its claim to place it, bounded by the outline's member budget of 10 000; above it,
+it reads one kind at a time by the claim's own item index, as before. Bears on KF-SAS-RQ-110 and
+RQ-201.
 
 **100.44 The embedding pump sends one request at a time — closed.** Opened and closed in
 `0.1.0-draft.9`. The worker claimed a batch of the embedding queue and handed each record's text to
@@ -1053,7 +1056,8 @@ manifests compiled off the request path. Bears on KF-SAS-RQ-201.
 **100.71 A corpus that returns to an earlier state leaves the newer claim latest.** Opened in
 `0.1.0-draft.9`. After a reader's corpus goes A → B → A, the refresh reuses claim A, but the latest
 claim is chosen by `compiled_at`, so B stays latest and the reader is told stale on every view, and
-refreshing does not clear it. Bears on KF-SAS-RQ-112.
+refreshing does not clear it. The master document reads the same latest claim, so in that
+state it shows B's members, each re-read live. Bears on KF-SAS-RQ-112.
 
 **100.72 An assigner who cannot read the record they assign has the act rolled back.** Opened in
 `0.1.0-draft.9`. `assign_qualification`'s receipt reads the new record under the assigner's row
@@ -1148,6 +1152,39 @@ the question moot is to serve the identity provider under the web application's 
 (`https://HOST/realms/…` behind the reverse proxy). The device checks are in `docs/workspace.md`
 ("Signing in from the iPhone app"). Bears on KF-SAS-RQ-161.
 
+**100.85 The master document places a record only by the links it declares.** Opened 2026-12-24
+(ADR 0045). A record goes under a product or project only when one of `MASTER_DOCUMENT_SUBJECTS`'
+typed fields or relations leads there. Records whose kind has no such field, and that no edge
+joins to a product or project, read under the company: in the Véracier sample that is every
+requirement, risk and test, because the sample draws no `verifies`, `mitigates` or `implements`
+edge to a product. People per project are only the role assignments scoped to it. Bears on
+KF-SAS-RQ-267.
+
+**100.86 The master document's outline is computed on every view and bounded at 10 000 members.**
+Opened 2026-12-24 (ADR 0045). The outline re-reads and places every member of the reader's claim
+each time the page or an export is read; it has not been timed above the Véracier sample. Above
+the `master_document` member budget the outline is refused and the document is read by kind. A
+claim is immutable, so the placement could be kept with it once compiled. Bears on KF-SAS-RQ-201
+and RQ-267.
+
+**100.87 "Since you last read" misses writes that leave a record's row alone, and stays on one
+browser.** Opened 2026-12-24 (ADR 0045). A record is marked changed when its `updated_at` moved after
+the reader's cursor, or when the latest claim holds other content for it than the claim at the
+cursor; an act that writes only a side table (a verification, a relation) and is not yet compiled
+is not marked until a refresh compiles it. The cursor is a cookie, so another browser or device
+starts its own, and clearing cookies starts it again. "Left your view" counts what the claim at
+the cursor held that the reader cannot read now, which includes a record that was already
+unreadable at the cursor but still in that claim. Bears on KF-SAS-RQ-267.
+
+**100.88 A PDF of the master document is made in the API's own process tree.** Opened 2026-12-24
+(ADR 0045). pandoc and pdflatex run under `prlimit` (3 GiB address space, processor time to the
+deadline, 64 MiB per file), pandoc's heap is capped at 512 MiB, and the group is killed whole at
+60 s, at most one per person and two per API process; the unit's MemoryMax and TasksMax bound
+the rest. The address space is not the memory used: GHC's runtime reserves two-thirds of the
+limit for its heap at start, and under 1 GiB a render had 25 MiB left and failed now and then.
+A larger organization's document may need more than that heap or 60 s, and is then refused, not
+cut short; the Markdown download has no such limit. Bears on KF-SAS-RQ-267.
+
 **100.89 Three reads are not yet held to the one read rule.** Opened 2026-12-24. Since §18 every
 read surface subtracts a reader's exclusions and every hold, but three were left as they were. A
 pending proposal in Needs you still lists its target ids and payload after the person is excluded
@@ -1232,7 +1269,8 @@ rather than reinterpreting it, and a chain or sequence never moves back to an ol
   `kf-qualification-pack-v1` and `kf-qualification-requirement-v1` (a pack revision's document and
   a requirement's definition), `kf-start-here-v1` (a generated Start Here),
   `kf-invitation-token-v1` (the only form of an invitation's token the database holds) and
-  `kf-invite-request-v1` (a `kf invite` run's request); and this document's revision schema
+  `kf-invite-request-v1` (a `kf invite` run's request); since ADR 0045, `kf-outline-result-v1`
+  (which subject and part each member of a master document reads in); and this document's revision schema
   `oh.war/sas-revision/v1`.
 - **Recorded labels for formats that carried no tag, kept so what was recorded still verifies:**
   `kf-audit-link-v1` (every link before `20260924001100`), `kf-document-parse-v1` (every parse
