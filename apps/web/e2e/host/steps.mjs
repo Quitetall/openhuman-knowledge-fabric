@@ -1296,7 +1296,8 @@ export const STEPS = [
         assert.ok(paths.length >= 6, `the navigation offers its pages: ${paths.join(' ')}`);
         for (const path of paths) {
           await open(page, web, path);
-          for (const problem of await houseRuleProblems(page)) {
+          // The release id is in the titles this runner gave its own records (receiptTitle).
+          for (const problem of await houseRuleProblems(page, { ownText: [ctx.release] })) {
             failures.push(`${path} at ${width} px: ${problem}`);
           }
           await shot(page, `nav-walk-${width}${path === '/' ? '-home' : path.replace(/\//g, '-')}`);

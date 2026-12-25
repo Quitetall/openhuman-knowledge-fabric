@@ -150,6 +150,29 @@ export const DEFAULT_EMBEDDING_LEASE_SECONDS = 300;
 export const DEFAULT_BACKOFF_BASE_SECONDS = 15;
 export const DEFAULT_MAX_ATTEMPTS = 8;
 
+/**
+ * How much of a record's text the engine is given: its title and the start of its body, up to
+ * this many UTF-16 code units. The embedder refuses an input over 8,192 tokens rather than cut it
+ * (docs/deployment/embedding-provider.md), and the engine reports that refusal as the embedder
+ * failing, so a longer record was refused on every attempt and never found by meaning: on
+ * kf-vps-1 (2026-12-25) the private-host runbook, 92,758 characters and 27,683 tokens.
+ *
+ * Measured with the pinned bge-m3 tokenizer on 8,000 characters: 2,457 tokens of that runbook,
+ * 4,003 of Chinese, Japanese and Korean, 8,002 of punctuation symbols (one per character and the
+ * two special tokens, the most any sample reached). So 8,000 fits in every script with room left
+ * for characters normalization widens. The rest of a long record is still found by its words.
+ */
+export const EMBEDDED_TEXT_LIMIT = 8_000;
+
+/** The part of a record's text the engine embeds: at most EMBEDDED_TEXT_LIMIT code units. */
+export function textToEmbed(text: string): string {
+  if (text.length <= EMBEDDED_TEXT_LIMIT) return text;
+  // A cut between the halves of a surrogate pair would leave a lone half, which is not text.
+  const last = text.charCodeAt(EMBEDDED_TEXT_LIMIT - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? EMBEDDED_TEXT_LIMIT - 1 : EMBEDDED_TEXT_LIMIT;
+  return text.slice(0, end);
+}
+
 /** The class of a failed write, from the client's outcome. */
 export function failureOf(reason: string): EmbeddingFailure {
   // `RetrievalClient.writeVector` answers `engine refused: <code> — <detail>` when the engine
@@ -272,7 +295,7 @@ export async function drainEmbeddings(
         outcome = await client.writeVector({
           organizationId: row.organization_id,
           objectId: row.object_id,
-          text: row.text ?? '',
+          text: textToEmbed(row.text ?? ''),
         });
       } catch {
         // An arbitrary transport exception may contain text or credentials; never report it.

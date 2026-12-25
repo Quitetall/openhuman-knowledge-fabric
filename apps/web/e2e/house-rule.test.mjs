@@ -80,6 +80,22 @@ test('the house rule fires on every planted offence and on nothing a person must
     );
     assert.ok((await houseRuleProblems(page)).some((p) => p.startsWith('shows a raw id:')));
 
+    // Words a caller put on the host as content are its own: a title naming a build id is not the
+    // application showing a digest. Only those words are set aside; the same page's other
+    // offences are still reported.
+    const titled = CLEAN.replace(
+      '<h1>Service status</h1>',
+      '<h1>Status</h1><p>Receipt knowledge-fabric-ba7ce745c8f3: the private-host runbook</p>',
+    );
+    await page.setContent(titled);
+    assert.ok((await houseRuleProblems(page)).some((p) => p.startsWith('shows a digest:')));
+    const release = { ownText: ['knowledge-fabric-ba7ce745c8f3'] };
+    assert.deepEqual(await houseRuleProblems(page, release), []);
+    await page.setContent(titled.replace('</p>', ' 5f8b6c7e9a</p>'));
+    assert.ok(
+      (await houseRuleProblems(page, release)).some((p) => p.startsWith('shows a digest:')),
+    );
+
     // A stub with no main, and a page wider than the phone.
     await page.setContent('<!doctype html><title>x</title><p>Coming soon.</p>');
     assert.ok((await houseRuleProblems(page)).includes('no main content (a stub)'));

@@ -49,6 +49,7 @@ import {
   signInRefusal,
   Skip,
   tokenDestinationRefusal,
+  onWeb,
   webOrigin,
 } from '../../apps/web/e2e/host/rules.mjs';
 import {
@@ -220,6 +221,22 @@ describe('the second member and every other secret', () => {
     const half = go({ KF_RECEIPTS_REVIEWER_PASSWORD: '' });
     expect(half.status).toBe(2);
     expect(half.stderr).toContain('come together');
+  });
+
+  it('takes a page for the host’s own only on the host’s exact origin', () => {
+    const web = 'https://kf-vps-1.taildf1017.ts.net';
+    expect(onWeb(`${web}/search`, web)).toBe(true);
+    expect(onWeb(new URL(`${web}/session/select`), web)).toBe(true);
+    // kf-vps-1, 2026-12-25: its sign-in is on a port of the same name, and the address starts
+    // with the web origin's text. Taken for the host's page, the sign-in form was never filled.
+    expect(onWeb(`${web}:8444/realms/knowledge-fabric/protocol/openid-connect/auth`, web)).toBe(
+      false,
+    );
+    expect(onWeb(`${web}.attacker.example/`, web)).toBe(false);
+    expect(onWeb('http://kf-vps-1.taildf1017.ts.net/', web)).toBe(false);
+    expect(onWeb('http://localhost:3650/', 'http://localhost:3650')).toBe(true);
+    expect(onWeb('http://localhost:8180/realms/x', 'http://localhost:3650')).toBe(false);
+    expect(onWeb('not a url', web)).toBe(false);
   });
 
   it('accepts plain http only on this computer, and only there runs without a code key', () => {
