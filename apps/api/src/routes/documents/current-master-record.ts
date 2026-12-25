@@ -1,6 +1,6 @@
 /** Shared current-claim reading: proof first, payloads only when the requested reading needs them. */
 import type { Tx } from '@kf/database';
-import { coveringGrants, enumerateAccessCoverage } from '@kf/authorization';
+import { reaches, readCoverage } from '@kf/authorization';
 import {
   claimMemberCount,
   claimMembers,
@@ -47,14 +47,17 @@ async function current(tx: Tx, reader: Reader): Promise<Refusal | Current> {
     : { status: 'stale', currentCorpusDigest: currency.currentCorpusDigest };
 }
 
-/** Live labels without recomputing content payloads/digests for the whole permission set. */
+/**
+ * Live labels without recomputing content payloads/digests for the whole permission set, for the
+ * records the one rule admits now (`reaches`: covered, and not subtracted).
+ */
 async function verifications(
   tx: Tx,
   reader: Reader,
   ids: readonly string[],
 ): Promise<ReadonlyMap<string, RecordVerification>> {
   if (ids.length === 0) return new Map();
-  const coverage = await enumerateAccessCoverage(tx, reader.actorId, reader.organizationId);
+  const coverage = await readCoverage(tx, reader);
   const rows = await tx.query<{
     id: string;
     classification: string;
@@ -70,7 +73,7 @@ async function verifications(
   );
   return new Map(
     rows
-      .filter((row) => coveringGrants(coverage, row.id, row.classification).length > 0)
+      .filter((row) => reaches(coverage, row))
       .map((row) => [
         row.id,
         recordVerification(

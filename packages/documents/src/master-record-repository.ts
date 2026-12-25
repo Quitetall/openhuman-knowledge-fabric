@@ -1,7 +1,11 @@
 import { ActionRejected } from '@kf/actions';
 import { digest } from '@kf/canonicalization';
 import type { Tx } from '@kf/database';
-import { coveringGrants, enumerateAccessCoverage } from '@kf/authorization';
+import {
+  coveringGrants,
+  enumerateAccessCoverage,
+  readPermittedSubtractions,
+} from '@kf/authorization';
 import type {
   MasterRecordCompilation,
   MasterRecordWithheldItem,
@@ -189,6 +193,16 @@ export async function enumeratePermissionSet(
   }));
 }
 
+/**
+ * What a person's permitted set leaves out whatever their grants say: their own unreleased
+ * entitlement exclusions, and every unreleased retention hold on a record of the organization.
+ * One rule, defined beside the read gate that applies it on every read surface
+ * (`@kf/authorization`, `readCoverage` and `reaches`), and read here by `enumeratePermittedSet`
+ * and by every live re-read that must agree with it. Re-exported so a caller of this package names
+ * the same function, never a copy.
+ */
+export { readPermittedSubtractions };
+
 /** Apply subtractive person entitlement to the RLS enumeration for invariant re-checks. */
 export async function enumeratePermittedSet(
   tx: Tx,
@@ -200,17 +214,7 @@ export async function enumeratePermittedSet(
 ): Promise<readonly PermissionMember[]> {
   const visible = await enumeratePermissionSet(tx, organizationId, memberFormat, only);
   const coverage = await enumerateAccessCoverage(tx, personId, organizationId);
-  const excluded = await tx.query<{ object_id: string } & Record<string, unknown>>(
-    `select object_id from content.person_entitlement_exclusion
-      where subject_id = $1 and organization_id = $2 and released_at is null
-     union
-     select hold.object_id
-       from core.retention_hold hold
-       join core.object object on object.id = hold.object_id
-      where object.organization_id = $2 and hold.released_at is null`,
-    [personId, organizationId],
-  );
-  const excludedIds = new Set(excluded.map((row) => row.object_id));
+  const excludedIds = await readPermittedSubtractions(tx, personId, organizationId);
   return visible.filter(
     (member) =>
       !excludedIds.has(member.objectId) &&

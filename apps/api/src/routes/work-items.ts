@@ -31,7 +31,7 @@ import {
   reaches,
   readCoverage,
   readGranted,
-  type AccessCoverage,
+  type ReadCoverage,
   type LiveAssignment,
 } from '@kf/authorization';
 import { bindPrincipal, PrincipalRefused, withTransaction, type Pool, type Tx } from '@kf/database';
@@ -125,12 +125,12 @@ function listKeyOf(raw: string): string | undefined {
   return WORK_LIST_KEY.test(key) ? key : undefined;
 }
 
-/** The list, if the caller may read it: row security shows it and a grant reaches it. */
+/** The list, if the caller may read it by the one rule: row security, a grant, no subtraction. */
 async function readableList(
   tx: Tx,
   caller: Caller,
   rawKey: string,
-): Promise<{ list: ListRow; coverage: AccessCoverage } | undefined> {
+): Promise<{ list: ListRow; coverage: ReadCoverage } | undefined> {
   const key = listKeyOf(rawKey);
   if (key === undefined || !(await bind(tx, caller))) return undefined;
   const list = await listByKey(tx, key);
@@ -223,7 +223,10 @@ export function registerWorkItemRoutes(app: FastifyInstance, options: WorkItemRo
     if (caller === undefined) return reply;
     return withTransaction(options.pool, async (tx) => {
       if (!(await bind(tx, caller))) return reply.send({ lists: [] });
-      const [rows, coverage] = await Promise.all([listSummaries(tx), readCoverage(tx, caller)]);
+      const [rows, coverage] = await Promise.all([
+        listSummaries(tx, caller.actorId),
+        readCoverage(tx, caller),
+      ]);
       const body: WorkListsResponse = {
         lists: rows
           .filter((row) => reaches(coverage, row))

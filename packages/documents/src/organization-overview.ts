@@ -24,7 +24,12 @@
  */
 
 import { ActionRejected, type ActionEffect, type ActionMaterializer } from '@kf/actions';
-import { coveringGrants, enumerateAccessCoverage, type AccessCoverage } from '@kf/authorization';
+import {
+  coveringGrants,
+  enumerateAccessCoverage,
+  notSubtractedSql,
+  type AccessCoverage,
+} from '@kf/authorization';
 import { taggedDigest } from '@kf/canonicalization';
 import type { Tx } from '@kf/database';
 import { recordVerification, type RecordVerification } from '@kf/domain';
@@ -268,13 +273,7 @@ export async function countPermitted(
       where o.organization_id = $1
         and (c.rank <= $2
              or exists (select 1 from object_grant g where g.id = o.id and c.rank <= g.ceiling_rank))
-        and not exists (
-              select 1 from content.person_entitlement_exclusion x
-               where x.subject_id = $5 and x.organization_id = $1 and x.object_id = o.id
-                 and x.released_at is null)
-        and not exists (
-              select 1 from core.retention_hold h
-               where h.object_id = o.id and h.released_at is null)`,
+        and ${notSubtractedSql('o.id', '$5', '$1')}`,
     [reader.organizationId, organizationRank, objectIds, objectRanks, reader.personId],
   );
   return Number(row.n);

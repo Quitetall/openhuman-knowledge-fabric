@@ -21,7 +21,7 @@
  * contact or a reviewer for (KF-WAR-0007, ADR 0038 decision 12).
  */
 
-import { enumerateAccessCoverage, type AccessCoverage } from '@kf/authorization';
+import { readCoverage, type AccessCoverage } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import {
   currencyFromRecord,
@@ -311,14 +311,15 @@ async function peoplePanel(
 
 /**
  * The dashboard for the bound reader. Every panel reads under the caller's row security and
- * through the one coverage, computed once.
+ * through the one coverage, computed once, with its subtractions (`readCoverage`): a record the
+ * reader is excluded from, or one under hold, is neither listed nor counted in any panel.
  */
 export async function readDashboard(
   tx: Tx,
   reader: Reader,
   projections: ProjectionDefinitionSet | undefined,
 ): Promise<Dashboard> {
-  const coverage = await enumerateAccessCoverage(tx, reader.actorId, reader.organizationId);
+  const coverage = await readCoverage(tx, reader);
   const definition = projections?.byId('organization_overview');
   const overview =
     definition === undefined
@@ -331,6 +332,7 @@ export async function readDashboard(
         );
   const work = await grantedRecords(tx, coverage, {
     organizationId: reader.organizationId,
+    personId: reader.actorId,
     limit: LIST_LIMIT,
     types: WORK_TYPES,
     inFlight: true,
@@ -338,6 +340,7 @@ export async function readDashboard(
   });
   const recent = await grantedRecords(tx, coverage, {
     organizationId: reader.organizationId,
+    personId: reader.actorId,
     limit: LIST_LIMIT,
     exclude: PEOPLE_AND_ROLES,
   });

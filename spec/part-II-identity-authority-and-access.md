@@ -181,6 +181,25 @@ security admits it *and* a live grant reaches it. The consequence is deliberate 
 for: a person with a valid clearance and no role has an **empty** corpus. Clearance says how
 high; a grant says over what.
 
+**Every read surface applies one rule, subtractions included.** From the permitted set ADR 0016
+subtracts two things whatever the grants say: the person's own unreleased entitlement exclusions
+(`content.person_entitlement_exclusion`) and every unreleased retention hold (`core.retention_hold`).
+A held record is withheld from reading everywhere, not only from the master record and exports:
+the explanation walks both steps (§19), and a surface that read a held record would disagree with
+it. Row-level security applies neither, so the application applies both, from one definition
+(`@kf/authorization`'s `readPermittedSubtractions`, carried in the coverage `readCoverage` returns
+and asked by `reaches`, `readGranted` and `readGrantedSubset`). Every surface that returns a
+record's content, title, identifier, a count of records or a citation asks it: the record and its
+history, search (lexical, semantic and the agent's re-check, whose engine is also sent the
+subtracted ids to deny), the dashboard's lists and totals, work lists and their counts, Needs you
+and the digest and push built from it (`core.notification_person_reads`), the master document's
+live re-read, the identifier receipt, the context source and the in-app agent's tools. A query that
+filters in SQL subtracts in the query and checks each row again. Where a surface counts what it
+withholds (search's `withheldCount`, the master document's no-longer-in-scope count), a subtracted
+record is counted there as withheld, never named, and nothing says which subtraction applied. Until
+2026-12-24 only the master record, the overview and the explanation subtracted; §100.89 records
+what is still open.
+
 The three legacy tables could not become views. `org.role_assignment` is itself a `core.object`
 and a foreign-key target from `ml.*`, so it stays a table and projects into the view.
 

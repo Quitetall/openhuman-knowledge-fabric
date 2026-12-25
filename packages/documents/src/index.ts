@@ -24,6 +24,7 @@ export {
   masterRecordItems,
   masterRecordById,
   masterRecordWithholdings,
+  readPermittedSubtractions,
 } from './master-record-repository.js';
 export {
   claimMemberCount,

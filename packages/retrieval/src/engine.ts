@@ -7,7 +7,7 @@
  * a write statement anywhere in it.
  */
 
-import { coveringGrants, type AccessCoverage } from '@kf/authorization';
+import { coveringGrants, reaches, type ReadCoverage } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import type { RetrievalClient } from './client.js';
 import { type RetrievalOutcome, type Unavailable } from './client.js';
@@ -34,8 +34,8 @@ export interface SemanticQuery {
   readonly organizationId: string;
   /** The caller's clearance: the session ceiling row security already applies. */
   readonly clearance: string;
-  /** The caller's read grants, resolved once for the request. */
-  readonly coverage: AccessCoverage;
+  /** The caller's read grants and their subtractions, resolved once for the request. */
+  readonly coverage: ReadCoverage;
   readonly query: string;
   readonly k: number;
 }
@@ -44,6 +44,8 @@ export interface SemanticQuery {
 export interface EngineScope {
   readonly ceiling: Band | 'none';
   readonly allow: readonly string[];
+  /** Records subtracted from the caller (exclusions, holds): never scorable, whatever the band. */
+  readonly deny: readonly string[];
 }
 
 function rank(band: string): number {
@@ -61,11 +63,16 @@ function rank(band: string): number {
  * The allow list is every object an object-scoped grant reaches whose classification the caller's
  * row security shows at or below the clearance. An object above the clearance is not visible to
  * the query that reads classifications, so it never enters the list whatever the grant says.
+ *
+ * The deny list is what the one rule subtracts whatever the grants say: the caller's unreleased
+ * exclusions and every unreleased hold (`ReadCoverage.subtracted`). It is applied on top of the
+ * band mask and the allow list, so a subtracted record is not scored, and the composed search's
+ * re-check refuses the ranking if the engine returns one anyway.
  */
 export async function engineScope(
   tx: Tx,
   clearance: string,
-  coverage: AccessCoverage,
+  coverage: ReadCoverage,
 ): Promise<EngineScope> {
   const clearanceRank = rank(clearance);
   let ceiling: Band | 'none' = 'none';
@@ -76,8 +83,9 @@ export async function engineScope(
     if (coveringGrants({ ...coverage, byObject: new Map() }, '', band).length > 0) ceiling = band;
   }
 
-  const named = [...coverage.byObject.keys()];
-  if (named.length === 0) return { ceiling, allow: [] };
+  const deny = [...coverage.subtracted].sort();
+  const named = [...coverage.byObject.keys()].filter((id) => !coverage.subtracted.has(id));
+  if (named.length === 0) return { ceiling, allow: [], deny };
   const rows = await tx.query<{ id: string; classification: string }>(
     'select /* retrieval.allow-classifications */ id, classification from core.object where id = any($1::uuid[])',
     [named],
@@ -87,11 +95,11 @@ export async function engineScope(
       (row) =>
         rank(row.classification) >= 0 &&
         rank(row.classification) <= clearanceRank &&
-        coveringGrants(coverage, row.id, row.classification).length > 0,
+        reaches(coverage, row),
     )
     .map((row) => row.id)
     .sort();
-  return { ceiling, allow };
+  return { ceiling, allow, deny };
 }
 
 function unavailable(reason: string, rebuildBands = false): Unavailable {
@@ -134,7 +142,7 @@ export class SemanticRetrieval {
         generation: bitmaps.generation,
         ceiling: scope.ceiling,
         allow: scope.allow,
-        deny: [],
+        deny: scope.deny,
         query: query.query,
         k: query.k,
       },
