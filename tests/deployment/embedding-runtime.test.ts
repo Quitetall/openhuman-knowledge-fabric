@@ -205,3 +205,59 @@ it('does not execute model code or accept a malformed pin at the verification CL
   expect(result.stdout).toBe('');
   expect(readFileSync(join(root, 'bin/python3.13'), 'utf8')).toBe('public interpreter fixture');
 });
+
+it('assembles every directory 0755 under the installer’s 077 umask (kf-vps-1, 2026-12-25)', () => {
+  // provision-host.sh runs with umask 077. mkdirSync's mode is masked by it, so until the
+  // assembler set modes explicitly the runtime's directories came out 0700 and the embedding
+  // account could not reach its own interpreter.
+  const root = fixture();
+  const source = join(root, 'public-source');
+  mkdirSync(source, { mode: 0o755 });
+  copyFileSync(process.execPath, join(source, 'python3.13'));
+  mkdirSync(join(source, 'stdlib/encodings'), { recursive: true, mode: 0o755 });
+  mkdirSync(join(source, 'packages/public_package'), { recursive: true, mode: 0o755 });
+  writeFileSync(join(source, 'stdlib/encodings/fixture.py'), 'public_fixture = True\n');
+  writeFileSync(join(source, 'packages/public_package/__init__.py'), 'public = True\n');
+  const destination = join(root, 'assembled');
+  const module = join(import.meta.dirname, '../../scripts/embedding/assemble-runtime.mjs');
+  const result = spawnSync(
+    '/bin/sh',
+    [
+      '-c',
+      'umask 077; exec "$0" "$@"',
+      process.execPath,
+      module,
+      join(source, 'python3.13'),
+      join(source, 'stdlib'),
+      join(source, 'packages'),
+      destination,
+    ],
+    { encoding: 'utf8', timeout: 10_000 },
+  );
+  expect(result.status, result.stderr).toBe(0);
+  for (const directory of [
+    '',
+    'bin',
+    'lib',
+    'lib/python3.13',
+    'lib/python3.13/encodings',
+    'lib/python3.13/site-packages',
+    'lib/python3.13/site-packages/public_package',
+  ]) {
+    expect(statSync(join(destination, directory)).mode & 0o777, directory || '.').toBe(0o755);
+  }
+});
+
+it('names its own refusal code, and nothing else, when it refuses', () => {
+  const root = fixture();
+  const module = join(import.meta.dirname, '../../scripts/embedding/assemble-runtime.mjs');
+  // The destination exists: refused before anything is copied.
+  const result = spawnSync(
+    process.execPath,
+    [module, join(root, 'bin/python3.13'), join(root, 'bin'), join(root, 'bin'), root],
+    { encoding: 'utf8', timeout: 10_000 },
+  );
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(result.stderr).toBe('embedding_runtime_assembly_refused: runtime_destination_invalid\n');
+});
