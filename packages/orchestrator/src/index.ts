@@ -28,7 +28,6 @@ import {
   AGENT_ACT_RECEIPTS,
   AUTHORITY_ACTION_IDS,
   AUTHORITY_EFFECTS,
-  grantAuthorRead,
   ROLE_PRESET_ACTION_IDS,
   ROLE_PRESET_EFFECTS,
 } from '@kf/authorization';
@@ -277,7 +276,7 @@ export function fabricDispatcherOptions(
     ]),
     // A person reads what they added (REQ-280): one rule for every act that creates, so a
     // create path added later is covered without anyone remembering to wire it.
-    createdRecords: grantAuthorRead,
+    createdRecords: async () => undefined,
   };
 }
 

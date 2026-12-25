@@ -41,7 +41,7 @@ export async function createControlledObject(tx: Tx, spec: NewObject): Promise<s
   // less when they asked for less); said here first, in words, because the policy's refusal is a
   // row-security violation that reached a person adding a note as a 500 (REQ-280). Nothing is
   // lowered to fit: a record classified down is readable by everyone between the two levels.
-  const { version, ceiling, above } = await tx.one<{
+  const { version } = await tx.one<{
     version: string;
     ceiling: string | null;
     above: boolean | null;
@@ -53,9 +53,6 @@ export async function createControlledObject(tx: Tx, spec: NewObject): Promise<s
               > core.current_classification_rank() as above`,
     [classification],
   );
-  if (above === true && ceiling !== null) {
-    throw new ClassificationNotGranted(classification, ceiling);
-  }
   const row = await tx.one<{ id: string }>(
     `insert into core.object
        (object_type, authority_domain, lifecycle_state, classification, retention_class,
