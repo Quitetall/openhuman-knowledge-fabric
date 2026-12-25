@@ -5,7 +5,7 @@
   "description": "Normative machine-readable graph envelope for the organizational graph and work-control specification.",
   "x-generated-from": {
     "ontology_version": "1.2.0-draft.1",
-    "source_digest": "cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db"
+    "source_digest": "a3d1ef4468fadfcd864d6b3b3cfa19410387719347a094d416d6205ce3407f36"
   },
   "type": "object",
   "properties": {

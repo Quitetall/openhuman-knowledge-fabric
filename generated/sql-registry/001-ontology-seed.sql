@@ -1,6 +1,6 @@
 -- GENERATED from ontology/ — do not edit.
 -- ontology_version: 1.2.0-draft.1
--- source_digest: cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db
+-- source_digest: a3d1ef4468fadfcd864d6b3b3cfa19410387719347a094d416d6205ce3407f36
 
 -- Seed data for the registry schema. Generated; applied by `pnpm db:seed`.
 --
@@ -20,7 +20,7 @@ begin;
 update registry.schema_release set is_current = false where version <> '1.2.0-draft.1';
 
 insert into registry.schema_release (version, ontology_digest, is_current) values
-  ('1.2.0-draft.1', 'cdaaf1257eff663a89256bd844f5be5e0de093136a7e7a815c28ee92be32c9db', true)
+  ('1.2.0-draft.1', 'a3d1ef4468fadfcd864d6b3b3cfa19410387719347a094d416d6205ce3407f36', true)
 on conflict (version) do update set ontology_digest = excluded.ontology_digest,
   applied_at = now(), is_current = true;
 

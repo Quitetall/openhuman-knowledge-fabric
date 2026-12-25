@@ -1,5 +1,6 @@
 /**
- * The experience's reads (ADR 0040; SAS §24B): the dashboard and the master document.
+ * The experience's reads (ADR 0040; SAS §24B): the dashboard, the overview, and compiling the
+ * master record. The master document itself is `./master-document.ts` (KF-ADR-0045).
  *
  * The web application renders what these return and decides nothing about scope. Which panels
  * exist, in what order, and what is inside them is the API's answer for the signed-in reader
@@ -134,21 +135,6 @@ export type DashboardPanel =
 export interface Dashboard {
   readonly layout: readonly DashboardPanelId[];
   readonly panels: readonly DashboardPanel[];
-}
-
-export interface MasterDocumentSection {
-  readonly objectType: string;
-  readonly title: string;
-  readonly count: number;
-  readonly items: readonly RecordLine[];
-  readonly noLongerInScope: number;
-  readonly next: string | null;
-}
-
-export interface MasterDocument {
-  readonly claim: ClaimHeader;
-  readonly overview: OverviewReading | null;
-  readonly sections: readonly MasterDocumentSection[];
 }
 
 class ContractViolation extends Error {}
@@ -338,44 +324,8 @@ export function parseDashboard(value: unknown): Dashboard {
   };
 }
 
-/** kf-master-document-v1. */
-export function parseMasterDocument(value: unknown): MasterDocument {
-  const body = record(value) ?? fail('master document');
-  if (body['format'] !== 'kf-master-document-v1') fail('master document.format');
-  return {
-    claim: parseClaim(body['claim']),
-    overview:
-      body['overview'] === null || body['overview'] === undefined
-        ? null
-        : parseOverview({ status: 'ready', ...(record(body['overview']) ?? {}) }),
-    sections: list(body['sections'], 'sections').map((candidate) => {
-      const s = record(candidate) ?? fail('section');
-      return {
-        objectType: str(s['objectType'], 'section.objectType'),
-        title: str(s['title'], 'section.title'),
-        count: count(s['count'], 'section.count'),
-        items: list(s['items'], 'section.items').map(parseRecordLine),
-        noLongerInScope: count(s['noLongerInScope'], 'section.noLongerInScope'),
-        next: typeof s['next'] === 'string' ? s['next'] : null,
-      };
-    }),
-  };
-}
-
 export function getDashboard(caller: Caller): Promise<Dashboard> {
   return get('/dashboard', caller, parseDashboard);
-}
-
-export function getMasterDocument(
-  caller: Caller,
-  page: { readonly type?: string; readonly after?: string } = {},
-): Promise<MasterDocument> {
-  const query = new URLSearchParams();
-  if (page.type !== undefined) query.set('type', page.type);
-  if (page.after !== undefined) query.set('after', page.after);
-  if (page.type !== undefined) query.set('limit', '50');
-  const suffix = query.size === 0 ? '' : `?${query.toString()}`;
-  return get(`/master-document${suffix}`, caller, parseMasterDocument);
 }
 
 /**

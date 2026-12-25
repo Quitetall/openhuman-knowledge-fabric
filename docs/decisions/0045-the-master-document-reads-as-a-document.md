@@ -1,0 +1,1 @@
+atoms/KF-ADR-0045-the-master-document-reads-as-a-document.md
