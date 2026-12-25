@@ -37,6 +37,7 @@
     "content.master_record_link",
     "content.master_record_link_access",
     "content.master_record_link_revocation",
+    "content.master_record_reuse",
     "content.master_record_withholding",
     "content.observation",
     "content.orphan_collection",

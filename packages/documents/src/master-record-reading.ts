@@ -30,7 +30,10 @@ export interface MasterRecordClaim {
   readonly manifestFormat: string | null;
 }
 
-/** The latest claim, selected exactly as `latestMasterRecord` selects it, without its manifest. */
+/**
+ * The latest claim, selected exactly as `latestMasterRecord` selects it, without its manifest: the
+ * claim of the person's newest compilation, inserted or reused (`content.latest_master_record`).
+ */
 export async function latestMasterRecordClaim(
   tx: Tx,
   personId: string,
@@ -45,9 +48,7 @@ export async function latestMasterRecordClaim(
   }>(
     `select /* master-record.latest-claim */ id, person_id, organization_id, corpus_digest, manifest_format
        from content.master_record
-      where person_id = $1 and organization_id = $2
-      order by compiled_at desc, recorded_at desc, id desc
-      limit 1`,
+      where id = content.latest_master_record($1, $2)`,
     [personId, organizationId],
   );
   return row === undefined

@@ -57,6 +57,22 @@ format and have no default, so no caller reads one believing it is the other.
 **KF-SAS-RQ-111.** A master record's identity SHALL be its corpus, and an unchanged corpus SHALL
 compile to the same record rather than a conflict.
 
+**The latest claim is the newest compilation's, whether it inserted the claim or reused it**
+(`20261225065821`). A person's latest master record — what the Object View, `GET /master-record`,
+the master document, the dashboard and the context source read, and what the context source's
+recording seam binds a disclosure to — is chosen by `content.latest_master_record`, one function
+for every reader. A compilation that reuses a claim which is not then the person's latest records
+the reuse in `content.master_record_reuse`: the claim, the person and organization (held to the
+claim's own by a foreign key), the compilation's time, and who recorded it under which act. It is
+written under the act like the claim itself, by the same insert rule, at most once per act; it is
+append-only, visible exactly where its claim is, and exported, restored and backed up like the
+claim. Reusing the claim that is already latest records nothing. Before it the latest claim was
+chosen by `compiled_at` alone, so a corpus that returned to an earlier state — an exclusion or a
+hold released — reused the earlier claim and left the one compiled in between latest, stale on
+every view and through every refresh (§100.71). The currency rows below are deliberately not what
+decides it: they are transient, swept and dropped on restore, and which claim is latest must not
+change when the sweep runs. What a recorded reuse does not tell is §100.98.
+
 **Currency is known without recounting the corpus** (`20260926110100`). Comparing the current corpus
 to the recorded one means enumerating the whole permitted set with every member's payload, and an
 Object View asked that on every read, so reading one record cost reading all of them. The database

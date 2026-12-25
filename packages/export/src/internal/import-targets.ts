@@ -87,6 +87,7 @@ export const PRESERVATION_IMPORT_TARGETS = {
   'master-records': 'content.master_record',
   'master-record-items': 'content.master_record_item',
   'master-record-withholdings': 'content.master_record_withholding',
+  'master-record-reuses': 'content.master_record_reuse',
   'master-record-links': 'content.master_record_link',
   'master-record-link-revocations': 'content.master_record_link_revocation',
   'master-record-delivery-receipts': 'content.master_record_delivery_receipt',

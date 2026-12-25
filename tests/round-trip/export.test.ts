@@ -7,7 +7,7 @@
  * something the build checks rather than something the README asserts.
  */
 
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDispatcher } from '@kf/actions';
 import { issueAttestation, withTransaction } from '@kf/database';
@@ -63,6 +63,8 @@ let verifiedId: string;
 /** ADR 0040: an observation an agent captured, verified on arrival by a policy. */
 let policyVerifiedId: string;
 let qualificationRecordId: string;
+/** 20261225065821: the reviewer's latest claim, made latest again by a recorded reuse. */
+let latestReviewerClaim: string;
 const EXPORT_AGENT = 'export-colleague-agent';
 let unverifiedId: string;
 
@@ -396,6 +398,63 @@ beforeAll(async () => {
     targetIds: [qualificationRecordId],
     idempotencyKey: 'export-submit-0001',
     payload: { requirement_key: 'export.first-contribution', evidence_object_id: policyVerifiedId },
+  });
+
+  // 20261225065821: a corpus that returns to an earlier state. A hold withholds a record from the
+  // reviewer's master record and is released, so the third compilation reuses the first claim and
+  // records the reuse that makes it latest again; the claims, their items and that reuse are
+  // round-tripped over rows, and the restore must choose the same latest claim.
+  const compiler = createFabricDispatcher(
+    h.pool,
+    createDocumentActionAtoms({
+      store: new InMemoryObjectStore(),
+      parser: {
+        async parse() {
+          return undefined;
+        },
+      },
+    }),
+  );
+  const compileReviewer = async () =>
+    expect(
+      (
+        await compiler({
+          ...as('reviewer'),
+          actionType: 'compile_master_record',
+          targetIds: [f.reviewerId],
+          idempotencyKey: `export-compile-${randomUUID()}`,
+          reason: `compiled for the round trip ${randomUUID()}`,
+        })
+      ).status,
+    ).toBe('applied');
+  const heldRecord = await record('Held from the master record, then released');
+  await compileReviewer();
+  await withTransaction(h.adminPool, async (tx) => {
+    await bindContext(tx, f, f.reviewerId);
+    await tx.query(
+      'insert into core.retention_hold (object_id, reason, placed_by) values ($1, $2, $3)',
+      [heldRecord, 'held across a compilation, for the round trip', f.reviewerId],
+    );
+  });
+  await compileReviewer();
+  await withTransaction(h.adminPool, async (tx) => {
+    await bindContext(tx, f, f.reviewerId);
+    await tx.query('update core.retention_hold set released_at = now() where object_id = $1', [
+      heldRecord,
+    ]);
+  });
+  await compileReviewer();
+  latestReviewerClaim = await withTransaction(h.adminPool, async (tx) => {
+    const reused = await tx.one<{ master_record_id: string }>(
+      'select master_record_id from content.master_record_reuse where person_id = $1',
+      [f.reviewerId],
+    );
+    const latest = await tx.one<{ id: string }>(
+      'select content.latest_master_record($1, $2) as id',
+      [f.reviewerId, f.organizationId],
+    );
+    expect(latest.id).toBe(reused.master_record_id);
+    return latest.id;
   });
 }, 180_000);
 
@@ -969,6 +1028,19 @@ describe('preservation export', () => {
         requirement_revision: 1,
         pack_revision: 1,
       });
+
+      // 20261225065821: the claims and the reuse that made the earlier one latest again, restored
+      // as rows, so the restored database chooses the same latest claim.
+      for (const section of ['master-records', 'master-record-items', 'master-record-reuses']) {
+        expect(pkg.manifest.counts[section], section).toBeGreaterThan(0);
+      }
+      const restoredLatest = await withTransaction(fresh.adminPool, (tx) =>
+        tx.one<{ id: string }>('select content.latest_master_record($1, $2) as id', [
+          f.reviewerId,
+          f.organizationId,
+        ]),
+      );
+      expect(restoredLatest.id).toBe(latestReviewerClaim);
 
       const again = authenticate(
         await withTransaction(fresh.adminPool, async (tx) => createExport(tx)),

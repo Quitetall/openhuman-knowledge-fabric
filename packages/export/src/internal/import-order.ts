@@ -163,6 +163,8 @@ export const IMPORT_ORDER = [
   'master-records',
   'master-record-items',
   'master-record-withholdings',
+  // After the claims it names and the acts that reused them.
+  'master-record-reuses',
   'master-record-links',
   'master-record-link-revocations',
   'master-record-delivery-receipts',
