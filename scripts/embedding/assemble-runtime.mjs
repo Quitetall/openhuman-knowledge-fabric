@@ -149,6 +149,9 @@ export function assembleRuntime(python, stdlib, packages, destination) {
   const manifest = { format: FORMAT, python: 'bin/python3.13', entries, ...closure };
   const bytes = `${JSON.stringify(manifest)}\n`;
   writeFileSync(join(destination, MANIFEST), bytes, { mode: 0o644, flag: 'wx' });
+  // The umask masks writeFileSync's mode as it does mkdirSync's: under 077 the closure was 0600,
+  // and the embedding account could not verify its own runtime (kf-vps-1, 2026-12-25).
+  chmodSync(join(destination, MANIFEST), 0o644);
   return digest(bytes);
 }
 
