@@ -72,8 +72,11 @@ option. Install one that has it with `install-release.sh` first.
 What it leaves to a person, as the full run does: enabling the units (the
 [runbook](first-host-runbook.md)'s step), and connecting the applications. The API and the
 worker search lexically until `KF_RETRIEVAL_SOCKET=/run/lamu-retrieval/retrieval.sock` is in
-`/etc/kf/api.env` and `/etc/kf/worker.env` and both are restarted; set it only once the engine
-answers, because the worker refuses to start against an engine it cannot reach. The restart is
+`/etc/kf/api.env` and `/etc/kf/worker.env` and both are restarted. The worker refuses to start
+against an engine that answers without the vectors-only write path from a local embedder; one it
+cannot reach yet, as at boot, when the engine waits for its key, it starts without, queues records
+for embedding and embeds them once the engine answers (kf-vps-1, 2026-12-25: a worker that exited
+instead gave up two seconds before the engine served, and ran none of its other jobs). The restart is
 also what gives both their new membership of `kf-retrieval`: a running process keeps the groups
 it started with.
 

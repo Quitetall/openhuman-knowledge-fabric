@@ -409,8 +409,9 @@ A change that makes one of them automatic is a change to the authority model, no
 
 Some acts must not be performed by whoever performed the act they judge. The dispatcher enforces
 a declared map: issuing an acceptance is separated from the work execution it accepts, accepting
-a work package from the work package, approving an invoice from the invoice. A violation is
-refused as `separation_of_duty`.
+a work package from the work package, approving an invoice from the invoice, approving a
+qualification pack from the drafting of the revision it approves (§24A). A violation is refused as
+`separation_of_duty`.
 
 **KF-SAS-RQ-047.** Where an act judges the product of another act, the system SHALL refuse it to
 the actor who performed the act being judged.
@@ -587,6 +588,28 @@ reviewer is a blocker on the organization and never the person's failure. A waiv
 missing evidence into demonstrated competence. Time on a page, forced watch duration and
 monitoring are not evidence. An assistant may explain, assemble and check that fields are present;
 it never infers competence and never grants anything.
+
+**A pack is approved by someone who did not draft it.** Approving a pack revision judges its
+drafting — whether its requirements are the right ones, their consequences true, their resources
+the authoritative ones — so it is refused to the person who drafted that revision (KF-SAS-RQ-047):
+by the act's precondition and the dispatcher's declared map (`separation_of_duty`) and, beneath
+them, by the database (`KF-QUAL-005`, `20261225022923`). Another person holding the act over the
+organization approves it. A pack that is superseded is still approved by the act that writes its
+new revision, and an organization of one person cannot approve a pack at all; both are recorded
+as the owner's decisions (§100.95).
+
+**The pages.** `/qualification/packs` lists the packs the reader may read, each with its standing
+and who drafted and approved it (`GET /qualification/packs`). `/qualification/packs/<id>` shows one
+pack: every revision with its drafter and approver, what its newest revision requires in words —
+the resources and scope by title — and Approve where the dispatcher's own preflight offers it to the
+reader and they did not draft it; to its drafter it says that someone else approves it. An approved
+pack offers Assign there: the person and their contact found by name and picked
+(`assign_qualification`). `/qualification/packs/new` drafts a pack by choosing: roles in words,
+resources and scope found in the reader's own search and referenced at the revision the API reads
+for them (`GET /qualification/packs/references`), gated acts and what comes first ticked, keys
+derived from the title; the pack validator's problems are said in words, and the document is sent
+but never shown. A record whose pack closes on acceptance offers Accept, on its page, to a holder of
+the pack's acceptor role once nothing mandatory is missing, never to its person.
 
 The person's "Start Here" view is generated from the record, the pack and the evidence, never
 edited separately. As built it is not a projection of §59's closed grammar: it is a generated,
@@ -858,11 +881,24 @@ first day. There is no onboarding system besides grants and qualification.
 **People, in words.** The People page names the reader's role and what it grants, read or act, on
 which record by its title, up to which classification, and the roles it includes; the Roles page
 says the same of every role in the organization, counting a role's records where it holds more
-than three of a kind and listing them, and why each was granted, on request. It lists the invitations the reader may follow —
-their own, those they sent and those naming them as the contact — and where each stands: waiting
-to be used, working through Start Here, qualified, or expired. Inviting a person and granting a
-role stay owner-credential acts (KF-SAS-RQ-236); the page shows the owner's `kf invite` command on
-request and runs nothing. Start Here's evidence is found by searching the person's own records and
+than three of a kind and listing them, and why each was granted, on request. Every role in the
+vocabulary is listed, one with no preset as granting nothing of its own. A person whose act grant
+reaches the organization changes a role's preset on the Roles page: gives the role read or act on
+the whole organization or on one record, found by a search under their own grants and picked by
+its title, never typed as an id, and listed under that title once given, as search titles it
+(a file without its path, an extracted text after its file), up to a classification chosen in
+words; removes one of its grants; includes another role, or stops including one. Each takes a
+reason and is one of the four institutional acts of ADR 0040 decision 4 (`grant_role_scope`,
+`revoke_role_scope`, `include_role`, `exclude_role`), targeting the organization, so it applies at
+once to every holder of the role and is recorded as that person's act. A change is offered only
+where the dispatcher's own preflight of its act passes for the reader (`GET /roles/changes`),
+never to an agent, and a refusal is said in words. The Roles page said until then that only the
+owner changes a role; a preset never was the owner credential's, and no page offered its acts. The
+People page lists the
+invitations the reader may follow — their own, those they sent and those naming them as the contact — and
+where each stands: waiting to be used, working through Start Here, qualified, or expired. Inviting
+a person and assigning a role to one stay owner-credential acts (KF-SAS-RQ-236); the page shows
+the owner's `kf invite` command on request and runs nothing. Start Here's evidence is found by searching the person's own records and
 picked from what the search returns.
 
 **KF-SAS-RQ-262.** Every person SHALL be shown the same dashboard layout, each panel SHALL show

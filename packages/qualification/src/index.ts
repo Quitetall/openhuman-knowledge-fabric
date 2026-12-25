@@ -12,6 +12,7 @@ export * from './start-here.js';
 export * from './agent-guide.js';
 export * from './repository.js';
 export * from './invitation.js';
+export * from './pack-review.js';
 export {
   QUALIFICATION_ACTION_IDS,
   QUALIFICATION_EFFECTS,

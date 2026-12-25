@@ -21,7 +21,7 @@ import {
   DEFAULT_EMBEDDING_TIMEOUT_MS,
   embeddingBacklog,
   embeddingOutboxHandler,
-  requireVectorsOnlyEngine,
+  checkEngineAtStartup,
   startEmbeddingPump,
 } from './embedding.js';
 import { drainOutbox, OUTBOX_HANDLERS, type OutboxHandler } from './outbox.js';
@@ -34,7 +34,8 @@ const SWEEP_INTERVAL_MS = 60 * 60 * 1_000;
 /**
  * The retrieval engine (KF_RETRIEVAL_SOCKET), checked before the worker starts: an engine that
  * does not declare a vectors-only write path, or embeds off-host, is refused here rather than
- * handed record text later (KF-SAS-RQ-218, RQ-225).
+ * handed record text later (KF-SAS-RQ-218, RQ-225). One not reachable yet is waited for by the
+ * pump, not refused (checkEngineAtStartup).
  */
 async function retrievalEngine(): Promise<RetrievalClient | undefined> {
   const socketPath = process.env['KF_RETRIEVAL_SOCKET'];
@@ -47,7 +48,14 @@ async function retrievalEngine(): Promise<RetrievalClient | undefined> {
   // A write embeds one record's whole text, which on a CPU embedder takes seconds; the client's
   // default (two seconds, sized for a query) would abandon it mid-embedding and retry it.
   const client = new RetrievalClient({ socketPath, timeoutMs: DEFAULT_EMBEDDING_TIMEOUT_MS });
-  await requireVectorsOnlyEngine(client);
+  if ((await checkEngineAtStartup(client)) === 'not_reached') {
+    console.warn(
+      JSON.stringify({
+        level: 'warn',
+        msg: 'retrieval engine not reachable yet: records are queued for embedding, and embedded once it answers',
+      }),
+    );
+  }
   return client;
 }
 

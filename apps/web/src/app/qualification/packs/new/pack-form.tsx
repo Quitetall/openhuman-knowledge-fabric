@@ -10,64 +10,87 @@ import {
   useState,
   type ReactElement,
 } from 'react';
-import { packGesture } from './actions';
+import { roleWords } from '../../../../lib/auth/identity-label';
+import { humanize } from '../../../../lib/vocabulary';
+import { RecordPicker } from '../record-picker';
+import { findRecords, packGesture } from './actions';
 import {
+  AUTHORITY_LABELS,
+  CONSEQUENCE_LABELS,
   DRAFT_AUTHORITY_CLASSES,
   DRAFT_CLOSING,
   DRAFT_CONSEQUENCES,
+  DRAFT_FORMATS,
   DRAFT_MODES,
   DRAFT_PARTS,
   DRAFT_STAGES,
+  FORMAT_LABELS,
   MODE_LABELS,
+  PART_LABELS,
   STAGE_LABELS,
   emptyPack,
   emptyRequirement,
   packDocument,
+  packKey,
+  problemSentences,
+  removeRequirement,
+  requirementKey,
   type AcceptedByKind,
   type PackDraft,
   type RequirementDraft,
 } from './pack-model';
 import type { PackFormState } from './state';
 
+/** An approved pack a draft may include, as the API offered it. */
+export interface IncludablePart {
+  readonly ref: string;
+  readonly title: string;
+  readonly requirements: number;
+}
+
 /**
- * Drafting a qualification pack, field by field (ADR 0038; SAS §24A).
+ * Drafting a qualification pack by choosing (ADR 0038; SAS §24A).
  *
- * The person fills in the pack and its requirements; the page spells the closed
- * `kf-qualification-pack-v1` document from them and shows it. Check runs the pack validator on
- * it; Draft runs the validator again and, when it finds nothing, dispatches
- * `draft_qualification_pack`. Every choice offered is a value the document accepts; role and part
- * lists are suggestions from the API's answer, never a filter, and nothing here reads which role
- * the person holds.
+ * The person writes the words — the pack's title, each requirement's outcome and what goes wrong
+ * without it — and chooses everything else: roles from the API's list, shown in words; resources
+ * and what a requirement applies to by searching and picking, each carried at the revision the
+ * API read for it; the acts a requirement gates from those that can wait for a qualification;
+ * what comes first from the other requirements on the form. Keys are derived and are shown only
+ * under Technical details. The form spells the `kf-qualification-pack-v1` document from these and
+ * sends it; it never shows it. Check runs the pack validator; Draft runs it again and, when it
+ * finds nothing, dispatches `draft_qualification_pack`. Nothing here reads which role the person
+ * holds.
  */
 export function PackForm({
   gestureId,
   roles,
   parts,
+  gatedActs,
 }: {
   readonly gestureId: string;
   readonly roles: readonly string[];
-  readonly parts: readonly string[];
+  readonly parts: readonly IncludablePart[];
+  readonly gatedActs: readonly string[];
 }) {
   const [state, action, pending] = useActionState<PackFormState, FormData>(packGesture, {
     status: 'idle',
     gestureId,
   });
   const [draft, setDraft] = useState<PackDraft>(emptyPack);
-  const document = useMemo(() => JSON.stringify(packDocument(draft), null, 2), [draft]);
-  const rolesList = useId();
-  const partsList = useId();
+  const document = useMemo(() => JSON.stringify(packDocument(draft)), [draft]);
   const set = (patch: Partial<PackDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setRequirement = (index: number, patch: Partial<RequirementDraft>) =>
     setDraft((d) => ({
       ...d,
       requirements: d.requirements.map((r, i) => (i === index ? { ...r, ...patch } : r)),
     }));
+  const derivedKey = packKey({ ...draft, key: '' });
 
   return (
-    // noValidate: the pack validator, not the browser, says what is missing, by path and in the
-    // validator's own words; `required` still tells assistive technology which fields are.
-    // Submitted by hand rather than through `action`: React resets a form after an action, which
-    // would show every select at its first option while the draft still held the person's choice.
+    // noValidate: the pack validator, not the browser, says what is missing, in words; `required`
+    // still tells assistive technology which fields are. Submitted by hand rather than through
+    // `action`: React resets a form after an action, which would show every select at its first
+    // option while the draft still held the person's choice.
     <form
       onSubmit={(event) => {
         event.preventDefault();
@@ -80,30 +103,11 @@ export function PackForm({
       noValidate
     >
       <input type="hidden" name="document" value={document} />
-      <datalist id={rolesList}>
-        {roles.map((r) => (
-          <option key={r} value={r} />
-        ))}
-      </datalist>
-      <datalist id={partsList}>
-        {parts.map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
 
       <fieldset className="kf-pack-fieldset" data-pack-fields>
         <legend className="kf-pack-legend">The pack</legend>
         <div className="kf-pack-grid">
-          <Field label="Key" hint="Stable, lower case: aero-engineer">
-            <input
-              className="kf-control"
-              name="pack-key"
-              required
-              value={draft.key}
-              onChange={(e) => set({ key: e.target.value })}
-            />
-          </Field>
-          <Field label="Title">
+          <Field label="Title" hint="What people see it called: Sales engineer, first month">
             <input
               className="kf-control"
               name="pack-title"
@@ -112,17 +116,15 @@ export function PackForm({
               onChange={(e) => set({ title: e.target.value })}
             />
           </Field>
-          <Field label="Maintained by (role)" hint="The role that keeps this pack current">
-            <input
-              className="kf-control"
+          <Field label="Maintained by" hint="The people who keep this pack current">
+            <RoleSelect
               name="pack-owner"
-              list={rolesList}
-              required
+              roles={roles}
               value={draft.ownerRole}
-              onChange={(e) => set({ ownerRole: e.target.value })}
+              onChange={(ownerRole) => set({ ownerRole })}
             />
           </Field>
-          <Field label="Closes" hint="The pack's standing rule">
+          <Field label="A person is qualified" hint="How a person's qualification closes">
             <select
               className="kf-control"
               name="pack-closing"
@@ -132,56 +134,78 @@ export function PackForm({
               {DRAFT_CLOSING.map((c) => (
                 <option key={c} value={c}>
                   {c === 'on_evidence'
-                    ? 'On evidence: when every requirement is credited'
-                    : 'On acceptance: a named role accepts'}
+                    ? 'When every requirement is credited'
+                    : 'When someone accepts them'}
                 </option>
               ))}
             </select>
           </Field>
           {draft.closing === 'on_acceptance' ? (
-            <Field label="Accepted by (role)">
-              <input
-                className="kf-control"
+            <Field label="Accepted by" hint="Who accepts a person once nothing is missing">
+              <RoleSelect
                 name="pack-acceptor"
-                list={rolesList}
-                required
+                roles={roles}
                 value={draft.acceptorRole}
-                onChange={(e) => set({ acceptorRole: e.target.value })}
+                onChange={(acceptorRole) => set({ acceptorRole })}
               />
             </Field>
           ) : null}
         </div>
-        <p className="kf-footnote">
-          Parts compose other approved packs by key and revision, one explicit level, as
-          <code> key@revision</code>; a requirement two parts share is one requirement.
-        </p>
-        <div className="kf-pack-grid">
-          {DRAFT_PARTS.map((part) => (
-            <Field key={part} label={`${part[0]!.toUpperCase()}${part.slice(1)} parts`}>
-              <input
-                className="kf-control"
-                name={`pack-parts-${part}`}
-                list={partsList}
-                value={draft.parts[part]}
-                onChange={(e) => set({ parts: { ...draft.parts, [part]: e.target.value } })}
-              />
-            </Field>
-          ))}
-        </div>
+        {parts.length > 0 ? (
+          <fieldset className="kf-pack-choices" data-pack-parts>
+            <legend>Include what approved packs already require</legend>
+            {parts.map((part) => {
+              const chosen = draft.parts[part.ref];
+              return (
+                <div key={part.ref} className="kf-pack-choice">
+                  <label className="kf-pack-check">
+                    <input
+                      type="checkbox"
+                      checked={chosen !== undefined}
+                      onChange={(e) => {
+                        const next = { ...draft.parts };
+                        if (e.target.checked) next[part.ref] = 'common';
+                        else delete next[part.ref];
+                        set({ parts: next });
+                      }}
+                    />
+                    {part.title} ({part.requirements}{' '}
+                    {part.requirements === 1 ? 'requirement' : 'requirements'})
+                  </label>
+                  {chosen !== undefined ? (
+                    <select
+                      className="kf-control"
+                      aria-label={`${part.title}: included as`}
+                      value={chosen}
+                      onChange={(e) =>
+                        set({ parts: { ...draft.parts, [part.ref]: e.target.value } })
+                      }
+                    >
+                      {DRAFT_PARTS.map((p) => (
+                        <option key={p} value={p}>
+                          {PART_LABELS[p]}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              );
+            })}
+          </fieldset>
+        ) : null}
       </fieldset>
 
       {draft.requirements.map((requirement, index) => (
         <RequirementFields
           key={index}
+          draft={draft}
           index={index}
           requirement={requirement}
-          rolesList={rolesList}
+          roles={roles}
+          gatedActs={gatedActs}
           onChange={(patch) => setRequirement(index, patch)}
           {...(draft.requirements.length > 1
-            ? {
-                onRemove: () =>
-                  set({ requirements: draft.requirements.filter((_, i) => i !== index) }),
-              }
+            ? { onRemove: () => setDraft((d) => removeRequirement(d, index)) }
             : {})}
         />
       ))}
@@ -195,20 +219,41 @@ export function PackForm({
         </button>
       </p>
 
-      <details className="kf-pack-document">
-        <summary>The document this drafts ({draft.requirements.length} requirements)</summary>
-        <pre data-pack-document>{document}</pre>
+      <details className="kf-pack-more" data-technical>
+        <summary>Technical details</summary>
+        <p className="kf-footnote">
+          The keys the Fabric stores this pack and its requirements under. They are made from the
+          title; change one only to match a key your organization already uses.
+        </p>
+        <div className="kf-pack-grid">
+          <Field label="Pack key">
+            <input
+              className="kf-control"
+              name="pack-key"
+              value={draft.key}
+              placeholder={derivedKey}
+              onChange={(e) => set({ key: e.target.value })}
+            />
+          </Field>
+          {draft.requirements.map((r, i) => (
+            <Field key={i} label={`Requirement ${String(i + 1)} key`}>
+              <input
+                className="kf-control"
+                name={`requirement-key-${String(i)}`}
+                value={r.key}
+                placeholder={requirementKey(
+                  { ...draft, requirements: draft.requirements.map((x) => ({ ...x, key: '' })) },
+                  i,
+                )}
+                onChange={(e) => setRequirement(i, { key: e.target.value })}
+              />
+            </Field>
+          ))}
+        </div>
       </details>
 
       <div className="kf-action-controls kf-pack-actions">
-        <button
-          type="submit"
-          name="intent"
-          value="check"
-          className="kf-button"
-          disabled={pending}
-          aria-busy={pending}
-        >
+        <button type="submit" name="intent" value="check" className="kf-button" disabled={pending}>
           Check
         </button>
         <button
@@ -217,20 +262,50 @@ export function PackForm({
           value="draft"
           className="kf-button kf-button-primary"
           disabled={pending}
-          aria-busy={pending}
         >
-          {pending ? 'Working…' : 'Draft pack'}
+          {pending ? 'Working…' : 'Draft the pack'}
         </button>
       </div>
-      <Outcome state={state} />
+      <Outcome state={state} draft={draft} />
     </form>
   );
 }
 
-/**
- * A labelled control. The label names the control and nothing else; a hint describes it
- * (`aria-describedby`), so a screen reader hears "Key" and then the hint, not one run-on name.
- */
+function RoleSelect({
+  name,
+  roles,
+  value,
+  onChange,
+  id,
+  ...aria
+}: {
+  readonly name: string;
+  readonly roles: readonly string[];
+  readonly value: string;
+  readonly onChange: (role: string) => void;
+  readonly id?: string;
+  readonly 'aria-describedby'?: string;
+}) {
+  return (
+    <select
+      className="kf-control"
+      name={name}
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      {...(id === undefined ? {} : { id })}
+      {...aria}
+    >
+      <option value="">Choose…</option>
+      {roles.map((r) => (
+        <option key={r} value={r}>
+          {roleWords(r)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function Field({
   label,
   hint,
@@ -258,27 +333,38 @@ function Field({
   );
 }
 
+function toggle<T>(items: readonly T[], item: T, on: boolean): T[] {
+  return on ? [...items.filter((x) => x !== item), item] : items.filter((x) => x !== item);
+}
+
 function RequirementFields({
+  draft,
   index,
   requirement: r,
-  rolesList,
+  roles,
+  gatedActs,
   onChange,
   onRemove,
 }: {
+  readonly draft: PackDraft;
   readonly index: number;
   readonly requirement: RequirementDraft;
-  readonly rolesList: string;
+  readonly roles: readonly string[];
+  readonly gatedActs: readonly string[];
   readonly onChange: (patch: Partial<RequirementDraft>) => void;
   readonly onRemove?: () => void;
 }) {
   const n = index + 1;
+  const others = draft.requirements
+    .map((other, i) => ({ other, i }))
+    .filter(({ i }) => i !== index);
   return (
     <fieldset className="kf-pack-fieldset" data-requirement={n}>
       <legend className="kf-pack-legend">Requirement {n}</legend>
-      <Field label="What must be true" hint="The outcome, not a document to open">
+      <Field label="What must be true" hint="An outcome, in plain words">
         <textarea
           className="kf-control"
-          name={`r${n}-outcome`}
+          name={`outcome-${String(index)}`}
           rows={2}
           required
           value={r.outcome}
@@ -286,42 +372,9 @@ function RequirementFields({
         />
       </Field>
       <div className="kf-pack-grid">
-        <Field label="Key">
-          <input
-            className="kf-control"
-            name={`r${n}-key`}
-            required
-            value={r.key}
-            onChange={(e) => onChange({ key: e.target.value })}
-          />
-        </Field>
-        <Field label="Revision">
-          <input
-            className="kf-control"
-            name={`r${n}-revision`}
-            inputMode="numeric"
-            value={r.revision}
-            onChange={(e) => onChange({ revision: e.target.value })}
-          />
-        </Field>
-        <Field label="Part">
-          <select
-            className="kf-control"
-            name={`r${n}-part`}
-            value={r.part}
-            onChange={(e) => onChange({ part: e.target.value })}
-          >
-            {DRAFT_PARTS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </Field>
         <Field label="Stage">
           <select
             className="kf-control"
-            name={`r${n}-stage`}
             value={r.stage}
             onChange={(e) => onChange({ stage: e.target.value })}
           >
@@ -335,7 +388,6 @@ function RequirementFields({
         <Field label="Evidence that counts">
           <select
             className="kf-control"
-            name={`r${n}-mode`}
             value={r.evidenceMode}
             onChange={(e) => onChange({ evidenceMode: e.target.value })}
           >
@@ -349,142 +401,217 @@ function RequirementFields({
         <Field label="Accepted by">
           <select
             className="kf-control"
-            name={`r${n}-accepted-by`}
             value={r.acceptedByKind}
             onChange={(e) => onChange({ acceptedByKind: e.target.value as AcceptedByKind })}
           >
-            <option value="self">The person (acknowledgement only)</option>
-            <option value="contact">Their named contact</option>
-            <option value="role">Holders of a role</option>
+            <option value="self">The person themself</option>
+            <option value="contact">Their contact</option>
+            <option value="role">People in a role</option>
           </select>
         </Field>
         {r.acceptedByKind === 'role' ? (
-          <Field label="Accepting role">
-            <input
-              className="kf-control"
-              name={`r${n}-accepted-role`}
-              list={rolesList}
-              required
+          <Field label="Which role accepts it">
+            <RoleSelect
+              name={`accepted-role-${String(index)}`}
+              roles={roles}
               value={r.acceptedByRole}
-              onChange={(e) => onChange({ acceptedByRole: e.target.value })}
+              onChange={(acceptedByRole) => onChange({ acceptedByRole })}
             />
           </Field>
         ) : null}
+        <Field label="Whose part it is">
+          <select
+            className="kf-control"
+            value={r.part}
+            onChange={(e) => onChange({ part: e.target.value })}
+          >
+            {DRAFT_PARTS.map((p) => (
+              <option key={p} value={p}>
+                {PART_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </Field>
       </div>
       <label className="kf-pack-check">
         <input
           type="checkbox"
-          name={`r${n}-mandatory`}
           checked={r.mandatory}
           onChange={(e) => onChange({ mandatory: e.target.checked })}
-        />{' '}
-        Mandatory
+        />
+        Mandatory: a person is not qualified without it
       </label>
       <div className="kf-pack-grid">
-        <Field label="Without it, the organization is">
+        <Field label="Without it, work would be">
           <select
             className="kf-control"
-            name={`r${n}-consequence-kind`}
             value={r.consequenceKind}
             onChange={(e) => onChange({ consequenceKind: e.target.value })}
           >
             {DRAFT_CONSEQUENCES.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {CONSEQUENCE_LABELS[c]}
               </option>
             ))}
           </select>
         </Field>
-        <Field
-          label="Because"
-          hint={
-            r.mandatory
-              ? 'Required: a mandatory requirement names what it prevents'
-              : 'Optional for optional reading'
-          }
-        >
+        <Field label="Because" hint="What goes wrong if it is not true">
           <input
             className="kf-control"
-            name={`r${n}-consequence`}
+            name={`consequence-${String(index)}`}
             value={r.consequenceStatement}
             onChange={(e) => onChange({ consequenceStatement: e.target.value })}
           />
         </Field>
       </div>
-      <Field
-        label="Resources"
-        hint="One per line: record id, revision, normative | reference | learning, then a label"
-      >
-        <textarea
-          className="kf-control"
-          name={`r${n}-resources`}
-          rows={2}
-          value={r.resources}
-          placeholder={`01900000-… 3 ${DRAFT_AUTHORITY_CLASSES[0]} Group procedures index`}
-          onChange={(e) => onChange({ resources: e.target.value })}
+
+      <section className="kf-pack-choices" data-resources>
+        <h3 className="kf-pack-subhead">Resources</h3>
+        <p className="kf-footnote">
+          What the person reads, finds or uses. Find each and add it: it is referenced at the
+          revision it has now, and nothing is copied.
+        </p>
+        {r.resources.length > 0 ? (
+          <ul className="kf-pack-picked">
+            {r.resources.map((resource, ri) => (
+              <li key={resource.id} data-resource>
+                <span className="kf-pack-picked-title">
+                  {resource.title} <span className="kf-footnote">revision {resource.revision}</span>
+                </span>
+                <select
+                  className="kf-control"
+                  aria-label={`${resource.title}: how it is used`}
+                  value={resource.authorityClass}
+                  onChange={(e) =>
+                    onChange({
+                      resources: r.resources.map((x, i) =>
+                        i === ri ? { ...x, authorityClass: e.target.value } : x,
+                      ),
+                    })
+                  }
+                >
+                  {DRAFT_AUTHORITY_CLASSES.map((a) => (
+                    <option key={a} value={a}>
+                      {AUTHORITY_LABELS[a]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="kf-control"
+                  aria-label={`${resource.title}: shown as`}
+                  placeholder="Shown as (optional)"
+                  value={resource.label}
+                  onChange={(e) =>
+                    onChange({
+                      resources: r.resources.map((x, i) =>
+                        i === ri ? { ...x, label: e.target.value } : x,
+                      ),
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  className="kf-button"
+                  onClick={() => onChange({ resources: r.resources.filter((_, i) => i !== ri) })}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <RecordPicker
+          label={`Find a resource for requirement ${String(n)}`}
+          action="Add"
+          find={findRecords}
+          exclude={r.resources.map((x) => x.id)}
+          onPick={(found) =>
+            onChange({
+              resources: [
+                ...r.resources,
+                {
+                  id: found.id,
+                  title: found.title,
+                  revision: found.revision,
+                  authorityClass: 'normative',
+                  label: '',
+                },
+              ],
+            })
+          }
         />
-      </Field>
-      <details className="kf-pack-more">
-        <summary>Scope, prerequisites, gated acts, equivalents</summary>
-        <div className="kf-pack-grid">
-          <Field label="Scope object" hint="Empty: the organization">
+      </section>
+
+      <section className="kf-pack-choices" data-scope>
+        <h3 className="kf-pack-subhead">Applies to</h3>
+        {r.scope === null ? (
+          <p data-scope-chosen="organization">The whole organization</p>
+        ) : (
+          <p data-scope-chosen="record">
+            {r.scope.title}{' '}
+            <button type="button" className="kf-button" onClick={() => onChange({ scope: null })}>
+              The whole organization instead
+            </button>
+          </p>
+        )}
+        <RecordPicker
+          label={`Find what requirement ${String(n)} applies to`}
+          action="Choose"
+          find={findRecords}
+          exclude={r.scope === null ? [] : [r.scope.id]}
+          onPick={(found) => onChange({ scope: { id: found.id, title: found.title } })}
+        />
+      </section>
+
+      {others.length > 0 ? (
+        <fieldset className="kf-pack-choices" data-prerequisites>
+          <legend>Comes after</legend>
+          {others.map(({ other, i }) => (
+            <label key={i} className="kf-pack-check">
+              <input
+                type="checkbox"
+                checked={r.prerequisites.includes(i)}
+                onChange={(e) =>
+                  onChange({ prerequisites: toggle(r.prerequisites, i, e.target.checked) })
+                }
+              />
+              Requirement {i + 1}
+              {other.outcome.trim() === '' ? '' : `: ${other.outcome.trim()}`}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+
+      {gatedActs.length > 0 ? (
+        <fieldset className="kf-pack-choices" data-gates>
+          <legend>Until it is met, the person may not</legend>
+          {gatedActs.map((a) => (
+            <label key={a} className="kf-pack-check">
+              <input
+                type="checkbox"
+                checked={r.gates.includes(a)}
+                onChange={(e) => onChange({ gates: toggle(r.gates, a, e.target.checked) })}
+              />
+              {humanize(a)}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+
+      <fieldset className="kf-pack-choices" data-formats>
+        <legend>Help can be given by</legend>
+        {DRAFT_FORMATS.map((f) => (
+          <label key={f} className="kf-pack-check">
             <input
-              className="kf-control"
-              name={`r${n}-scope`}
-              value={r.scopeObject}
-              onChange={(e) => onChange({ scopeObject: e.target.value })}
+              type="checkbox"
+              checked={r.formats.includes(f)}
+              onChange={(e) => onChange({ formats: toggle(r.formats, f, e.target.checked) })}
             />
-          </Field>
-          <Field label="Changes required behaviour" hint="Declared on every revision after 1">
-            <select
-              className="kf-control"
-              name={`r${n}-impact`}
-              value={r.behaviouralImpact}
-              onChange={(e) =>
-                onChange({
-                  behaviouralImpact: e.target.value as RequirementDraft['behaviouralImpact'],
-                })
-              }
-            >
-              <option value="">Not declared</option>
-              <option value="true">Yes: it creates a gap</option>
-              <option value="false">No: wording or location only</option>
-            </select>
-          </Field>
-          <Field label="Prerequisites" hint="Requirement keys">
-            <input
-              className="kf-control"
-              name={`r${n}-prerequisites`}
-              value={r.prerequisites}
-              onChange={(e) => onChange({ prerequisites: e.target.value })}
-            />
-          </Field>
-          <Field label="Gates acts" hint="Act ids that declare requires_qualification">
-            <input
-              className="kf-control"
-              name={`r${n}-gates`}
-              value={r.gates}
-              onChange={(e) => onChange({ gates: e.target.value })}
-            />
-          </Field>
-          <Field label="Equivalent to" hint="Requirement keys whose credit counts">
-            <input
-              className="kf-control"
-              name={`r${n}-equivalent`}
-              value={r.equivalentTo}
-              onChange={(e) => onChange({ equivalentTo: e.target.value })}
-            />
-          </Field>
-          <Field label="Formats" hint="How help is given: reading, watching">
-            <input
-              className="kf-control"
-              name={`r${n}-formats`}
-              value={r.formats}
-              onChange={(e) => onChange({ formats: e.target.value })}
-            />
-          </Field>
-        </div>
-      </details>
+            {FORMAT_LABELS[f]}
+          </label>
+        ))}
+      </fieldset>
+
       {onRemove === undefined ? null : (
         <p>
           <button type="button" className="kf-button" onClick={onRemove}>
@@ -496,37 +623,48 @@ function RequirementFields({
   );
 }
 
-function Outcome({ state }: { readonly state: PackFormState }) {
+function Outcome({ state, draft }: { readonly state: PackFormState; readonly draft: PackDraft }) {
+  const sentences = state.status === 'problems' ? problemSentences(state.problems, draft) : [];
   switch (state.status) {
     case 'idle':
       return <div id="kf-pack-outcome" aria-live="polite" />;
     case 'checked':
       return (
         <p id="kf-pack-outcome" role="status" className="kf-status kf-status-success">
-          The validator finds nothing to refuse. The Fabric checks again when it is drafted, with
-          what only the record knows: roles, gated acts and resources at their revisions.
+          Nothing to fix. The Fabric checks again when it is drafted, with what only the record
+          knows: the roles, the acts and each resource at its revision.
         </p>
       );
     case 'problems':
       return (
         <section id="kf-pack-outcome" role="alert" className="kf-status kf-status-error">
           <p className="kf-pack-problem-head">
-            Not drafted: {state.problems.length}{' '}
-            {state.problems.length === 1 ? 'problem' : 'problems'}. Nothing was sent.
+            Not drafted: {sentences.length} {sentences.length === 1 ? 'thing' : 'things'} to fix.
+            Nothing was sent.
           </p>
           <ul className="kf-pack-problems">
-            {state.problems.map((p, i) => (
+            {sentences.map((p, i) => (
               <li key={i} data-problem={p.code}>
-                <code>{p.path}</code> {p.message}
+                <strong>{p.where}</strong> {p.what}
               </li>
             ))}
           </ul>
+          <details className="kf-pack-more">
+            <summary>Technical details</summary>
+            <ul className="kf-pack-problems">
+              {state.problems.map((p, i) => (
+                <li key={i}>
+                  <code>{p.path}</code> {p.message}
+                </li>
+              ))}
+            </ul>
+          </details>
         </section>
       );
     case 'refused':
       return (
         <p id="kf-pack-outcome" role="alert" className="kf-status kf-status-error">
-          Refused: {state.message}
+          Not drafted. {state.message}
         </p>
       );
     case 'drafted':
@@ -538,10 +676,12 @@ function Outcome({ state }: { readonly state: PackFormState }) {
           data-pack={state.packId}
         >
           <p>
-            {state.replayed ? 'Already drafted: this was the same gesture.' : 'Drafted.'} Pack{' '}
-            <Link href={`/objects/${encodeURIComponent(state.packId)}`}>{state.packId}</Link> is a
-            draft. Approving it is an institutional act of the person who holds that authority; it
-            is not done here, and no record is assigned it until it is approved.
+            {state.replayed ? 'Already drafted: this was the same press.' : 'Drafted.'} It is a
+            draft until another person with the authority to approve packs approves it; nobody is
+            assigned it before then.{' '}
+            <Link href={`/qualification/packs/${encodeURIComponent(state.packId)}`}>
+              Review the pack
+            </Link>
           </p>
         </section>
       );
