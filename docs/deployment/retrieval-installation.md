@@ -59,8 +59,10 @@ unit, database login, object store, nginx site or tailnet setting is read for ch
 retrieval` creates it" and "inputs only a person can supply". Two things it needs and may not
 make it names instead: `kf-api` or `kf-worker` absent (the full run creates them, and without
 their uids the startup contract is not rendered), and `kf-alert@.service` absent (the unit the
-provider, the engine and the broker route a failure to). Any other `--only` value, an empty one
-included, is refused with exit 64 before anything is read; it never falls back to the full run.
+provider, the engine and the broker route a failure to). Any `--only` value but `retrieval` and
+`mcp` (the hosted MCP server's scope, [docs/agents/mcp.md](../agents/mcp.md#on-the-host-owner)),
+an empty one or a list included, and a second `--only`, are refused with exit 64 before anything
+is read; it never falls back to the full run.
 
 Run it from `/opt/kf`, the installed release: it reads its pins and modules from the release it
 runs from, and the broker's policy and the startup contract name that release's canonical
