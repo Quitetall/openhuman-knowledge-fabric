@@ -24,6 +24,7 @@ export {
   masterRecordItems,
   masterRecordById,
   masterRecordWithholdings,
+  readPermittedSubtractions,
 } from './master-record-repository.js';
 export {
   claimMemberCount,
@@ -55,6 +56,45 @@ export {
   type OverviewSection,
   type OverviewStatement,
 } from './organization-overview.js';
+export {
+  MASTER_DOCUMENT_SUBJECTS,
+  readAssignedTo,
+  readParentCandidates,
+  readRecordWords,
+  recordWords,
+  type FieldLink,
+  type MasterDocumentSubjects,
+  type RecordField,
+  type RecordWords,
+  type RelationLink,
+  type SubjectLink,
+} from './master-document-subjects.js';
+export {
+  isExportLinkBase,
+  markdownText,
+  MASTER_DOCUMENT_EXPORT_FORMATS,
+  MasterDocumentPdfRefused,
+  PdfRenderSlots,
+  pdfSafeMarkdown,
+  renderMasterDocumentMarkdown,
+  renderMasterDocumentPdf,
+  type MasterDocumentExportFormat,
+  type MasterDocumentExportOptions,
+  type MasterDocumentPdfFailure,
+  type MasterDocumentPdfOptions,
+} from './master-document-export.js';
+export {
+  MASTER_DOCUMENT_FORMAT,
+  type CatalogueSection,
+  type CitationChange,
+  type CitationCheck,
+  type CitationNeed,
+  type MasterDocumentCitation,
+  type MasterDocumentOutline,
+  type MasterDocumentReading,
+  type OutlinePart,
+  type OutlineSubject,
+} from './master-document.js';
 export { DOCUMENT_ACTION_IDS, type DocumentActionAtoms } from './internal/action-types.js';
 export {
   EVIDENCE_KEY_NAMESPACES,

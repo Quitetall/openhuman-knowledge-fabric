@@ -179,13 +179,14 @@ Get the browser once with `pnpm --filter @kf/web exec playwright-core install ch
 **Mocked** suites serve their own OIDC provider, API and model from the test process and build and
 start this application themselves (`next build` into `.next-e2e-<pid>`, then `next start`), so
 they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `experience`,
-`gestures-capture`, `joining` (Start Here, its evidence picked from a search), `notifications`
-(the settings page, its test push and its words), `pages` (the pages held to the owner's rule, and
-Install the app with the Home Screen metadata), `people` (roles and invitations in words),
-`reader-model` (Ask on the reader's own computer, against a stand-in model on `127.0.0.1`) and
-`work-items`. `house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a
-raw id, a digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be
-reported. Build the workspace packages they import once, then run them all or one:
+`gestures-capture`, `joining` (Start Here, its evidence picked from a search), `master-document`,
+`notifications` (the settings page, its test push and its words), `pages` (the pages held to the
+owner's rule, and Install the app with the Home Screen metadata), `people` (roles and invitations
+in words), `reader-model` (Ask on the reader's own computer, against a stand-in model on
+`127.0.0.1`) and `work-items`. `house-rule` needs no build: it plants every offence
+`e2e/house-rule.mjs` refuses (a raw id, a digest, a snake_case code, an error, JSON, sideways
+scroll) and requires each to be reported. Build the workspace packages they import once, then run
+them all or one:
 
 ```sh
 pnpm --filter "@kf/web^..." build
@@ -199,19 +200,20 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite                 | opt in                    | needs                                                                                                       |
-| --------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `veracier-live`       | `KF_VERACIER_LIVE=1`      | the Véracier sample loaded                                                                                  |
-| `experience-live`     | `KF_EXPERIENCE_LIVE=1`    | the Véracier sample loaded (its role presets)                                                               |
-| `multi-org-live`      | `KF_MULTI_LIVE=1`         | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
-| `agent-live`          | `KF_AGENT_LIVE=1`         | a web application started with the in-app agent's variables (see the file's header)                         |
-| `google-sign-in-live` | `KF_GOOGLE_LIVE=1`        | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
-| `reader-model-live`   | `KF_READER_MODEL_LIVE=1`  | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
-| `capture-pdf-live`    | `KF_CAPTURE_PDF_LIVE=1`   | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                               |
-| `add-folder-live`     | `KF_ADD_FOLDER_LIVE=1`    | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
-| `record-media-live`   | `KF_RECORD_MEDIA_LIVE=1`  | the Véracier sample loaded                                                                                  |
-| `record-verify-live`  | `KF_RECORD_VERIFY_LIVE=1` | the Véracier sample loaded                                                                                  |
-| `done-when-live`      | `KF_DONE_WHEN_LIVE=1`     | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
+| suite                  | opt in                      | needs                                                                                                       |
+| ---------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `veracier-live`        | `KF_VERACIER_LIVE=1`        | the Véracier sample loaded                                                                                  |
+| `experience-live`      | `KF_EXPERIENCE_LIVE=1`      | the Véracier sample loaded (its role presets)                                                               |
+| `multi-org-live`       | `KF_MULTI_LIVE=1`           | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
+| `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header)                         |
+| `google-sign-in-live`  | `KF_GOOGLE_LIVE=1`          | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
+| `reader-model-live`    | `KF_READER_MODEL_LIVE=1`    | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
+| `capture-pdf-live`     | `KF_CAPTURE_PDF_LIVE=1`     | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                               |
+| `add-folder-live`      | `KF_ADD_FOLDER_LIVE=1`      | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
+| `record-media-live`    | `KF_RECORD_MEDIA_LIVE=1`    | the Véracier sample loaded                                                                                  |
+| `record-verify-live`   | `KF_RECORD_VERIFY_LIVE=1`   | the Véracier sample loaded                                                                                  |
+| `done-when-live`       | `KF_DONE_WHEN_LIVE=1`       | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
+| `master-document-live` | `KF_MASTER_DOCUMENT_LIVE=1` | the Véracier sample loaded; it files one work list and item as the CEO                                      |
 
 `done-when-live` also connects a phone on the notification settings page, and the test push it sends
 must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`
@@ -273,7 +275,8 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
 `experience-live`, `multi-org-live`, `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `reader-model-live`, `capture-pdf-live`,
-`add-folder-live`, `record-media-live` and `record-verify-live`; on failure it uploads the stack's logs as the
+`add-folder-live`, `record-media-live` and `record-verify-live`, then `master-document-live` in a
+run of its own, since it writes; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does

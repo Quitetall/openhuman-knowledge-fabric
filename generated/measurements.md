@@ -30,9 +30,9 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | action types | 198 | declared in `ontology/action-types.yaml` |
 | object types | 45 | declared in `ontology/object-types.yaml` |
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
-| decision records | 46 | atoms under `docs/decisions/atoms/` — 35 accepted, 9 proposed, 2 superseded |
+| decision records | 47 | atoms under `docs/decisions/atoms/` — 35 accepted, 10 proposed, 2 superseded |
 | architecture requirements | 210 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 432 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| test files | 436 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 

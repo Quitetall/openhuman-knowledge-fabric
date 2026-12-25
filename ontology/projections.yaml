@@ -201,3 +201,107 @@ projection_definitions:
     remainder: { id: other, title: Other records }
     sort: [object_type, title, object_id]
     budgets: { max_members: 20000, max_runtime_ms: 2000 }
+
+  # The master document's parts (KF-ADR-0045). The master document is the reader's scope
+  # compiled, read as one controlled document: the company, then each product, then each
+  # project, and under each the same parts in this order — what the subject is for, where it
+  # stands now, then requirements, design and decisions, risks, verification, open issues,
+  # documents and people. Which subject a record belongs under is the outline's placement, read
+  # from the typed fields and relations that say what a record is part of (packages/documents,
+  # master-document-subjects.ts); this definition says only which part a record of each type
+  # reads in. Every subject is evaluated over its own members by the one engine, so each has
+  # this remainder and nothing silently leaves the document. No filter: the outline is the whole
+  # corpus. Above the member budget the document is refused as an outline, not truncated, and is
+  # read as a catalogue by type instead (ADR 0014).
+  - id: master_document
+    title: Master document
+    version: 1
+    anchor: person
+    parameters: []
+    sections:
+      - {
+          id: purpose,
+          title: Purpose,
+          select: all,
+          filter:
+            {
+              object_types:
+                [organization, organization_overview, product_system, initiative_project],
+            },
+        }
+      - {
+          id: current_state,
+          title: Current state,
+          select: all,
+          filter:
+            {
+              object_types:
+                [
+                  milestone,
+                  work_package,
+                  work_order,
+                  work_order_amendment,
+                  work_execution,
+                  deliverable,
+                  acceptance_record,
+                  release,
+                  baseline,
+                  engagement,
+                ],
+            },
+        }
+      - {
+          id: requirements,
+          title: Requirements,
+          select: all,
+          filter: { object_types: [requirement] },
+        }
+      - {
+          id: design,
+          title: Design and decisions,
+          select: all,
+          filter:
+            {
+              object_types:
+                [
+                  decision_record,
+                  change_record,
+                  configuration_item,
+                  interface_contract,
+                  physical_binding,
+                ],
+            },
+        }
+      - { id: risks, title: Risks, select: all, filter: { object_types: [risk, risk_control] } }
+      - {
+          id: verification,
+          title: Verification,
+          select: all,
+          filter: { object_types: [test, test_definition, test_execution] },
+        }
+      - {
+          id: open_issues,
+          title: Open issues,
+          select: all,
+          filter:
+            { object_types: [work_list, work_item, nonconformity, capa, complaint, observation] },
+        }
+      - {
+          id: documents,
+          title: Documents,
+          select: all,
+          filter:
+            {
+              object_types:
+                [controlled_document, document_composition, authored_fragment, artifact],
+            },
+        }
+      - {
+          id: people,
+          title: People,
+          select: all,
+          filter: { object_types: [person, role_assignment] },
+        }
+    remainder: { id: other, title: Other records }
+    sort: [object_type, title, object_id]
+    budgets: { max_members: 10000, max_runtime_ms: 5000 }
