@@ -4,6 +4,7 @@ import { ApiError, getSearchResults, type SearchResponse } from '../../lib/api';
 import { webCaller } from '../../lib/session';
 import { SearchResults } from './search-results';
 import { MeaningSwitch } from '../components/meaning-switch';
+import { KIND_CHOICES, stateChoices } from './filters';
 import {
   parseSearchPageParams,
   searchByMeaning,
@@ -31,7 +32,7 @@ export default async function SearchPage({
     } catch (error: unknown) {
       loadError =
         error instanceof ApiError && error.status === 400
-          ? 'Those filters were not accepted. A kind or state is one word, like controlled_document.'
+          ? 'Those filters were not accepted. Choose another kind or state, or clear them.'
           : 'Search isn’t working right now. Try again in a minute.';
     }
   }
@@ -72,25 +73,35 @@ export default async function SearchPage({
           <div className="kf-responsive-grid">
             <label>
               <span>Kind of record</span>
-              <input
+              <select
                 name="objectType"
-                maxLength={64}
-                pattern="[a-z][a-z0-9_]*"
                 defaultValue={request?.objectTypes?.[0] ?? ''}
-                placeholder="for example controlled_document"
                 className="kf-control"
-              />
+                data-filter="kind"
+              >
+                <option value="">Any kind</option>
+                {KIND_CHOICES.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               <span>State</span>
-              <input
+              <select
                 name="lifecycleState"
-                maxLength={64}
-                pattern="[a-z][a-z0-9_]*"
                 defaultValue={request?.lifecycleStates?.[0] ?? ''}
-                placeholder="for example effective"
                 className="kf-control"
-              />
+                data-filter="state"
+              >
+                <option value="">Any state</option>
+                {stateChoices(request?.objectTypes, request?.lifecycleStates).map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
           <label className="kf-filter-limit">

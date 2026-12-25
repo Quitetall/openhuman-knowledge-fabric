@@ -1669,34 +1669,40 @@ test(
       );
       assert.equal(await page.getByText('What is built').count(), 0);
       await page.goto(`${webOrigin}/status`);
+      // The status page answers in words from the live readiness (status/host-state.ts), and
+      // lists every check by its plain name only on request.
       await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'What is built' }).waitFor(),
+        page.getByRole('heading', { name: 'Service status', level: 1 }).waitFor(),
       );
-      await assert.doesNotReject(() =>
-        page.getByText(/Proposing changes to controlled documents.*built/i).waitFor(),
+      assert.equal(
+        await page.locator('[data-host-facts] [data-fact="working"]').getAttribute('data-verdict'),
+        'good',
       );
-      await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'Service checks' }).waitFor(),
-      );
-      await assert.doesNotReject(() => page.getByText(/fixture_runtime.*passed/i).waitFor());
-      await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'Record-keeping checks' }).waitFor(),
-      );
-      // Named twice on purpose: once in the plain summary, once in its panel with the detail.
+      await page.locator('[data-every-check] > summary').click();
       await assert.doesNotReject(() =>
         page
-          .getByRole('region', { name: 'Record-keeping checks' })
-          .getByText(/fixture_checkpoint.*failed/i)
+          .getByRole('region', { name: 'Keeping the service running' })
+          .getByText(/Fixture runtime — passed/)
+          .waitFor(),
+      );
+      // Named twice on purpose: once in the plain summary, once in its panel.
+      await assert.doesNotReject(() =>
+        page
+          .getByRole('region', { name: 'Keeping the record trustworthy' })
+          .getByText(/Fixture checkpoint — failed/)
           .waitFor(),
       );
       await assert.doesNotReject(() =>
         page
           .getByRole('status')
-          .getByText(/fixture_checkpoint — failed/)
+          .getByText(/Fixture checkpoint — failed/)
           .waitFor(),
       );
+      // Signed out, what a check measured is not shown, and no check is named by its id.
+      assert.equal(await page.getByText('Controlled browser fixture').count(), 0);
+      assert.equal(await page.getByText(/fixture_runtime|fixture_checkpoint/).count(), 0);
       await assert.doesNotReject(() =>
-        page.getByText(/approvals and releases are on hold\./i).waitFor(),
+        page.getByText(/approvals and releases stay on hold:/i).waitFor(),
       );
       // Institutional failures never turn the service verdict into "unknown" or "down".
       await assert.doesNotReject(() =>
@@ -1704,15 +1710,21 @@ test(
       );
       readinessMode = 'failed';
       await page.reload();
-      await assert.doesNotReject(() => page.getByText(/fixture_runtime.*failed/i).waitFor());
+      assert.equal(
+        await page.locator('[data-host-facts] [data-fact="working"]').getAttribute('data-verdict'),
+        'bad',
+      );
+      await page.locator('[data-every-check] > summary').click();
+      await assert.doesNotReject(() => page.getByText(/Fixture runtime — failed/).waitFor());
       await assert.doesNotReject(() =>
-        page.getByText(/the service is not working properly\./).waitFor(),
+        page.getByText(/The service is not working properly\./).waitFor(),
       );
       readinessMode = 'malformed';
       await page.reload();
       await assert.doesNotReject(() => page.getByText(/We could not check right now\./i).waitFor());
-      await assert.doesNotReject(() =>
-        page.getByRole('heading', { name: 'Still to do before formal use' }).waitFor(),
+      assert.equal(
+        await page.locator('[data-host-facts] [data-fact="working"]').getAttribute('data-verdict'),
+        'unknown',
       );
       const signedOutCookies = await context.cookies(webOrigin);
       assert.equal(

@@ -179,9 +179,13 @@ Get the browser once with `pnpm --filter @kf/web exec playwright-core install ch
 **Mocked** suites serve their own OIDC provider, API and model from the test process and build and
 start this application themselves (`next build` into `.next-e2e-<pid>`, then `next start`), so
 they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `experience`,
-`gestures-capture`, `joining`, `reader-model` (Ask on the reader's own computer, against a
-stand-in model on `127.0.0.1`) and `work-items`. Build the workspace packages they import once, then
-run them all or one:
+`gestures-capture`, `joining` (Start Here, its evidence picked from a search), `notifications`
+(the settings page, its test push and its words), `pages` (the pages held to the owner's rule, and
+Install the app with the Home Screen metadata), `people` (roles and invitations in words),
+`reader-model` (Ask on the reader's own computer, against a stand-in model on `127.0.0.1`) and
+`work-items`. `house-rule` needs no build: it plants every offence `e2e/house-rule.mjs` refuses (a
+raw id, a digest, a snake_case code, an error, JSON, sideways scroll) and requires each to be
+reported. Build the workspace packages they import once, then run them all or one:
 
 ```sh
 pnpm --filter "@kf/web^..." build
@@ -207,6 +211,14 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `add-folder-live`     | `KF_ADD_FOLDER_LIVE=1`    | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
 | `record-media-live`   | `KF_RECORD_MEDIA_LIVE=1`  | the Véracier sample loaded                                                                                  |
 | `record-verify-live`  | `KF_RECORD_VERIFY_LIVE=1` | the Véracier sample loaded                                                                                  |
+| `done-when-live`      | `KF_DONE_WHEN_LIVE=1`     | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
+
+`done-when-live` also connects a phone on the notification settings page, and the test push it sends
+must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`
+(`KF_DONE_WHEN_NTFY_PORT`). Start the stack with the API given a notifier public key and that server:
+`KF_NOTIFY_DESTINATION_PUBLIC_KEY=<any X25519 public key, base64url>` and
+`KF_NOTIFY_PUSH_SERVERS=http://127.0.0.1:18990` in the environment of `stack.sh up` (no notifier
+runs, so the private half need not be kept).
 
 `record-media` (mocked) and `record-media-live` (`KF_RECORD_MEDIA_LIVE=1`, the Véracier sample
 loaded) check that a photo shows and a voice note plays on its record at phone width; the live one

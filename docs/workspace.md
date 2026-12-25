@@ -134,6 +134,41 @@ window: it works only while the server is reachable, every page is fetched and a
 in a browser tab, and nothing — no page, no record — is kept on the PC for offline use. The
 manifest is `apps/web/src/app/manifest.ts`; there is deliberately no service worker.
 
+## Use it on an iPhone
+
+1. Open your Knowledge Fabric address in Safari (other iPhone browsers cannot add it).
+2. Tap **Share** (under **…** on newer iPhones), then **Add to Home Screen**. Leave **Open as Web
+   App** on if it is offered, and tap **Add**.
+3. Open it from the Home Screen icon and sign in there: the app keeps its own sign-in, apart from
+   Safari's.
+
+The web application gives Safari the 180-pixel touch icon, the app's title and the ordinary
+status bar (`appleWebApp` in `apps/web/src/app/layout.tsx`); **Install the app**
+(`/help/install`, in the **More** menu, open to anyone) says the same for both devices.
+
+### Signing in from the iPhone app
+
+Not proven (SAS §100.84). On the host the identity provider answers on another port (`:8444`),
+which is another origin and so outside the installed app's scope. iOS opens such a page in a
+Safari sheet over the app, and a Home Screen app keeps its cookies apart from Safari's (WWDC23
+session 10120). Whether the return to `/auth/callback` closes the sheet and arrives in the app
+with the state cookie set at `/auth/login` is undocumented; one public report has it arrive
+without. Serving the identity provider under the web origin (`https://HOST/realms/…` through the
+reverse proxy) removes the question. Until then, check on a phone:
+
+1. Start clean: delete the Home Screen app, clear Safari's website data, then add the app again.
+2. Sign in from the app. Note whether the sign-in page opens in a sheet over the app (a **Done**
+   button) or in Safari itself, and where you land after signing in: the app, the sheet, or
+   Safari.
+3. If you land signed in, in the app, close it from the app switcher and open it again: you
+   should still be signed in. Repeat after restarting the phone.
+4. If you land on the sign-in page again, or on an error, the state cookie did not come back:
+   that is §100.84, and the fix is the same-origin identity provider.
+5. Tap **Done** in the middle of signing in, then sign in again: it should work the second time.
+6. Repeat on each iOS version in use (17, 18, 26), and once with Safari already signed in, to see
+   whether the app picked up Safari's cookies when it was added (iOS 17.2 and later copy them
+   once).
+
 ## What it is not
 
 Not a hosted service, not multi-user beyond the people you invite on this computer, and not
