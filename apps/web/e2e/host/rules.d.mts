@@ -48,6 +48,7 @@ export interface RunnerValues {
   out?: string | undefined;
   release?: string | undefined;
   only?: string | undefined;
+  issuer?: string | undefined;
   list?: boolean | undefined;
   enrol?: boolean | undefined;
 }
@@ -60,7 +61,7 @@ export function scrubAll(secrets: readonly string[], text: unknown): string;
 export function photoRefusal(seen: {
   readonly url: string;
   readonly web: string;
-  readonly text: string;
+  readonly text: string | null;
   readonly secrets: readonly string[];
 }): string | null;
 export const MASKED_FIELDS: string;
@@ -98,3 +99,17 @@ export function receiptDocuments(
   },
   secrets: readonly string[],
 ): { json: string; readme: string };
+export function issuerOrigin(raw: string | undefined, web: string): string | undefined;
+export interface SignInPlace {
+  readonly web: string;
+  readonly loopback: boolean;
+  readonly loopbackOnly: boolean;
+  readonly issuer: string | undefined;
+}
+export function signInRefusal(url: string, where: SignInPlace): string | null;
+export function guardedFill(
+  page: { url(): string; locator(selector: string): { fill(value: string): Promise<unknown> } },
+  selector: string,
+  value: string,
+  where: SignInPlace,
+): Promise<void>;

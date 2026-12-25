@@ -9,7 +9,8 @@
  *       KF_RECEIPTS_REVIEWER_USERNAME,KF_RECEIPTS_REVIEWER_PASSWORD,KF_RECEIPTS_REVIEWER_TOTP_SECRET -- \
  *     env KF_RECEIPTS_READER_MODEL_PORT=1234 \
  *     node apps/web/e2e/host/receipts.mjs --web https://kf-vps-1.taildf1017.ts.net \
- *       --out <dir> --release <release id> [--only step,step] [--list] [--enrol]
+ *       --out <dir> --release <release id> [--issuer <origin or port>] [--only step,step]
+ *       [--list] [--enrol]
  *
  * Two members, both ordinary invited members (`kf invite`) signing in the way a person does
  * (password, one-time code, Remember me):
@@ -34,6 +35,9 @@
  * `--web` is the host's https origin; plain http is accepted only for a fixture stack on
  * localhost, which is also the only place the one-time code may be absent. Each option is given
  * once. KF_RECEIPTS_LOOPBACK_ONLY=1 (set by fixture.mjs) refuses any origin but localhost.
+ * Before each password or code is typed, the page's own origin is checked: localhost for a
+ * fixture stack; for a deployed host, the host itself or the sign-in declared with `--issuer`
+ * (an https origin, or a port on the host's name). A redirect anywhere else is refused.
  *
  * Exit 0 when every selected step passed, 1 when any failed, 3 when none failed but some were
  * skipped (each skip and its reason is in the receipt), 2 when the run could not start.
@@ -51,6 +55,8 @@ import {
   ACCOUNTS,
   accountFromEnv,
   exitCode,
+  guardedFill,
+  issuerOrigin,
   makeScrub,
   outcomeOf,
   parseRunnerArgs,
@@ -59,6 +65,7 @@ import {
   releaseId,
   screenshotOptions,
   secretsFromEnv,
+  signInRefusal,
   skip,
   webOrigin,
 } from './rules.mjs';
@@ -101,8 +108,21 @@ try {
   refuse(error.message);
 }
 // fixture.mjs hands a fixture stack's persona passwords over; they never leave this computer.
-if (process.env.KF_RECEIPTS_LOOPBACK_ONLY === '1' && !LOOPBACK)
+const LOOPBACK_ONLY = process.env.KF_RECEIPTS_LOOPBACK_ONLY === '1';
+if (LOOPBACK_ONLY && !LOOPBACK)
   refuse('these are a fixture stack’s accounts: --web must be on localhost');
+/** Where a password or code may be typed (signInRefusal): checked before every keystroke. */
+let SIGN_IN;
+try {
+  SIGN_IN = {
+    web: WEB,
+    loopback: LOOPBACK,
+    loopbackOnly: LOOPBACK_ONLY,
+    issuer: issuerOrigin(values.issuer, WEB),
+  };
+} catch (error) {
+  refuse(error.message);
+}
 if (values.out === undefined) refuse('--out names the receipts directory');
 let RELEASE;
 try {
@@ -144,6 +164,8 @@ const ENV = {
 
 /** Keycloak's TOTP setup, on a first sign-in: read the key it shows, keep it, answer with it. */
 async function enrol(page, which, lastCode) {
+  const refusal = signInRefusal(page.url(), SIGN_IN);
+  if (refusal !== null) throw new Error(refusal);
   await page.locator('#mode-manual, a:has-text("Unable to scan")').first().click();
   const shown = (await page.locator('#kc-totp-secret-key').innerText()).trim();
   SECRETS.unshift(shown, shown.replace(/\s/g, ''));
@@ -154,9 +176,9 @@ async function enrol(page, which, lastCode) {
   });
   if (kept.status !== 0)
     throw new Error('the secrets store did not keep the new one-time code key');
-  await page.locator('#totp').fill(await freshCode(shown, lastCode));
+  await guardedFill(page, '#totp', await freshCode(shown, lastCode), SIGN_IN);
   if ((await page.locator('#userLabel').count()) > 0) {
-    await page.locator('#userLabel').fill('receipts runner');
+    await guardedFill(page, '#userLabel', 'receipts runner', SIGN_IN);
   }
   await page.locator('#saveTOTPBtn, input[type="submit"], button[type="submit"]').first().click();
 }
@@ -173,8 +195,8 @@ async function signIn(browser, which, account) {
   const page = await context.newPage();
   await page.goto(`${WEB}/`);
   if (!page.url().startsWith(WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
-    await page.locator('#username').fill(account.username);
-    await page.locator('#password').fill(account.password);
+    await guardedFill(page, '#username', account.username, SIGN_IN);
+    await guardedFill(page, '#password', account.password, SIGN_IN);
     const remember = page.locator('#rememberMe');
     if ((await remember.count()) > 0) await remember.check();
     await page.locator('#kc-login').click();
@@ -186,7 +208,7 @@ async function signIn(browser, which, account) {
     } else if ((await page.locator('#otp').count()) > 0) {
       if (account.totpSecret === '')
         throw new Error(`Keycloak asks the ${which} for a code and no key is in the store`);
-      await page.locator('#otp').fill(await freshCode(account.totpSecret, lastCode));
+      await guardedFill(page, '#otp', await freshCode(account.totpSecret, lastCode), SIGN_IN);
       await page.locator('#kc-login').click();
     }
   }
@@ -212,10 +234,11 @@ async function shot(page, name) {
   const refusal = photoRefusal({
     url: page.url(),
     web: WEB,
+    // Text that cannot be read is null, and a page not known to be clean is not photographed.
     text: await page
       .locator('body')
       .innerText({ timeout: 10_000 })
-      .catch(() => ''),
+      .catch(() => null),
     secrets: SECRETS,
   });
   if (refusal !== null) throw new Error(refusal);

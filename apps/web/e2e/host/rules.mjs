@@ -16,6 +16,7 @@ export const RUNNER_OPTIONS = {
   out: { type: 'string' },
   release: { type: 'string' },
   only: { type: 'string' },
+  issuer: { type: 'string' },
   list: { type: 'boolean', default: false },
   enrol: { type: 'boolean', default: false },
 };
@@ -146,7 +147,8 @@ export function scrubAll(secrets, text) {
 
 /**
  * Why a page may not be photographed, or null when it may: a page outside the application (a
- * sign-in page is the one place a password is typed), or one whose visible text holds a secret.
+ * sign-in page is the one place a password is typed), one whose visible text holds a secret, or
+ * one whose text could not be read (`text` null).
  */
 export function photoRefusal({ url, web, text, secrets }) {
   let parsed;
@@ -157,6 +159,10 @@ export function photoRefusal({ url, web, text, secrets }) {
   }
   if (parsed.origin !== web || parsed.pathname.startsWith('/auth/')) {
     return 'refused to photograph a page outside the application';
+  }
+  // A page whose text could not be read is not known to be clean: it is not photographed.
+  if (text === null || text === undefined) {
+    return 'refused to photograph a page whose text could not be read';
   }
   if (secrets.some((secret) => String(text).includes(secret))) {
     return 'refused to photograph a page that shows a secret';
@@ -223,6 +229,59 @@ export function receiptDocuments(run, secrets) {
     json: scrubAll(secrets, `${JSON.stringify(receipt, null, 2)}\n`),
     readme: scrubAll(secrets, readme),
   };
+}
+
+/**
+ * The origin of the host's sign-in (Keycloak), from `--issuer`: an https origin, or a port on the
+ * host's own name (`--issuer 8444` with `--web https://kf.example` is https://kf.example:8444).
+ * Undefined when none is given: then only the host's own origin, or localhost for a fixture
+ * stack, may ask for a password.
+ */
+export function issuerOrigin(raw, web) {
+  if (raw === undefined || raw === '') return undefined;
+  if (/^\d{1,5}$/.test(raw)) {
+    const host = new URL(web);
+    return `${host.protocol}//${host.hostname}:${raw}`;
+  }
+  const origin = String(raw).replace(/\/$/, '');
+  if (/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(origin)) return origin;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
+  throw new Error('--issuer must be an https origin, or a port on the host’s own name');
+}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+/**
+ * Why a password or one-time code may not be typed on `url`, or null when it may. On this
+ * computer (a loopback `--web`, or KF_RECEIPTS_LOOPBACK_ONLY) only localhost may ask; for a
+ * deployed host, only the host's own origin or its declared `--issuer`. Whatever the redirect
+ * says, nothing secret is typed anywhere else.
+ */
+export function signInRefusal(url, { web, loopback, loopbackOnly, issuer }) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'refused to sign in on a page with no address';
+  }
+  if (loopback || loopbackOnly) {
+    if (LOCAL_HOSTS.has(parsed.hostname) && /^https?:$/.test(parsed.protocol)) return null;
+    return `refused to sign in on ${parsed.origin}: only localhost may ask for a fixture account`;
+  }
+  if (parsed.protocol === 'https:' && (parsed.origin === web || parsed.origin === issuer)) {
+    return null;
+  }
+  return (
+    `refused to sign in on ${parsed.origin}: it is neither the host nor its declared sign-in ` +
+    '(--issuer)'
+  );
+}
+
+/** Types `value` into `selector` only when the page is a sign-in the run may use (signInRefusal). */
+export async function guardedFill(page, selector, value, where) {
+  const refusal = signInRefusal(page.url(), where);
+  if (refusal !== null) throw new Error(refusal);
+  await page.locator(selector).fill(value);
 }
 
 /**

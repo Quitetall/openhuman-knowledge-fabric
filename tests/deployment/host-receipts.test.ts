@@ -30,6 +30,8 @@ import {
 import {
   askVerdict,
   exitCode,
+  guardedFill,
+  issuerOrigin,
   makeScrub,
   meaningVerdict,
   MASKED_FIELDS,
@@ -43,10 +45,11 @@ import {
   runnerArgs,
   screenshotOptions,
   secretsFromEnv,
+  signInRefusal,
   Skip,
   webOrigin,
 } from '../../apps/web/e2e/host/rules.mjs';
-import { offenders, PENDING, STEPS } from '../../apps/web/e2e/host/steps.mjs';
+import { offenders, PENDING, STEPS, testPush } from '../../apps/web/e2e/host/steps.mjs';
 import { base32Decode, freshCode, hotp, totp } from '../../apps/web/e2e/host/totp.mjs';
 
 const ROOT = join(__dirname, '..', '..');
@@ -404,11 +407,16 @@ describe('skipped is never passed', () => {
       expect(gap.reason).not.toBe('');
     }
     expect(PENDING.map((gap) => gap.id)).toEqual(
-      expect.arrayContaining(['master-document', 'hosted-mcp', 'people']),
+      expect.arrayContaining(['hosted-mcp', 'qualification', 'people-invite']),
     );
     const runner = join(ROOT, 'apps/web/e2e/host/receipts.mjs');
     const listed = spawnSync(process.execPath, [runner, '--list'], { encoding: 'utf8' });
-    expect(listed.stdout).toContain('(master-document)\tMaster document\tnot in this release');
+    expect(listed.stdout).toContain(
+      '(hosted-mcp)\tAgents over MCP with an in-app token\tnot in this release',
+    );
+    // A feature in this release has its step, not a gap.
+    for (const id of ['master-document', 'people', 'notifications', 'install-iphone'])
+      expect(ids.has(id), id).toBe(true);
     const refused = spawnSync(
       process.execPath,
       [
@@ -607,19 +615,231 @@ describe('a ntfy topic is a secret', () => {
   });
 
   it('is cleared from its field before the step can be photographed or fail', () => {
+    // The step types the address only through testPush, whose order is tested with a stand-in
+    // page below (typed, sent, cleared, then photographed; disconnected whatever happened).
     const source = readFileSync(join(ROOT, 'apps/web/e2e/host/steps.mjs'), 'utf8');
     const step = source.slice(source.indexOf("id: 'notifications'"));
-    const typed = step.indexOf('address.fill(env.ntfyUrl)');
-    const cleared = step.indexOf("await address.fill('')");
-    const finallyAt = step.indexOf('} finally {');
-    expect(typed).toBeGreaterThan(0);
-    expect(step.lastIndexOf('try {', typed)).toBeGreaterThan(0);
-    expect(finallyAt).toBeGreaterThan(typed);
-    expect(cleared).toBeGreaterThan(finallyAt);
-    // No screenshot between typing the address and clearing it.
-    expect(step.slice(typed, cleared)).not.toContain('shot(');
+    expect(step.slice(0, step.indexOf('\n  },'))).toContain('await testPush(page, {');
+    expect(source.match(/ntfyUrl|address\.fill|field\.fill\(address\)/g)?.sort()).toEqual([
+      'field.fill(address)',
+      'ntfyUrl',
+      'ntfyUrl',
+    ]);
     const runnerSource = readFileSync(join(ROOT, 'apps/web/e2e/host/receipts.mjs'), 'utf8');
     expect(runnerSource).toContain('page.screenshot(screenshotOptions(');
     expect(runnerSource.match(/page\.screenshot\(/g)).toHaveLength(1);
+  });
+});
+
+describe('a page not known to be clean is not photographed', () => {
+  it('refuses a page whose text could not be read', () => {
+    const web = 'https://kf.example';
+    expect(photoRefusal({ url: `${web}/`, web, text: null, secrets: ['a-secret'] })).toBe(
+      'refused to photograph a page whose text could not be read',
+    );
+    expect(photoRefusal({ url: `${web}/`, web, text: '', secrets: ['a-secret'] })).toBeNull();
+    const runner = readFileSync(join(ROOT, 'apps/web/e2e/host/receipts.mjs'), 'utf8');
+    expect(runner).toMatch(/\.innerText\(\{ timeout: 10_000 \}\)\s*\.catch\(\(\) => null\)/);
+  });
+});
+
+describe('a password or code is typed only where the run may sign in', () => {
+  const deployed = {
+    web: 'https://kf-vps-1.example.ts.net',
+    loopback: false,
+    loopbackOnly: false,
+    issuer: 'https://kf-vps-1.example.ts.net:8444',
+  };
+  const fixture = {
+    web: 'http://localhost:3650',
+    loopback: true,
+    loopbackOnly: true,
+    issuer: undefined,
+  };
+
+  it('reads --issuer as an https origin or a port on the host’s name', () => {
+    expect(issuerOrigin(undefined, deployed.web)).toBeUndefined();
+    expect(issuerOrigin('8444', deployed.web)).toBe('https://kf-vps-1.example.ts.net:8444');
+    expect(issuerOrigin('https://id.example/', deployed.web)).toBe('https://id.example');
+    for (const bad of ['http://id.example', 'id.example', 'https://id.example/realms/x'])
+      expect(() => issuerOrigin(bad, deployed.web)).toThrow(/--issuer/);
+  });
+
+  it('accepts the host and its declared sign-in, and refuses every other origin', () => {
+    expect(signInRefusal(`${deployed.web}/auth/login`, deployed)).toBeNull();
+    expect(
+      signInRefusal('https://kf-vps-1.example.ts.net:8444/realms/kf/login', deployed),
+    ).toBeNull();
+    for (const elsewhere of [
+      'https://kf-vps-1.example.ts.net:8445/realms/kf/login',
+      'https://evil.example/realms/kf/login',
+      'http://kf-vps-1.example.ts.net/auth/login',
+      'http://localhost:18650/realms/kf/login',
+      'not a url',
+    ])
+      expect(signInRefusal(elsewhere, deployed), elsewhere).toMatch(/^refused to sign in/);
+    expect(
+      signInRefusal('https://kf-vps-1.example.ts.net:8444/x', { ...deployed, issuer: undefined }),
+    ).toMatch(/^refused/);
+  });
+
+  it('on a fixture stack, accepts localhost only, whatever the issuer says', () => {
+    expect(signInRefusal('http://localhost:18650/realms/kf/login', fixture)).toBeNull();
+    expect(signInRefusal('http://127.0.0.1:18650/realms/kf/login', fixture)).toBeNull();
+    expect(
+      signInRefusal('https://kf-vps-1.example.ts.net:8444/realms/kf/login', {
+        ...fixture,
+        issuer: 'https://kf-vps-1.example.ts.net:8444',
+      }),
+    ).toMatch(/only localhost/);
+    // The flag alone holds, even if --web were not on localhost.
+    expect(
+      signInRefusal(`${deployed.web}/auth/login`, { ...deployed, loopbackOnly: true }),
+    ).toMatch(/only localhost/);
+  });
+
+  it('checks the page’s own address before it types, and types nothing when refused', async () => {
+    const typed: string[] = [];
+    const page = (url: string) => ({
+      url: () => url,
+      locator: (selector: string) => ({
+        fill: async (value: string) => {
+          typed.push(`${selector}=${value}`);
+        },
+      }),
+    });
+    await expect(
+      guardedFill(page('https://evil.example/login'), '#password', 'pw-secret', deployed),
+    ).rejects.toThrow('refused to sign in on https://evil.example');
+    expect(typed).toEqual([]);
+    await guardedFill(page(`${deployed.web}/auth/login`), '#password', 'pw-secret', deployed);
+    expect(typed).toEqual(['#password=pw-secret']);
+    // The runner types nothing any other way.
+    const runner = readFileSync(join(ROOT, 'apps/web/e2e/host/receipts.mjs'), 'utf8');
+    expect(runner).not.toMatch(/\.fill\(/);
+    for (const selector of ['#username', '#password', '#otp', '#totp'])
+      expect(runner).toContain(`guardedFill(page, '${selector}'`);
+  });
+
+  it('runner: refuses an --issuer that is not an https origin or a port', () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        join(ROOT, 'apps/web/e2e/host/receipts.mjs'),
+        ...['--web', 'https://kf.example', '--issuer', 'http://id.example'],
+        ...['--out', '/nonexistent', '--release', 'r', '--only', 'nope'],
+      ],
+      {
+        env: {
+          PATH: '',
+          KF_RECEIPTS_USERNAME: 'a',
+          KF_RECEIPTS_PASSWORD: 'long-password',
+          KF_RECEIPTS_TOTP_SECRET: RFC_SEED_BASE32,
+        },
+        encoding: 'utf8',
+      },
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('--issuer must be');
+  });
+});
+
+describe('the test push never leaves a phone connected', () => {
+  const web = 'https://kf.example';
+  const address = 'https://ntfy.example/kf-receipts-topic-0b5e';
+  /** A stand-in for the notifications page: what the server would do with each click. */
+  const settings = (scenario: {
+    connect: 'connected' | 'hangs' | 'shows-address';
+    disconnects: boolean;
+  }) => {
+    const log: string[] = [];
+    const notes: string[] = [];
+    let url = `${web}/settings/notifications`;
+    let phone = 'none';
+    let field = '';
+    const page = {
+      url: () => url,
+      goto: async (to: string) => {
+        log.push(`load ${new URL(to).pathname}`);
+        url = to;
+      },
+      locator: (selector: string) => ({
+        getAttribute: async () => (selector === '[data-phone]' ? phone : null),
+        locator: () => ({ click: async () => log.push('open the steps') }),
+        innerText: async () =>
+          scenario.connect === 'shows-address' ? `Sent to ${address}` : 'Your phone is connected.',
+      }),
+      getByLabel: () => ({
+        fill: async (value: string) => {
+          field = value;
+          log.push(value === '' ? 'clear the address' : 'type the address');
+        },
+        count: async () => 1,
+        inputValue: async () => field,
+      }),
+      getByRole: (_role: string, { name }: { name: string }) => ({
+        click: async () => {
+          log.push(name);
+          if (name === 'Send a test and connect') {
+            // The server connects the phone, whatever the page does next.
+            phone = 'connected';
+            if (scenario.connect !== 'hangs')
+              url = `${web}/settings/notifications?done=Your+phone+is+connected`;
+          }
+          if (name === 'Disconnect my phone' && scenario.disconnects) {
+            phone = 'none';
+            url = `${web}/settings/notifications?disconnected=1`;
+          }
+        },
+      }),
+      waitForURL: async () => {
+        if (scenario.connect === 'hangs' && !log.includes('Disconnect my phone'))
+          throw new Error('page.waitForURL: Timeout 45000ms exceeded.');
+      },
+    };
+    const shot = async () => {
+      log.push(`photograph (field holds ${field === '' ? 'nothing' : 'the address'})`);
+    };
+    return { page, log, notes, shot, phone: () => phone };
+  };
+
+  it('sends, photographs with the field empty, and disconnects', async () => {
+    const run = settings({ connect: 'connected', disconnects: true });
+    await testPush(run.page, { web, address, note: (n) => run.notes.push(n), shot: run.shot });
+    expect(run.log).toEqual([
+      'open the steps',
+      'type the address',
+      'Send a test and connect',
+      'clear the address',
+      'photograph (field holds nothing)',
+      'load /settings/notifications',
+      'Disconnect my phone',
+    ]);
+    expect(run.phone()).toBe('none');
+    expect(run.notes.at(-1)).toMatch(/disconnected again/);
+  });
+
+  it('disconnects after a submission that never came back, then fails with what happened', async () => {
+    const run = settings({ connect: 'hangs', disconnects: true });
+    await expect(
+      testPush(run.page, { web, address, note: (n) => run.notes.push(n), shot: run.shot }),
+    ).rejects.toThrow('Timeout 45000ms');
+    expect(run.log).toContain('clear the address');
+    expect(run.log.slice(-2)).toEqual(['load /settings/notifications', 'Disconnect my phone']);
+    expect(run.log.some((line) => line.startsWith('photograph'))).toBe(false);
+    expect(run.phone()).toBe('none');
+  });
+
+  it('fails loudly when the phone cannot be disconnected, saying what failed first', async () => {
+    const run = settings({ connect: 'shows-address', disconnects: false });
+    const failed = testPush(run.page, {
+      web,
+      address,
+      note: (n) => run.notes.push(n),
+      shot: run.shot,
+    });
+    await expect(failed).rejects.toThrow(/^THE PHONE IS STILL CONNECTED \(connected\)/);
+    await expect(failed).rejects.toThrow('the page shows the ntfy address back');
+    expect(run.log.some((line) => line.startsWith('photograph'))).toBe(false);
   });
 });

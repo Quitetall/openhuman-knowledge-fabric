@@ -44,6 +44,7 @@ import {
   runbookFolderFiles,
   runbookPdf,
 } from './content.mjs';
+import { houseRuleProblems, navigationPaths } from '../house-rule.mjs';
 import { askVerdict, meaningVerdict } from './rules.mjs';
 
 /** What no page may show a person: the owner's done-when rule 2, checked on every page visited. */
@@ -264,20 +265,73 @@ async function plays(audio) {
   );
 }
 
-/** The links the primary navigation offers (the "More" menu included), in order, once each. */
-async function navigationPaths(page) {
-  const hrefs = await page
-    .locator('nav[aria-label="Primary"] a[href]')
-    .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  return [...new Set(hrefs.filter((href) => href !== null && href.startsWith('/')))];
-}
-
 /** A page this release does not have is a skip ("not in this release"); any other failure fails. */
 function inRelease(ctx, path, response) {
   if (response !== null && response.status() === 404) {
     ctx.skip(`not in this release: this host has no ${path}`);
   }
   assert.equal(response?.status(), 200, `${path} answered ${response?.status()}`);
+}
+
+/**
+ * A test push to `address` (a ntfy topic, a secret), then the phone disconnected again, whatever
+ * happened. The address is typed, sent and cleared from its field before anything can photograph
+ * the page; everything after the submission is followed by a disconnect from a fresh load of the
+ * settings, and a disconnect that does not take fails the step loudly, so no run leaves a push
+ * destination connected on the host. Exported for its test (tests/deployment/host-receipts.test.ts).
+ */
+export async function testPush(page, { web, address, note, shot }) {
+  let failure;
+  try {
+    const steps = page.locator('details.kf-notify-steps');
+    if ((await steps.getAttribute('open')) === null) await steps.locator('summary').click();
+    const field = page.getByLabel('Your ntfy address');
+    try {
+      await field.fill(address);
+      await page.getByRole('button', { name: 'Send a test and connect' }).click();
+      await page.waitForURL(
+        (url) =>
+          url.searchParams.has('refused') ||
+          (url.searchParams.get('done') ?? '').startsWith('Your phone is connected'),
+      );
+    } finally {
+      if ((await field.count()) > 0 && (await field.inputValue()) !== '') await field.fill('');
+    }
+    const refused = new URL(page.url()).searchParams.get('refused');
+    assert.equal(refused, null, `the test push was refused: ${refused}`);
+    assert.equal(
+      await page.locator('[data-phone]').getAttribute('data-phone'),
+      'connected',
+      'the phone is connected after the test push',
+    );
+    const shown = await page.locator('body').innerText();
+    assert.ok(!shown.includes(address), 'the page shows the ntfy address back');
+    note('test push: sent to the given ntfy topic, and the server accepted it');
+    await shot(page, 'notifications-sent');
+  } catch (error) {
+    failure = error;
+  }
+  let left;
+  try {
+    await page.goto(`${web}/settings/notifications`);
+    left = await page.locator('[data-phone]').getAttribute('data-phone');
+    if (left !== 'none') {
+      await page.getByRole('button', { name: 'Disconnect my phone' }).click();
+      await page.waitForURL(/disconnected/);
+      left = await page.locator('[data-phone]').getAttribute('data-phone');
+    }
+  } catch (error) {
+    left = `unknown (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`;
+  }
+  if (left !== 'none') {
+    throw new Error(
+      `THE PHONE IS STILL CONNECTED (${left}): the test push address could not be ` +
+        'disconnected; disconnect it by hand on /settings/notifications' +
+        (failure === undefined ? '' : `. Before that: ${failure.message ?? failure}`),
+    );
+  }
+  if (failure !== undefined) throw failure;
+  note('the topic was disconnected again, leaving the member’s settings as they were');
 }
 
 export const STEPS = [
@@ -786,37 +840,7 @@ export const STEPS = [
         note(`test push: not sent, the phone is ${phoneState} and is left as it is`);
         return;
       }
-      // The address is a secret: it is typed, sent and cleared from the field before anything can
-      // photograph the page (the runner also masks every field, and refuses a page that shows it).
-      const steps = page.locator('details.kf-notify-steps');
-      if ((await steps.getAttribute('open')) === null) await steps.locator('summary').click();
-      const address = page.getByLabel('Your ntfy address');
-      try {
-        await address.fill(env.ntfyUrl);
-        await page.getByRole('button', { name: 'Send a test and connect' }).click();
-        await page.waitForURL(
-          (url) =>
-            url.searchParams.has('refused') ||
-            (url.searchParams.get('done') ?? '').startsWith('Your phone is connected'),
-        );
-      } finally {
-        if ((await address.count()) > 0 && (await address.inputValue()) !== '')
-          await address.fill('');
-      }
-      const refused = new URL(page.url()).searchParams.get('refused');
-      assert.equal(refused, null, `the test push was refused: ${refused}`);
-      assert.equal(
-        await page.locator('[data-phone]').getAttribute('data-phone'),
-        'connected',
-        'the phone is connected after the test push',
-      );
-      const shown = await page.locator('body').innerText();
-      assert.ok(!shown.includes(env.ntfyUrl), 'the page shows the ntfy address back');
-      note('test push: sent to the given ntfy topic, and the server accepted it');
-      await shot(page, 'notifications-sent');
-      await page.getByRole('button', { name: 'Disconnect my phone' }).click();
-      await page.waitForURL(/disconnected/);
-      note('the topic was disconnected again, leaving the member’s settings as they were');
+      await testPush(page, { web, address: env.ntfyUrl, note, shot });
     },
   },
   {
@@ -888,10 +912,110 @@ export const STEPS = [
     },
   },
   {
+    id: 'master-document',
+    feature: 'Master document',
+    title:
+      'The master document reads by subject, cites records that open, and exports a PDF and Markdown',
+    creates:
+      'the receipts member’s own master document, put together by its first visit as for any ' +
+      'reader; a later run reads it as it stands and does not press Refresh',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      await page.setViewportSize(DESKTOP);
+      const response = await page.goto(`${web}/master-document`);
+      inRelease(ctx, '/master-document', response);
+      await shows(page, page.locator('main .kf-md-titleblock'), 'the master document', 180_000);
+      const covers = await page
+        .locator('.kf-md-titleblock [data-covers]')
+        .getAttribute('data-covers');
+      const subjects = page.locator('main section.kf-md-subject');
+      assert.ok((await subjects.count()) >= 1, 'the document has at least one subject');
+      const headings = await subjects.locator('h2').allInnerTexts();
+      note(
+        `covers ${covers} records the member reads, by subject: ${headings
+          .slice(0, 6)
+          .map((h) => `“${h.trim()}”`)
+          .join(', ')}${headings.length > 6 ? ', …' : ''}`,
+      );
+      assert.deepEqual(offenders(await pageText(page)), []);
+      await shot(page, 'master-document');
+      // Its own checklist, when the work-items step filed it, shows as open work in the document.
+      const own = page.locator('[data-record]', { hasText: CHECKLIST.items[0] }).first();
+      if ((await own.count()) > 0)
+        note(`the receipts checklist shows in it: “${CHECKLIST.items[0]}”`);
+      for (const format of ['pdf', 'markdown']) {
+        const link = page.locator(`main a[data-download="${format}"]`);
+        await shows(page, link, `the ${format} download`);
+        const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+        const failure = await download.failure();
+        assert.equal(failure, null, `the ${format} download failed: ${failure}`);
+        const chunks = [];
+        for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+        const bytes = Buffer.concat(chunks);
+        if (format === 'pdf') assert.equal(bytes.subarray(0, 5).toString('latin1'), '%PDF-');
+        else assert.match(bytes.toString('utf8'), /^#\s/m, 'the Markdown has a heading');
+        note(
+          `${format} export: “${download.suggestedFilename()}”, ${bytes.length} bytes (not kept)`,
+        );
+      }
+      const cite = page.locator('main section.kf-md-subject a[href^="/objects/"]').first();
+      await shows(page, cite, 'a citation');
+      const href = await cite.getAttribute('href');
+      await open(page, web, href);
+      const title = (await page.getByRole('heading', { level: 1 }).first().innerText()).trim();
+      note(`a citation opens its record: “${title}”`);
+      const phone = await ctx.phone();
+      await open(phone, web, '/master-document');
+      await shows(phone, phone.locator('main .kf-md-titleblock'), 'the master document', 180_000);
+      assert.ok(await noSidewaysScroll(phone), 'the master document scrolls sideways at 390 px');
+      await shot(phone, 'master-document-390');
+    },
+  },
+  {
+    id: 'people',
+    feature: 'People (invite, Start Here, qualification, role presets)',
+    title: 'People names the member’s role in words, every role preset, and Start Here opens',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      await page.setViewportSize(DESKTOP);
+      const response = await page.goto(`${web}/people`);
+      inRelease(ctx, '/people', response);
+      const mine = page.locator('[data-my-role]');
+      await shows(page, mine.first(), 'the member’s role');
+      note(
+        `the member’s role, in words: “${(await mine.first().innerText()).trim().split('\n')[0]}”`,
+      );
+      assert.deepEqual(await houseRuleProblems(page), [], '/people keeps the house rule');
+      await shot(page, 'people');
+      await page.getByRole('link', { name: 'Every role in this organization' }).click();
+      await page.waitForURL(`${web}/people/roles`);
+      const presets = page.locator('[data-role-preset]');
+      await shows(page, presets.first(), 'the role presets');
+      note(`/people/roles lists ${await presets.count()} roles, each with what it grants`);
+      assert.deepEqual(await houseRuleProblems(page), [], '/people/roles keeps the house rule');
+      await shot(page, 'people-roles');
+      const start = await ctx.phone();
+      await open(start, web, '/start-here');
+      await shows(
+        start,
+        start.getByRole('heading', { name: 'Start Here', level: 1 }),
+        'Start Here',
+      );
+      const packs = await start.locator('main h2').allInnerTexts();
+      note(
+        packs.length === 0
+          ? 'Start Here at 390 px: nothing for this member to qualify for, said so in words'
+          : `Start Here at 390 px: ${packs.map((h) => `“${h.trim()}”`).join(', ')}`,
+      );
+      assert.deepEqual(await houseRuleProblems(start), [], '/start-here keeps the house rule');
+      await shot(start, 'start-here-390');
+    },
+  },
+  {
     id: 'nav-walk',
     feature: 'Read',
     title:
-      'Every page in the navigation, at 1280 and 390 px, shows no raw id, digest, error or dump',
+      'Every page in the navigation, at 1280 and 390 px, keeps the house rule (done-when-live’s walk)',
     async run(ctx) {
       const { web, note, shot } = ctx;
       const failures = [];
@@ -901,9 +1025,9 @@ export const STEPS = [
         assert.ok(paths.length >= 6, `the navigation offers its pages: ${paths.join(' ')}`);
         for (const path of paths) {
           await open(page, web, path);
-          const found = offenders(await page.locator('main').first().innerText());
-          if (width === 390 && !(await noSidewaysScroll(page))) found.push('sideways scrolling');
-          for (const offence of found) failures.push(`${path} at ${width} px: ${offence}`);
+          for (const problem of await houseRuleProblems(page)) {
+            failures.push(`${path} at ${width} px: ${problem}`);
+          }
           await shot(page, `nav-walk-${width}${path === '/' ? '-home' : path.replace(/\//g, '-')}`);
         }
         note(`${width} px: ${paths.join(' ')}`);
@@ -913,7 +1037,8 @@ export const STEPS = [
       await walk(await ctx.phone(), 390);
       assert.deepEqual(failures, [], `pages that break the rule: ${failures.join('; ')}`);
       note(
-        'no page showed a raw id, digest, raw error or data dump; none scrolled sideways at 390 px',
+        'every page has its main content and no raw id, digest, code, error or data dump in ' +
+          'what it shows, and none scrolls sideways (house-rule.mjs)',
       );
     },
   },
@@ -925,22 +1050,24 @@ export const STEPS = [
  */
 export const PENDING = [
   {
-    id: 'master-document',
-    feature: 'Master document',
-    outcome: 'not-in-release',
-    reason: 'not in this release: by subject and part, every record cited, export',
-  },
-  {
     id: 'hosted-mcp',
     feature: 'Agents over MCP with an in-app token',
     outcome: 'not-in-release',
     reason: 'not in this release: hosted MCP with a token made in the app',
   },
   {
-    id: 'people',
+    id: 'qualification',
     feature: 'People (invite, Start Here, qualification, role presets)',
     outcome: 'not-in-release',
-    reason: 'not in this release: invitations, Start Here, qualification packs, role presets',
+    reason: 'not in this release: qualification packs drafted, approved and assigned',
+  },
+  {
+    id: 'people-invite',
+    feature: 'People (invite, Start Here, qualification, role presets)',
+    outcome: 'not-receipted',
+    reason:
+      'an invitation is made by the owner on the server, for a real person joining; the ' +
+      'receipts members cannot make one, and one made for nobody would be test data',
   },
   {
     id: 'sign-in-passkey-google',

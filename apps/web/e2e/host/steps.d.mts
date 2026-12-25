@@ -16,3 +16,13 @@ export interface PendingFeature {
 }
 export const STEPS: readonly ReceiptStep[];
 export const PENDING: readonly PendingFeature[];
+/** The page `testPush` drives: a Playwright page, or a stand-in with the calls it makes. */
+export function testPush(
+  page: unknown,
+  options: {
+    readonly web: string;
+    readonly address: string;
+    readonly note: (text: string) => void;
+    readonly shot: (page: unknown, name: string) => Promise<unknown>;
+  },
+): Promise<void>;
