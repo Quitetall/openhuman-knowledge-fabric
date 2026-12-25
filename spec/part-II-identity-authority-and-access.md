@@ -794,14 +794,16 @@ than three of a kind and listing them, and why each was granted, on request. Eve
 vocabulary is listed, one with no preset as granting nothing of its own. A person whose act grant
 reaches the organization changes a role's preset on the Roles page: gives the role read or act on
 the whole organization or on one record, found by a search under their own grants and picked by
-its title, never typed as an id, up to a classification chosen in words; removes one of its
-grants; includes another role, or stops including one. Each takes a reason and is one of the four
-institutional acts of ADR 0040 decision 4 (`grant_role_scope`, `revoke_role_scope`,
-`include_role`, `exclude_role`), targeting the organization, so it applies at once to every holder
-of the role and is recorded as that person's act. A change is offered only where the dispatcher's
-own preflight of its act passes for the reader (`GET /roles/changes`), never to an agent, and a
-refusal is said in words. The Roles page said until then that only the owner changes a role; a
-preset never was the owner credential's, and no page offered its acts. The People page lists the
+its title, never typed as an id, and listed under that title once given, as search titles it
+(a file without its path, an extracted text after its file), up to a classification chosen in
+words; removes one of its grants; includes another role, or stops including one. Each takes a
+reason and is one of the four institutional acts of ADR 0040 decision 4 (`grant_role_scope`,
+`revoke_role_scope`, `include_role`, `exclude_role`), targeting the organization, so it applies at
+once to every holder of the role and is recorded as that person's act. A change is offered only
+where the dispatcher's own preflight of its act passes for the reader (`GET /roles/changes`),
+never to an agent, and a refusal is said in words. The Roles page said until then that only the
+owner changes a role; a preset never was the owner credential's, and no page offered its acts. The
+People page lists the
 invitations the reader may follow — their own, those they sent and those naming them as the contact — and
 where each stands: waiting to be used, working through Start Here, qualified, or expired. Inviting
 a person and assigning a role to one stay owner-credential acts (KF-SAS-RQ-236); the page shows

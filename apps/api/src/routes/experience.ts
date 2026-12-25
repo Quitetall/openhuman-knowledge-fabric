@@ -56,6 +56,7 @@ import type { ProjectionDefinitionSet } from '@kf/projections';
 import { refuseUnidentified, type Caller, type IdentifyCaller } from './actions.js';
 import { readDashboard } from './experience/dashboard.js';
 import { MASTER_DOCUMENT_PAGE_LIMIT, readMasterDocument } from './experience/master-document.js';
+import { readableExtractionSources, titleList } from './record-titles.js';
 
 export interface ExperienceRoutesOptions {
   readonly pool: Pool;
@@ -366,6 +367,9 @@ export function registerExperienceRoutes(
       // role reaches in words, and a scope the reader cannot read stays unnamed (null), never
       // guessed and never its id. Row security on core.object admits the whole organization up to
       // the reader's clearance, so a title is given only where one of their grants reaches it.
+      // The title is the one search shows (record-titles.ts), so a record picked by its title on
+      // the Roles page is listed under that title once given: an extracted text as "Text of" its
+      // file where the reader may read the file, a stored file path in words.
       const scopeIds = [
         ...new Set(
           roles.flatMap((role) =>
@@ -381,10 +385,17 @@ export function registerExperienceRoutes(
              from core.object where id = any($1::uuid[])`,
           [scopeIds],
         );
-        for (const row of rows) {
-          if (reaches(coverage, { id: row.id, classification: row.classification })) {
-            titles.set(row.id, row.title);
-          }
+        const reached = rows.filter((row) =>
+          reaches(coverage, { id: row.id, classification: row.classification }),
+        );
+        const sources = await readableExtractionSources(
+          tx,
+          reached.map((row) => row.id),
+          (id, classification) => reaches(coverage, { id, classification }),
+        );
+        // One scope at a time: each is named on its own, never folded into another scope.
+        for (const row of reached) {
+          titles.set(row.id, titleList([row], (r) => r.id, sources)[0]!.displayTitle);
         }
       }
       return reply.header('cache-control', 'private, no-store').send({

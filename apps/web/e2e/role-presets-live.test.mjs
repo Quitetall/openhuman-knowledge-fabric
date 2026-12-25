@@ -125,7 +125,12 @@ test(
       await page.waitForURL(/done=granted/);
       const sentence = `Reads ${title}, up to Company.`;
       const after = page.locator(`[id="${id}"]`);
-      assert.ok((await after.innerText()).includes(sentence), 'the page lists the grant by title');
+      // Under the title the record was picked by: the Roles page names a scope as search does.
+      const listed = await after.innerText();
+      assert.ok(
+        listed.includes(sentence),
+        `the page lists the grant by title: ${sentence}\n${listed}`,
+      );
       assert.match(await after.locator('[data-role-outcome="done"]').innerText(), /^Given\./);
       assert.deepEqual(await houseRuleProblems(page), [], '/people/roles, after a grant');
 
