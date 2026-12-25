@@ -48,7 +48,13 @@ export async function approvePack(form: FormData): Promise<void> {
     );
   } catch (error: unknown) {
     if (error instanceof ApiError && error.isRefusal) {
-      back(packId, { refused: `Not approved. ${inWords(error.message)}` });
+      // The dispatcher's declared map answers this one first, in its own terms (the act's name);
+      // the page says what it means.
+      const words =
+        error.code === 'separation_of_duty'
+          ? 'You drafted this pack, so you do not approve it: another person with the authority to approve packs does.'
+          : inWords(error.message);
+      back(packId, { refused: `Not approved. ${words}` });
     }
     throw error;
   }

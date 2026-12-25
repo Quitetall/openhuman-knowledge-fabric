@@ -178,9 +178,11 @@ test(
             return {
               status: 403,
               body: {
+                // What the dispatcher's declared map answers, act name and all: the page must
+                // not repeat it.
                 error: 'separation_of_duty',
                 message:
-                  'KF-QUAL-005: the person who drafted revision 1 of a pack does not approve it; another person with the authority to approve packs does (KF-SAS-RQ-047)',
+                  'approve_qualification_pack may not be performed by the actor who created the record',
               },
             };
           }
@@ -302,8 +304,8 @@ test(
         await page.getByRole('button', { name: 'Approve this pack' }).click();
         await page.locator('[data-outcome="refused"]').waitFor();
         const refused = await page.locator('[data-outcome="refused"]').innerText();
-        assert.match(refused, /^Not approved\. The person who drafted revision 1/);
-        assert.doesNotMatch(refused, /KF-QUAL/);
+        assert.match(refused, /^Not approved\. You drafted this pack, so you do not approve it/);
+        assert.doesNotMatch(refused, /approve_qualification_pack|KF-QUAL/);
         assert.deepEqual(await houseRuleProblems(page), [], `a refused approval at ${at}`);
 
         const before = writes.length;

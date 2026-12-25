@@ -153,10 +153,10 @@ beforeAll(async () => {
   f = await seedFixtures(h.adminPool);
   execute = createFabricDispatcher(h.pool);
   const project = await fixtureProject(h.adminPool, f, 'Bench rail programme');
-  const enrol = async (name: string, role: string, scopeId?: string): Promise<Who> => {
+  const enrol = async (name: string, role: string, ceiling?: string): Promise<Who> => {
     const enrolled = await enrolPerson(h.adminPool, f, {
       name,
-      assignments: [{ role, ...(scopeId === undefined ? {} : { scopeId }) }],
+      assignments: [{ role, ...(ceiling === undefined ? {} : { classificationCeiling: ceiling }) }],
     });
     return { id: enrolled.personId, role: enrolled.assignmentIds[0]! };
   };
@@ -164,8 +164,9 @@ beforeAll(async () => {
   approver = await enrol('Ada Approver', 'technical_authority');
   person = await enrol('Pia Person', 'performer');
   contact = await enrol('Cora Contact', 'performer');
-  // Holds one project only: reads that project, and no pack.
-  outsider = await enrol('Otto Outsider', 'performer', project);
+  // A member cleared for public records only: a pack's envelope is internal, so no pack is theirs
+  // to read. (A member scoped to one project still reads the organization's internal records.)
+  outsider = await enrol('Otto Outsider', 'performer', 'public');
   scope = project;
   resource = await createObject(h.adminPool, f, {
     type: 'controlled_document',
@@ -266,9 +267,9 @@ describe('the pack list and a pack review', () => {
       targetIds: [packId],
       idempotencyKey: `packs-${randomUUID()}`,
     });
+    // The dispatcher's declared map answers first, before the act's own precondition.
     expect(refused.status).toBe(403);
     expect(refused.body['error']).toBe('separation_of_duty');
-    expect(String(refused.body['message'])).toMatch(/drafted this pack does not approve it/);
 
     const approved = await api(approver, 'POST', '/actions/approve_qualification_pack', {
       targetIds: [packId],
@@ -307,33 +308,39 @@ describe('the database refuses a drafter approving their own revision (KF-QUAL-0
 
 describe('references a drafting surface reads', () => {
   it('gives each readable record at the revision the validator accepts', async () => {
-    const hidden = await createObject(h.adminPool, f, {
-      type: 'controlled_document',
-      domain: 'qms',
-      state: 'draft',
-      title: 'Not for the outsider',
-      createdBy: f.reviewerId,
-    });
     const { status, body } = await api(
-      outsider,
+      drafter,
       'GET',
-      `/qualification/packs/references?id=${scope}&id=${hidden}&id=not-an-id`,
+      `/qualification/packs/references?id=${scope}&id=${resource}&id=not-an-id`,
     );
     expect(status).toBe(200);
-    expect(body).toEqual({
-      format: 'kf-qualification-pack-references-v1',
-      records: [
+    expect(body['format']).toBe('kf-qualification-pack-references-v1');
+    const records = body['records'] as { id: string; revision: string }[];
+    expect(records).toHaveLength(2);
+    expect(records).toEqual(
+      expect.arrayContaining([
         expect.objectContaining({
           id: scope,
           title: 'Bench rail programme',
           kind: 'initiative_project',
         }),
-      ],
-    });
-    const read = await api(drafter, 'GET', `/qualification/packs/references?id=${resource}`);
-    const [reference] = read.body['records'] as { id: string; revision: string }[];
+        expect.objectContaining({
+          id: resource,
+          title: 'Procedures index',
+          kind: 'controlled_document',
+          revision: resourceRevision,
+        }),
+      ]),
+    );
+    // What the reader may not read is not named, not even as missing.
+    const outside = await api(
+      outsider,
+      'GET',
+      `/qualification/packs/references?id=${scope}&id=${resource}`,
+    );
+    expect(outside.body['records']).toEqual([]);
+    // Drafted at the revision given, it validates and is drafted.
     const document = pack('review.references');
-    expect(reference!.revision).toBe(resourceRevision);
     expect(validatePackDocument(document).problems).toEqual([]);
     expect(await draft(drafter, document)).toMatch(/^[0-9a-f-]{36}$/);
   });
