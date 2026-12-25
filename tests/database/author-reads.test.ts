@@ -480,6 +480,7 @@ describe('the author’s grant is subtracted like any other grant (§18, the one
   it('an exclusion of the author, or a hold on the record, takes their read away until released', async () => {
     const excludedWord = 'bobinehuitexclue';
     const heldWord = 'bobineneufretenue';
+    const exclusionId = randomUUID();
     const excluded = (await capture(author, `Poste 4 ${excludedWord}: écart de sertissage`)).body[
       'observationId'
     ] as string;
@@ -498,10 +499,18 @@ describe('the author’s grant is subtracted like any other grant (§18, the one
       await bindContext(tx, f, f.reviewerId);
       await tx.query(
         `insert into content.person_entitlement_exclusion
-           (subject_id, organization_id, object_id, reason_class, reason, authorizer,
+           (id, subject_id, organization_id, object_id, reason_class, reason, authorizer,
             created_by_action)
-         values ($1, $2, $3, 'exclusion', $4, $5, $6)`,
-        [author.personId, f.organizationId, excluded, REASON, f.reviewerId, f.clearanceActionId],
+         values ($1, $2, $3, $4, 'exclusion', $5, $6, $7)`,
+        [
+          exclusionId,
+          author.personId,
+          f.organizationId,
+          excluded,
+          REASON,
+          f.reviewerId,
+          f.clearanceActionId,
+        ],
       );
       await tx.query(
         `insert into core.retention_hold (object_id, reason, placed_by) values ($1, $2, $3)`,
@@ -525,14 +534,25 @@ describe('the author’s grant is subtracted like any other grant (§18, the one
     });
     expect(explained.decision).not.toBe('visible');
 
+    // An exclusion is released by its act, which records who released it and when; a hold here
+    // by the row, as the suites that place one do.
+    const released = await createFabricDispatcher(
+      h.adminPool,
+      atoms,
+    )({
+      actionType: 'release_person_entitlement_exclusion',
+      actorId: f.reviewerId,
+      actingRoleId: f.reviewerRoleId,
+      targetIds: [excluded],
+      organizationId: f.organizationId,
+      maxClassification: 'restricted',
+      idempotencyKey: `release-exclusion-${exclusionId}`,
+      payload: { exclusion_id: exclusionId },
+      reason: REASON,
+    });
+    expect(released.status).toBe('applied');
     await withTransaction(h.adminPool, async (tx) => {
       await bindContext(tx, f, f.reviewerId);
-      await tx.query(
-        `update content.person_entitlement_exclusion
-            set released_at = now(), released_by_action = $2
-          where object_id = $1 and released_at is null`,
-        [excluded, f.clearanceActionId],
-      );
       await tx.query(
         'update core.retention_hold set released_at = now() where object_id = $1 and released_at is null',
         [held],
