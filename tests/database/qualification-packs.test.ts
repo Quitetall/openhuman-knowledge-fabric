@@ -49,6 +49,8 @@ let execute: ReturnType<typeof createFabricDispatcher>;
 interface Who {
   readonly id: string;
   readonly role: string;
+  /** The organization they act in; this test's organization unless named. */
+  readonly organizationId?: string;
 }
 let drafter: Who;
 let approver: Who;
@@ -62,7 +64,7 @@ let resourceRevision: string;
 const caller = (who: Who): Caller => ({
   actorId: who.id,
   actingRoleId: who.role,
-  organizationId: f.organizationId,
+  organizationId: who.organizationId ?? f.organizationId,
   maxClassification: 'restricted',
   authentication: { authenticatedAt: undefined, assuranceLevel: undefined, methods: [] },
 });
@@ -153,10 +155,10 @@ beforeAll(async () => {
   f = await seedFixtures(h.adminPool);
   execute = createFabricDispatcher(h.pool);
   const project = await fixtureProject(h.adminPool, f, 'Bench rail programme');
-  const enrol = async (name: string, role: string, ceiling?: string): Promise<Who> => {
+  const enrol = async (name: string, role: string): Promise<Who> => {
     const enrolled = await enrolPerson(h.adminPool, f, {
       name,
-      assignments: [{ role, ...(ceiling === undefined ? {} : { classificationCeiling: ceiling }) }],
+      assignments: [{ role }],
     });
     return { id: enrolled.personId, role: enrolled.assignmentIds[0]! };
   };
@@ -164,9 +166,14 @@ beforeAll(async () => {
   approver = await enrol('Ada Approver', 'technical_authority');
   person = await enrol('Pia Person', 'performer');
   contact = await enrol('Cora Contact', 'performer');
-  // A member cleared for public records only: a pack's envelope is internal, so no pack is theirs
-  // to read. (A member scoped to one project still reads the organization's internal records.)
-  outsider = await enrol('Otto Outsider', 'performer', 'public');
+  // Every member of this organization reads its packs, one scoped to a project or cleared for
+  // public records only included, so the reader who may not is another organization's member.
+  const elsewhere = await seedFixtures(h.adminPool);
+  outsider = {
+    id: elsewhere.performerId,
+    role: elsewhere.performerRoleId,
+    organizationId: elsewhere.organizationId,
+  };
   scope = project;
   resource = await createObject(h.adminPool, f, {
     type: 'controlled_document',
