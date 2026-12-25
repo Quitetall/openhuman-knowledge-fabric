@@ -1121,6 +1121,16 @@ export const STEPS = [
       note(
         `the member’s role, in words: “${(await mine.first().innerText()).trim().split('\n')[0]}”`,
       );
+      // Invited on the server with the owner's credential, as every person is (KF-SAS-RQ-236):
+      // the member sees its own invitation on People and where it stands, in words.
+      const invitation = page.locator('[data-invitation]');
+      await shows(page, invitation.first(), 'the member’s own invitation');
+      note(
+        `its own invitation, on People: “${(await invitation.first().innerText())
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 200)}”`,
+      );
       assert.deepEqual(await houseRuleProblems(page), [], '/people keeps the house rule');
       await shot(page, 'people');
       await page.getByRole('link', { name: 'Every role in this organization' }).click();
@@ -1357,16 +1367,12 @@ export const PENDING = [
   {
     id: 'qualification',
     feature: 'People (invite, Start Here, qualification, role presets)',
-    outcome: 'not-in-release',
-    reason: 'not in this release: qualification packs drafted, approved and assigned',
-  },
-  {
-    id: 'people-invite',
-    feature: 'People (invite, Start Here, qualification, role presets)',
     outcome: 'not-receipted',
     reason:
-      'an invitation is made by the owner on the server, for a real person joining; the ' +
-      'receipts members cannot make one, and one made for nobody would be test data',
+      'a pack says what a role must know before its work, one pack per role: the first is the ' +
+      'owner’s to write and approve, and one written by the receipts members would be policy ' +
+      'nobody decided; drafting, approving, assigning and crediting are walked in CI ' +
+      '(qualification-live)',
   },
   {
     id: 'sign-in-passkey-google',

@@ -442,19 +442,19 @@ describe('skipped is never passed', () => {
     );
   });
 
-  it('lists what is not in this release, and refuses to run a step for it', () => {
+  it('lists what it does not show and why, and refuses to run a step for it', () => {
     const ids = new Set(STEPS.map((step) => step.id));
     for (const gap of PENDING) {
       expect(ids.has(gap.id)).toBe(false);
       expect(gap.reason).not.toBe('');
     }
     expect(PENDING.map((gap) => gap.id)).toEqual(
-      expect.arrayContaining(['qualification', 'people-invite', 'sign-in-passkey-google']),
+      expect.arrayContaining(['qualification', 'sign-in-passkey-google']),
     );
     const runner = join(ROOT, 'apps/web/e2e/host/receipts.mjs');
     const listed = spawnSync(process.execPath, [runner, '--list'], { encoding: 'utf8' });
     expect(listed.stdout).toContain(
-      '(qualification)\tPeople (invite, Start Here, qualification, role presets)\tnot in this release',
+      '(qualification)\tPeople (invite, Start Here, qualification, role presets)\ta pack says',
     );
     // A feature in this release has its step, not a gap.
     for (const id of ['master-document', 'mcp', 'people', 'notifications', 'install-iphone'])
@@ -483,7 +483,7 @@ describe('skipped is never passed', () => {
       },
     );
     expect(refused.status).toBe(2);
-    expect(refused.stderr).toContain('no step for qualification: not in this release');
+    expect(refused.stderr).toContain('no step for qualification: --list says why');
   });
 });
 

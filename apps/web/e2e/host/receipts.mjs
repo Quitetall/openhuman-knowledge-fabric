@@ -147,7 +147,7 @@ if (REVIEWER.username !== '' && REVIEWER.username === AUTHOR.username)
 const only = values.only === undefined ? undefined : new Set(values.only.split(','));
 if (only !== undefined) {
   const pending = [...only].filter((id) => PENDING.some((gap) => gap.id === id));
-  if (pending.length > 0) refuse(`no step for ${pending.join(', ')}: not in this release`);
+  if (pending.length > 0) refuse(`no step for ${pending.join(', ')}: --list says why`);
   const unknown = [...only].filter((id) => !STEPS.some((step) => step.id === id));
   if (unknown.length > 0) refuse(`unknown step: ${unknown.join(', ')}`);
 }
