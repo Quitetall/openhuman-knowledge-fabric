@@ -11,7 +11,10 @@
  *      (`latestMasterRecordClaim`, `content.latest_master_record`), and the context source refuses
  *      a disclosure bound to X's corpus;
  *   2. the Object View: `GET /objects/:id` answers 409 `master_record_stale`, and so does
- *      `POST /objects/:id/refresh` straight after compiling, and every GET after it.
+ *      `POST /objects/:id/refresh` straight after compiling, and every GET after it;
+ *   3. what the reader is told: the master document's header, the dashboard, the export and
+ *      `GET /master-record` said the day the reused claim was first compiled, not the day it was
+ *      put together again.
  *
  * Written first against main at 3c745642, where both cases fail at the first assertion on the
  * latest claim. Then the shape of the fix: a reuse is recorded only when the reused claim is not
@@ -34,7 +37,9 @@ import {
 import { createFabricDispatcher, createFabricTransactionalDispatcher } from '@kf/orchestrator';
 import { loadProjectionDefinitions } from '@kf/projections';
 import { registerObjectViewRoute } from '../../apps/api/src/routes/documents/object-view-route.js';
+import { registerMasterRecordRoute } from '../../apps/api/src/routes/documents/master-record-route.js';
 import type { DocumentRoutesOptions } from '../../apps/api/src/routes/documents/contracts.js';
+import { registerExperienceRoutes } from '../../apps/api/src/routes/experience.js';
 import {
   bindContext,
   createObject,
@@ -118,8 +123,12 @@ async function probe(title: string): Promise<string> {
   });
 }
 
-/** The reader compiles their own record, as `POST /objects/:id/refresh` does. */
-async function compile(reader: Reader): Promise<void> {
+/**
+ * The reader compiles their own record, as `POST /objects/:id/refresh` does; at `effectiveAt` when
+ * given, which is the time the compilation records (a backdated act ranks where it says it
+ * happened).
+ */
+async function compile(reader: Reader, effectiveAt?: Date): Promise<void> {
   const compiled = await createFabricDispatcher(
     h.pool,
     atoms(),
@@ -132,6 +141,7 @@ async function compile(reader: Reader): Promise<void> {
     maxClassification: 'restricted',
     idempotencyKey: `corpus-returns-${randomUUID()}`,
     reason: `corpus returns suite ${randomUUID()}`,
+    ...(effectiveAt === undefined ? {} : { effectiveAt }),
   });
   expect(compiled.status).toBe('applied');
 }
@@ -394,46 +404,46 @@ describe('a corpus that returns to an earlier state (database)', () => {
   }, 300_000);
 });
 
-describe('a corpus that returns to an earlier state (Object View)', () => {
-  function routeFor(reader: Reader): DocumentRoutesOptions {
+function routeFor(reader: Reader): DocumentRoutesOptions {
+  return {
+    pool: h.pool,
+    projections: DEFINITIONS,
+    identify: async () => ({
+      actorId: reader.personId,
+      actingRoleId: reader.roleId,
+      organizationId: f.organizationId,
+      maxClassification: 'restricted',
+      authentication: { authenticatedAt: undefined, assuranceLevel: undefined, methods: [] },
+    }),
+    store: undefined,
+    preflightInTransaction: async () => undefined,
+    executeInTransaction: createFabricTransactionalDispatcher(atoms()),
+  };
+}
+
+async function view(
+  reader: Reader,
+  method: 'GET' | 'POST',
+  id: string,
+): Promise<{ status: number; error: unknown }> {
+  const app = Fastify({ logger: false });
+  registerObjectViewRoute(app, routeFor(reader));
+  await app.ready();
+  try {
+    const response = await app.inject({
+      method,
+      url: method === 'GET' ? `/objects/${id}` : `/objects/${id}/refresh`,
+    });
     return {
-      pool: h.pool,
-      projections: DEFINITIONS,
-      identify: async () => ({
-        actorId: reader.personId,
-        actingRoleId: reader.roleId,
-        organizationId: f.organizationId,
-        maxClassification: 'restricted',
-        authentication: { authenticatedAt: undefined, assuranceLevel: undefined, methods: [] },
-      }),
-      store: undefined,
-      preflightInTransaction: async () => undefined,
-      executeInTransaction: createFabricTransactionalDispatcher(atoms()),
+      status: response.statusCode,
+      error: (response.json() as Record<string, unknown>)['error'],
     };
+  } finally {
+    await app.close();
   }
+}
 
-  async function view(
-    reader: Reader,
-    method: 'GET' | 'POST',
-    id: string,
-  ): Promise<{ status: number; error: unknown }> {
-    const app = Fastify({ logger: false });
-    registerObjectViewRoute(app, routeFor(reader));
-    await app.ready();
-    try {
-      const response = await app.inject({
-        method,
-        url: method === 'GET' ? `/objects/${id}` : `/objects/${id}/refresh`,
-      });
-      return {
-        status: response.statusCode,
-        error: (response.json() as Record<string, unknown>)['error'],
-      };
-    } finally {
-      await app.close();
-    }
-  }
-
+describe('a corpus that returns to an earlier state (Object View)', () => {
   it('serves the view after the refresh that follows a released exclusion', async () => {
     const reader = await enrol('Corpus Returns Viewer');
     const record = await probe('Corpus returns: the record an exclusion withheld');
@@ -502,5 +512,196 @@ describe('a corpus that returns to an earlier state (Object View)', () => {
     const after = await latest(reader);
     expect(after.id).toBe(first.id);
     expect(after.includes(record)).toBe(true);
+  }, 300_000);
+});
+
+/** A day as the reader is told it: the master document's export and the web both write it so. */
+const DAY = new Intl.DateTimeFormat('en-GB', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+interface ClaimHeader {
+  readonly status: string;
+  readonly id: string;
+  readonly compiledAt: string;
+  readonly lastCompiledAt: string;
+  readonly currency: string;
+}
+
+/**
+ * What the reader's surfaces say of their latest claim: the master document's header, the
+ * dashboard's panel, the document's Markdown export, and `GET /master-record` (the body the MCP
+ * `master_record` tool returns).
+ */
+async function told(reader: Reader): Promise<{
+  readonly document: ClaimHeader;
+  readonly dashboard: ClaimHeader;
+  readonly markdown: string;
+  readonly record: { readonly status: number; readonly body: Record<string, unknown> };
+}> {
+  const experience = Fastify({ logger: false });
+  registerExperienceRoutes(experience, {
+    pool: h.pool,
+    projections: DEFINITIONS,
+    identify: routeFor(reader).identify,
+  });
+  const documents = Fastify({ logger: false });
+  registerMasterRecordRoute(documents, routeFor(reader));
+  await Promise.all([experience.ready(), documents.ready()]);
+  try {
+    const document = await experience.inject({ method: 'GET', url: '/master-document' });
+    expect(document.statusCode).toBe(200);
+    const dashboard = await experience.inject({ method: 'GET', url: '/dashboard' });
+    expect(dashboard.statusCode).toBe(200);
+    const panels = (dashboard.json() as { panels: { id: string; claim?: ClaimHeader }[] }).panels;
+    const exported = await experience.inject({
+      method: 'GET',
+      url: `/master-document/export?format=markdown&base=${encodeURIComponent('https://kf.example')}`,
+    });
+    expect(exported.statusCode).toBe(200);
+    const record = await documents.inject({ method: 'GET', url: '/master-record' });
+    return {
+      document: (document.json() as { claim: ClaimHeader }).claim,
+      dashboard: panels.find((panel) => panel.id === 'master_document')!.claim!,
+      markdown: exported.body,
+      record: { status: record.statusCode, body: record.json() as Record<string, unknown> },
+    };
+  } finally {
+    await Promise.all([experience.close(), documents.close()]);
+  }
+}
+
+/** `POST /master-record/compile`, as the web's Refresh and `kf master-record` send it. */
+async function compileByRoute(reader: Reader): Promise<Record<string, unknown>> {
+  const app = Fastify({ logger: false });
+  registerMasterRecordRoute(app, routeFor(reader));
+  await app.ready();
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/master-record/compile',
+      payload: { idempotencyKey: `corpus-returns-route-${randomUUID()}` },
+    });
+    expect([200, 201]).toContain(response.statusCode);
+    return response.json() as Record<string, unknown>;
+  } finally {
+    await app.close();
+  }
+}
+
+async function reuseTimes(reader: Reader): Promise<string[]> {
+  const rows = await withTransaction(h.adminPool, (tx) =>
+    tx.query<{ compiled_at: Date }>(
+      `select compiled_at from content.master_record_reuse
+        where person_id = $1 order by compiled_at, id`,
+      [reader.personId],
+    ),
+  );
+  return rows.map((row) => new Date(row.compiled_at).toISOString());
+}
+
+/**
+ * What the reader is told of when their master record was put together (§58, §100.98). The claim's
+ * `compiled_at` is when it was first compiled, and stays what ranks claims and what currency reads;
+ * the reader is told the time of the newest compilation that inserted the claim or reused it.
+ *
+ * Written first against main at 84da9076, where every surface said the first compilation's day.
+ */
+describe('when a reader is told their master record was put together', () => {
+  it('says when a compilation last reused the claim, on every surface', async () => {
+    const reader = await enrol('Corpus Returns Dated Reader');
+    const record = await probe('Corpus returns: the record whose return is dated');
+    const now = Date.now();
+    const daysAgo = (n: number) => new Date(now - n * 86_400_000);
+
+    // The first claim three days ago, the one without the record two days ago, then the first
+    // claim reused today by the route the web's Refresh sends.
+    await compile(reader, daysAgo(3));
+    const first = await latest(reader);
+    await hold(record);
+    await compile(reader, daysAgo(2));
+    expect((await latest(reader)).id).not.toBe(first.id);
+    await releaseHold(record);
+    expect(await compileByRoute(reader)).toMatchObject({ reused: true, unchanged: false });
+    const [reusedAt] = await reuseTimes(reader);
+    expect(reusedAt).toBeDefined();
+
+    const surfaces = await told(reader);
+    const header = {
+      status: 'compiled',
+      id: first.id,
+      compiledAt: daysAgo(3).toISOString(),
+      lastCompiledAt: reusedAt,
+      currency: 'current',
+    };
+    expect(surfaces.document).toMatchObject(header);
+    expect(surfaces.dashboard).toMatchObject(header);
+    expect(surfaces.markdown).toContain(`put together ${DAY.format(new Date(reusedAt!))}`);
+    expect(surfaces.markdown).not.toContain(`put together ${DAY.format(daysAgo(3))}`);
+    expect(surfaces.record.status).toBe(200);
+    expect(surfaces.record.body).toMatchObject({ id: first.id, lastCompiledAt: reusedAt });
+    expect(new Date(String(surfaces.record.body['compiled_at'])).toISOString()).toBe(
+      daysAgo(3).toISOString(),
+    );
+
+    // A refresh over the unchanged corpus reuses the claim that is already latest: nothing is
+    // recorded, nothing the document holds changed, and the day it was put together stays.
+    expect(await compileByRoute(reader)).toMatchObject({ reused: true, unchanged: true });
+    expect(await reuseTimes(reader)).toEqual([reusedAt]);
+    expect((await told(reader)).dashboard).toMatchObject(header);
+  }, 300_000);
+
+  it('tells a reader whose return went unrecorded that it may have changed, until a compilation mends it', async () => {
+    // Before 20261225065821 a compilation that reused an earlier claim recorded nothing, and no
+    // record names the claim it reused, so nothing is backfilled (§100.98). Such a reader is where
+    // anyone is whose corpus moved after their latest claim: every surface says so, and their next
+    // compilation, a refresh, records the reuse.
+    const reader = await enrol('Corpus Returns Unrecorded Reader');
+    const record = await probe('Corpus returns: the record released before reuses were recorded');
+    await compile(reader);
+    const first = await latest(reader);
+    await hold(record);
+    await compile(reader);
+    const between = await latest(reader);
+    await releaseHold(record);
+    await compile(reader);
+    // The same compilations as a database before 20261225065821 holds them: no reuse.
+    await withTransaction(h.adminPool, async (tx) => {
+      await tx.query("set local session_replication_role = 'replica'");
+      await tx.query('delete from content.master_record_reuse where person_id = $1', [
+        reader.personId,
+      ]);
+    });
+    const unrecorded = await latest(reader);
+    expect(unrecorded.id).toBe(between.id);
+    expect(unrecorded.current).toBe(false);
+
+    const before = await told(reader);
+    for (const claim of [before.document, before.dashboard]) {
+      expect(claim).toMatchObject({ id: between.id, currency: 'unknown' });
+      expect(claim.lastCompiledAt).toBe(claim.compiledAt);
+    }
+    expect(before.markdown).toContain('Not known — records may have changed since');
+    expect(before.record).toMatchObject({ status: 409, body: { error: 'master_record_stale' } });
+    expect(await view(reader, 'GET', record)).toEqual({
+      status: 409,
+      error: 'master_record_stale',
+    });
+
+    // The refresh the view offers compiles, records the reuse, and every surface agrees again.
+    expect(await view(reader, 'POST', record)).toEqual({ status: 200, error: undefined });
+    const mended = await latest(reader);
+    expect(mended.id).toBe(first.id);
+    expect(mended.current).toBe(true);
+    const [reusedAt] = await reuseTimes(reader);
+    expect(reusedAt).toBeDefined();
+    const after = await told(reader);
+    for (const claim of [after.document, after.dashboard]) {
+      expect(claim).toMatchObject({ id: first.id, lastCompiledAt: reusedAt, currency: 'current' });
+    }
+    expect(after.record).toMatchObject({ status: 200, body: { lastCompiledAt: reusedAt } });
   }, 300_000);
 });

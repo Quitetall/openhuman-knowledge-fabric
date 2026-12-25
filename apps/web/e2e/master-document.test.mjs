@@ -232,7 +232,8 @@ function documentBody(page) {
     claim: {
       status: 'compiled',
       id: '01900000-0000-7000-8000-0000000000dc',
-      compiledAt: '2026-12-24T10:00:00.000Z',
+      compiledAt: '2026-11-28T10:00:00.000Z',
+      lastCompiledAt: '2026-12-24T10:00:00.000Z',
       corpusDigest: 'c'.repeat(64),
       memberCount: 8,
       currency: 'current',
@@ -584,6 +585,12 @@ test(
         .first()
         .waitFor();
       assert.equal(await block.locator('[data-covers]').getAttribute('data-covers'), '8');
+      // When it was last put together: the claim was first compiled on 28 November and put
+      // together again, by a compilation that reused it, on 24 December (§58).
+      assert.equal(
+        await block.locator('[data-covers]').innerText(),
+        '8 records, put together 24 Dec 2026',
+      );
       const withheld = block.locator('[data-withheld]');
       assert.equal(await withheld.getAttribute('data-withheld'), '4');
       assert.match(await withheld.innerText(), /4 records you could be granted.*never named/);

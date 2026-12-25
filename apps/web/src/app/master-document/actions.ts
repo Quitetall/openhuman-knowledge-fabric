@@ -21,7 +21,9 @@ export async function compileNow(form: FormData): Promise<void> {
       caller,
       typeof key === 'string' && key.length >= 8 ? key : undefined,
     );
-    if (result.reused) outcome = 'unchanged';
+    // A reuse of the claim already latest changed nothing. A reuse of an earlier claim did: the
+    // corpus returned to it, and the document was put together again now (SAS §58).
+    if (result.unchanged) outcome = 'unchanged';
   } catch (error: unknown) {
     if (!(error instanceof ApiError && error.isRefusal)) throw error;
     outcome = 'refused';

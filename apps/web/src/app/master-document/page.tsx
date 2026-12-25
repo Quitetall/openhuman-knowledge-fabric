@@ -443,7 +443,7 @@ function TitleBlock({ document }: { readonly document: MasterDocument }) {
           <div>
             <dt>Covers</dt>
             <dd data-covers={scope.covers}>
-              {records(scope.covers)}, put together {formatDate(claim.compiledAt)}
+              {records(scope.covers)}, put together {formatDate(claim.lastCompiledAt)}
             </dd>
           </div>
           <div>

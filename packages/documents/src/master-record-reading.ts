@@ -28,11 +28,21 @@ export interface MasterRecordClaim {
   readonly organizationId: string;
   readonly corpusDigest: string;
   readonly manifestFormat: string | null;
+  /** When the claim was compiled: its own `compiled_at`, as its manifest holds it. Ranks claims. */
+  readonly compiledAt: string;
+  /**
+   * When the reader's master record was last put together: the time of the person's newest
+   * compilation, which inserted this claim or reused it (SAS §58,
+   * `content.latest_master_compilation`). What a reader is told. A compilation that reuses the
+   * claim already latest records nothing, so a refresh over an unchanged corpus does not move it.
+   */
+  readonly lastCompiledAt: string;
 }
 
 /**
  * The latest claim, selected exactly as `latestMasterRecord` selects it, without its manifest: the
- * claim of the person's newest compilation, inserted or reused (`content.latest_master_record`).
+ * claim of the person's newest compilation, inserted or reused, and that compilation's time
+ * (`content.latest_master_compilation`, whose claim `content.latest_master_record` is).
  */
 export async function latestMasterRecordClaim(
   tx: Tx,
@@ -45,10 +55,14 @@ export async function latestMasterRecordClaim(
     organization_id: string;
     corpus_digest: string;
     manifest_format: string | null;
+    compiled_at: Date;
+    last_compiled_at: Date;
   }>(
-    `select /* master-record.latest-claim */ id, person_id, organization_id, corpus_digest, manifest_format
-       from content.master_record
-      where id = content.latest_master_record($1, $2)`,
+    `select /* master-record.latest-claim */ claim.id, claim.person_id, claim.organization_id,
+            claim.corpus_digest, claim.manifest_format, claim.compiled_at,
+            latest.compiled_at as last_compiled_at
+       from content.latest_master_compilation($1, $2) latest
+       join content.master_record claim on claim.id = latest.master_record_id`,
     [personId, organizationId],
   );
   return row === undefined
@@ -59,6 +73,8 @@ export async function latestMasterRecordClaim(
         organizationId: row.organization_id,
         corpusDigest: row.corpus_digest,
         manifestFormat: row.manifest_format,
+        compiledAt: new Date(row.compiled_at).toISOString(),
+        lastCompiledAt: new Date(row.last_compiled_at).toISOString(),
       };
 }
 

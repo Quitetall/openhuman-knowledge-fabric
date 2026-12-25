@@ -1066,7 +1066,8 @@ the refresh reused claim A, but the latest claim was chosen by `compiled_at`, so
 and the reader was told stale on every view, and refreshing did not clear it. The master document
 read the same latest claim, so in that state it showed B's members, each re-read live. A
 compilation that reuses a claim which is not the person's latest now records the reuse, and the
-latest claim is the newest compilation's, inserted or reused (§58); what that leaves is §100.98.
+latest claim is the newest compilation's, inserted or reused (§58); what that left is §100.98,
+closed.
 Bears on KF-SAS-RQ-112.
 
 **100.72 An assigner who cannot read the record they assign has the act rolled back — closed.**
@@ -1270,18 +1271,34 @@ by the record's own creation time, the transaction's start, which no act may set
 acts share a transaction only when one dispatcher call composes them, by one person, and then the
 second may grant that person read on what the first created for them. Bears on REQ-280 and REQ-281.
 
-**100.98 What a recorded reuse does not tell.** Opened 2026-12-25 with `20261225065821`, which
-closes §100.71. Nothing is backfilled: which claim a compilation reused was never recorded before
-(the act's ledger row does not name it), so a person whose latest claim was already stale stays
-so until their next compilation, which records the reuse; a view's refresh is one. The reuse
-counts at the compilation's time, which is the act's effective time, as a claim's `compiled_at`
-is, so a backdated act ranks where it says it happened. Whether a claim is "already the latest" is
-judged under the compiler's ceiling: a reuse at one ceiling of a claim that is latest there records
-nothing, and a reader at a higher ceiling keeps the latest claim they see, which is checked for
-currency like any other. The master document's header and the dashboard still say when the claim
-was first compiled, not when a compilation last reused it. Two compilations of different corpora
-that run at once leave latest whichever compiled later, as before; currency then decides whether
-the reader is told stale. Bears on KF-SAS-RQ-111 and RQ-112.
+**100.98 What a recorded reuse does not tell — closed.** Opened 2026-12-25 with `20261225065821`,
+which closes §100.71; closed 2026-12-25 (`20261225135824`). It named two things. The master
+document's header and the dashboard said when the latest claim was first compiled, not when a
+compilation last reused it: they, the document's Markdown and PDF, and `GET /master-record` now
+say the time of the person's newest compilation, inserted or reused, which
+`content.latest_master_compilation` chooses with the claim, and the claim's `compiled_at` keeps
+its meaning (§58). And nothing was backfilled, so a person whose latest claim was already stale
+stays so until their next compilation. That needs no backfill, and none is made: which claim an
+earlier compilation reused was never recorded (the act's ledger row does not name it), and such a
+person's latest claim is the one compiled in between, whose corpus is no longer theirs. They are
+where anyone is whose corpus moved after their latest claim: the dashboard and the master
+document say "Not known — records may have changed since", the Object View and
+`GET /master-record` answer `409 master_record_stale` and offer the refresh (the MCP `read_record`
+tool takes it itself), the context source declines a record the claim does not hold at its
+revision, and the next compilation — a refresh, Refresh on the master document,
+`POST /master-record/compile` — records the reuse. The time they are told until then is that
+claim's own. Two other ways were rejected. A release-time recompilation of every person's record
+would make a person's act without them, which the Object View refuses to do on a GET for the same
+reason. Rows built from the currency rows would be partial — those rows are swept after 7 days and
+written only for a person's own compilation — and would put a reuse under an act that never wrote
+one. `tests/database/master-record-corpus-returns.test.ts` holds both. What stays as decided, and
+is not a gap: the reuse counts at the compilation's time, which is the act's effective time, as a
+claim's `compiled_at` is, so a backdated act ranks where it says it happened; whether a claim is
+"already the latest" is judged under the compiler's ceiling, so a reuse at one ceiling of a claim
+that is latest there records nothing, and a reader at a higher ceiling keeps the latest claim they
+see, checked for currency like any other; two compilations of different corpora that run at once
+leave latest whichever compiled later, and currency decides whether the reader is told stale.
+Bears on KF-SAS-RQ-111 and RQ-112.
 
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.

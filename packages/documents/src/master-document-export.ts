@@ -235,7 +235,7 @@ export function renderMasterDocumentMarkdown(
   const facts: [string, string][] = [
     ['Whose view', who],
     ['As of', instant(reading.asOf)],
-    ['Covers', `${records(scope.covers)}, put together ${day(claim.compiledAt)}`],
+    ['Covers', `${records(scope.covers)}, put together ${day(claim.lastCompiledAt)}`],
     [
       'Up to date',
       claim.currency === 'current'

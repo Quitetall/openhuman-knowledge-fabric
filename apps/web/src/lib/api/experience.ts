@@ -76,7 +76,13 @@ export type ClaimHeader =
   | {
       readonly status: 'compiled';
       readonly id: string;
+      /** When the claim was first compiled. Not what the reader is told. */
       readonly compiledAt: string;
+      /**
+       * When the document was last put together, which the reader is told: the newest compilation,
+       * which inserted the claim or reused it (SAS §58).
+       */
+      readonly lastCompiledAt: string;
       readonly corpusDigest: string;
       readonly memberCount: number;
       readonly currency: 'current' | 'unknown';
@@ -222,6 +228,7 @@ function parseClaim(value: unknown): ClaimHeader {
     status: 'compiled',
     id: str(c['id'], 'claim.id'),
     compiledAt: str(c['compiledAt'], 'claim.compiledAt'),
+    lastCompiledAt: str(c['lastCompiledAt'], 'claim.lastCompiledAt'),
     corpusDigest: str(c['corpusDigest'], 'claim.corpusDigest'),
     memberCount: count(c['memberCount'], 'claim.memberCount'),
     currency,
@@ -335,7 +342,7 @@ export function getDashboard(caller: Caller): Promise<Dashboard> {
 export async function compileMasterRecord(
   caller: Caller,
   idempotencyKey: string = `web-compile-${randomUUID()}`,
-): Promise<{ readonly reused: boolean }> {
+): Promise<{ readonly reused: boolean; readonly unchanged: boolean }> {
   const response = await fetch(`${apiBaseUrl()}/master-record/compile`, {
     method: 'POST',
     headers: callerHeaders(caller),
@@ -343,6 +350,7 @@ export async function compileMasterRecord(
   });
   return decodeSuccessfulResponse(await parseResponse(response), (body) => ({
     reused: record(body)?.['reused'] === true,
+    unchanged: record(body)?.['unchanged'] === true,
   }));
 }
 
