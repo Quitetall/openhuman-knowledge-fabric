@@ -67,12 +67,15 @@ const QUALIFICATION_SECTIONS = [
 ];
 /** KF-ADR-0044's work items (4c4d97c8): after qualification and M4's home sections, both. */
 const WORK_ITEM_SECTIONS = ['work-lists', 'work-items'];
+/** The recorded reuses of a master-record claim (f903c6c6, §100.98): after the work items. */
+const REUSE_SECTIONS = ['master-record-reuses'];
 const AFTER_RETIRED = [
   ...PRESET_SECTIONS,
   ...POLICY_SECTIONS,
   ...HOME_SECTIONS,
   ...QUALIFICATION_SECTIONS,
   ...WORK_ITEM_SECTIONS,
+  ...REUSE_SECTIONS,
 ];
 
 /**
@@ -633,20 +636,30 @@ describe('an archive written before deliverables had their ontology fields', () 
     expect(drop(...AFTER_RETIRED)).toEqual([]);
     // Each branch's exporter: M3's (presets only), M2's (policy only), M4's (policy and home),
     // M5's (presets, policy and qualification), and main before M5 (all but qualification), each
-    // before the work items; and main before the work items (everything else).
-    const W = WORK_ITEM_SECTIONS;
+    // before the work items; main before the work items (everything else but the reuses); and
+    // main before the reuses (everything else).
+    const W = [...WORK_ITEM_SECTIONS, ...REUSE_SECTIONS];
+    const R = REUSE_SECTIONS;
     expect(drop(...POLICY_SECTIONS, ...HOME_SECTIONS, ...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
     expect(drop(...PRESET_SECTIONS, ...HOME_SECTIONS, ...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
     expect(drop(...PRESET_SECTIONS, ...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
     expect(drop(...HOME_SECTIONS, ...W)).toEqual([]);
     expect(drop(...QUALIFICATION_SECTIONS, ...W)).toEqual([]);
     expect(drop(...W)).toEqual([]);
+    expect(drop(...R)).toEqual([]);
+    // The reuses descend from the work items: an archive without those but with the reuses is no
+    // exporter's.
+    expect(drop(...WORK_ITEM_SECTIONS)).toEqual([
+      expect.stringMatching(
+        /predates work-lists, work-items \(4c4d97c8\) but carries master-record-reuses, which arrived after it \(f903c6c6\)/,
+      ),
+    ]);
     // The work items descend from both qualification and M4's home sections: an archive without
     // either but with the work items is no exporter's.
-    expect(drop(...QUALIFICATION_SECTIONS)).toEqual([
+    expect(drop(...QUALIFICATION_SECTIONS, ...R)).toEqual([
       expect.stringMatching(/predates qualification-packs.* \(f5d7dbee\) but carries work-lists/),
     ]);
-    expect(drop(...HOME_SECTIONS)).toEqual([
+    expect(drop(...HOME_SECTIONS, ...R)).toEqual([
       expect.stringMatching(
         /predates model-routing-policies, notification-preferences \(1501e386\) but carries work-lists/,
       ),

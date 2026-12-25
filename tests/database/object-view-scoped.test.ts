@@ -466,6 +466,9 @@ describe('what the record of writes covers', () => {
       'content.master_record_link',
       'content.master_record_link_access',
       'content.master_record_link_revocation',
+      // 20261225065821: which claim a compilation reused chooses the latest claim, never what a
+      // permitted set reads. Currency is answered per claim, so the shortcut is unaffected.
+      'content.master_record_reuse',
       'content.master_record_withholding',
       // ADR 0040 (20261007100000): decisions about trust and proposals, read by no permitted set.
       'core.act_proposal',
