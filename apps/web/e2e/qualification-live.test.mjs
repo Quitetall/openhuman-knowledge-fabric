@@ -108,6 +108,17 @@ async function open(page, path) {
   await page.locator('main').first().waitFor({ timeout: STEP_TIMEOUT });
 }
 
+/**
+ * Wait for a gesture's answer, which every page here gives as `?done=` or `?refused=`, and
+ * require it to be done: a refusal fails the walk in the page's own words.
+ */
+async function done(page, path) {
+  await page.waitForURL((url) => url.pathname === path && /[?&](done|refused)=/.test(url.search));
+  const refused = new URL(page.url()).searchParams.get('refused');
+  assert.equal(refused, null, `refused on ${path}: ${refused}`);
+  return new URL(page.url()).searchParams.get('done') ?? '';
+}
+
 /** Search with a picker inside `scope` and pick the record whose button names `title`. */
 async function pick(scope, label, words, title) {
   await scope.getByLabel(label).fill(words);
@@ -201,7 +212,7 @@ test(
       assert.equal(await page.locator('[data-requirement-item]').count(), 2);
       assert.deepEqual(await houseRuleProblems(page), [], 'the review page, for its approver');
       await page.getByRole('button', { name: 'Approve this pack' }).click();
-      await page.locator('[data-outcome="done"]').waitFor();
+      assert.match(await done(page, `/qualification/packs/${packId}`), /^Approved/);
       assert.match(
         await page.locator('[data-approved]').innerText(),
         /Approved by Farida Benziane/,
@@ -215,7 +226,8 @@ test(
         CONTACT.name,
       );
       await assign.getByRole('button', { name: 'Assign this pack' }).click();
-      await page.locator('[data-outcome="done"]', { hasText: 'Assigned' }).waitFor();
+      await page.waitForURL((url) => /[?&]done=Assigned|[?&]refused=/.test(url.search));
+      assert.match(await done(page, `/qualification/packs/${packId}`), /^Assigned/);
       assert.deepEqual(await houseRuleProblems(page), [], 'the approved pack');
       await authority.context.close();
 
@@ -236,7 +248,7 @@ test(
       assert.deepEqual(await houseRuleProblems(page), [], 'Start Here, assigned');
       const acknowledge = record.locator('[data-requirement$=".1"]');
       await acknowledge.getByRole('button', { name: 'I have received and reviewed it' }).click();
-      await page.getByText('Acknowledged: received and reviewed.').waitFor();
+      assert.match(await done(page, '/start-here'), /^Acknowledged/);
       const locate = page
         .locator('article[data-record]', { hasText: title })
         .locator('[data-requirement$=".2"]');
@@ -253,7 +265,7 @@ test(
         .locator('input[type="radio"]')
         .check();
       await offered.getByRole('button', { name: 'Submit as evidence' }).click();
-      await page.waitForURL(/\/start-here\?done=/);
+      assert.match(await done(page, '/start-here'), /^Submitted/);
       assert.deepEqual(await houseRuleProblems(page), [], 'Start Here, evidence offered');
       await engineer.context.close();
 
@@ -266,7 +278,7 @@ test(
       assert.match(await submission.innerText(), /Pauline Besson/);
       assert.deepEqual(await houseRuleProblems(page), [], 'Needs you, with the evidence');
       await submission.getByRole('button', { name: 'Accept the work and credit it' }).click();
-      await page.waitForLoadState('networkidle').catch(() => undefined);
+      assert.match(await done(page, '/needs-you'), /^Credited/);
       await open(page, `/qualification/${recordId}`);
       await page.locator('[data-currency="qualified"]').first().waitFor();
       await contact.context.close();
