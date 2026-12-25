@@ -50,6 +50,7 @@ import {
   askVerdict,
   meaningVerdict,
   pdfPages,
+  RECEIPT_TITLE_RELEASE,
   receiptTitle,
   tokenDestinationRefusal,
 } from './rules.mjs';
@@ -125,14 +126,27 @@ async function shows(page, locator, what, timeout = 60_000) {
     await locator.first().waitFor({ timeout });
   } catch (error) {
     const path = new URL(page.url()).pathname;
+    // A sign-in page has no main: what Keycloak says is in its title, its feedback and its form.
     const text = (
       await page
-        .locator('main')
-        .first()
-        .innerText()
-        .catch(() => '')
-    ).replace(/\s+/g, ' ');
-    throw new Error(`${what} did not appear on ${path}; the page said: ${text.slice(0, 300)}`, {
+        .locator('main, #kc-page-title, .kc-feedback-text, #kc-error-message, #kc-content')
+        .allInnerTexts()
+        .catch(() => [])
+    )
+      .join(' / ')
+      .replace(/\s+/g, ' ');
+    const said =
+      text.trim() !== ''
+        ? text
+        : `(nothing it names; its title “${await page.title().catch(() => '')}”, its text “${(
+            await page
+              .locator('body')
+              .innerText({ timeout: 5_000 })
+              .catch(() => '')
+          )
+            .replace(/\s+/g, ' ')
+            .slice(0, 200)}”)`;
+    throw new Error(`${what} did not appear on ${path}; the page said: ${said.slice(0, 300)}`, {
       cause: error,
     });
   }
@@ -1197,6 +1211,23 @@ export const STEPS = [
         await form.locator('input[name="name"]').fill(name);
         await form.getByRole('button', { name: 'Make connection token' }).click();
         const fresh = page.locator('[data-new-connection]');
+        // Connecting goes back to Keycloak for the assistant's grant. When Keycloak's session
+        // has lapsed and KF's has not, Keycloak asks to sign in again, as it asks a person
+        // (kf-vps-1, 2026-12-25: the run stopped on its form); the member answers it.
+        const asked = page.locator('#kc-form-login, #otp');
+        const settled = (wait) =>
+          wait.then(
+            () => true,
+            () => false,
+          );
+        await Promise.race([
+          settled(fresh.waitFor({ timeout: 60_000 })),
+          settled(asked.first().waitFor({ timeout: 60_000 })),
+        ]);
+        if ((await fresh.count()) === 0 && (await asked.count()) > 0) {
+          note('Keycloak asked the member to sign in again before the grant, and it did');
+          await ctx.signInAgain(page);
+        }
         await shows(page, fresh, 'the new connection', 60_000);
         await page.locator('[data-new-connection][data-forgotten]').waitFor();
         const shown = async (selector) =>
@@ -1296,8 +1327,10 @@ export const STEPS = [
         assert.ok(paths.length >= 6, `the navigation offers its pages: ${paths.join(' ')}`);
         for (const path of paths) {
           await open(page, web, path);
-          // The release id is in the titles this runner gave its own records (receiptTitle).
-          for (const problem of await houseRuleProblems(page, { ownText: [ctx.release] })) {
+          // The titles this runner gave its own records name a release (receiptTitle), this
+          // run's or an earlier one's, and a page may show them with spaces for hyphens.
+          const ownText = [RECEIPT_TITLE_RELEASE];
+          for (const problem of await houseRuleProblems(page, { ownText })) {
             failures.push(`${path} at ${width} px: ${problem}`);
           }
           await shot(page, `nav-walk-${width}${path === '/' ? '-home' : path.replace(/\//g, '-')}`);

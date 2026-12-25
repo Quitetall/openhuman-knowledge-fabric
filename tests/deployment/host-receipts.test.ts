@@ -41,6 +41,7 @@ import {
   photoRefusal,
   plainTitle,
   receiptDocuments,
+  RECEIPT_TITLE_RELEASE,
   receiptTitle,
   releaseId,
   runnerArgs,
@@ -273,6 +274,20 @@ describe('what the runner puts on a host', () => {
     expect(releaseId('v1.0.0-rc.1')).toBe('v1.0.0-rc.1');
     for (const bad of ['Test upload', 'lorem ipsum', 'foo', 'Sample PDF', ' '])
       expect(() => plainTitle(bad)).toThrow();
+  });
+
+  it('knows the release part of every title it wrote, as written and as a page shows it', () => {
+    const release = 'knowledge-fabric-a172b8c35ccf';
+    const written = receiptTitle(release, 'private-host runbook');
+    const found = (text: string) => text.match(RECEIPT_TITLE_RELEASE) ?? [];
+    expect(found(written)).toEqual([`Receipt ${release}:`]);
+    expect(found('Photo: Receipt knowledge fabric a172b8c35ccf: layers diagram')).toEqual([
+      'Receipt knowledge fabric a172b8c35ccf:',
+    ]);
+    expect(found(receiptTitle('2026-12-25', 'a phone capture'))).toEqual(['Receipt 2026-12-25:']);
+    // Only the runner's prefix: a digest anywhere else is the application's and stays flagged.
+    expect(found('Content digest a172b8c35ccf9e01: verified')).toEqual([]);
+    expect(found('Receipt of the payment, see a172b8c35ccf')).toEqual([]);
   });
 
   it('gives every title a step creates as plain words', () => {

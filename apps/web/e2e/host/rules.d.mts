@@ -127,3 +127,4 @@ export function pdfPages(
     options: { encoding: 'utf8'; timeout: number },
   ) => { error?: Error | undefined; status: number | null; stdout?: string | null },
 ): number | undefined;
+export const RECEIPT_TITLE_RELEASE: RegExp;
