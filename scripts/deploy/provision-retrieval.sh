@@ -218,6 +218,13 @@ retrieval_runtime() {
     human "$(pin EMBEDDING_PYTHON)" "Python 3.13 with pip, from which the embedding runtime is built (Debian 13: apt-get install python3 python3-pip)"
     return 1
   fi
+  # The assembler proves each native library's dependencies with ldd and, where ldd reports none,
+  # with readelf. Debian 13's minimal image has no binutils, and the assembly then refused with
+  # nothing said why (kf-vps-1, 2026-12-25).
+  if [ ! -x "$(p /usr/bin/readelf)" ] || [ ! -x "$(p /usr/bin/ldd)" ]; then
+    human /usr/bin/readelf "readelf and ldd, with which the embedding runtime's native libraries are checked (Debian 13: apt-get install binutils)"
+    return 1
+  fi
   wheels="$(p "$RETRIEVAL_SUPPLY/wheels")"
   if [ "$MODE" = check ]; then
     if [ -d "$wheels" ]; then
@@ -244,9 +251,13 @@ retrieval_runtime() {
   install -d -m 0755 -- "$(p "$RETRIEVAL_RUNTIMES")"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   dest="$RETRIEVAL_RUNTIMES/embedding-$(sha_of "$lock" | cut -c1-12)-$stamp"
+  # The assembler's refusal is one fixed code (embedding_runtime_assembly_refused: runtime_...),
+  # never a path or exception text, so it is kept for the message rather than discarded.
   if ! sha="$("$NODE" "$RELEASE/scripts/embedding/assemble-runtime.mjs" "$python" "$stdlib" \
-      "$work/site" "$(p "$dest")" 2>/dev/null)" || [[ ! "$sha" =~ ^[0-9a-f]{64}$ ]]; then
-    human "$dest" "the embedding runtime could not be assembled (scripts/embedding/assemble-runtime.mjs refused it); what it left is kept for inspection and never used"
+      "$work/site" "$(p "$dest")" 2>"$work/assemble.err")" || [[ ! "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+    local refusal
+    refusal="$(grep -m1 -oE '^embedding_runtime_assembly_refused(: runtime_[a-z_]+)?$' "$work/assemble.err" || true)"
+    human "$dest" "the embedding runtime could not be assembled (${refusal:-scripts/embedding/assemble-runtime.mjs printed no digest}); what it left is kept for inspection and never used"
     rm -rf -- "$work"
     return 1
   fi

@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, normalize } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   FORMAT,
   MANIFEST,
@@ -25,10 +25,18 @@ import {
   treeRecords,
 } from './runtime-inventory.mjs';
 
+// mkdirSync's mode is masked by the process umask, and provision-host.sh runs under 077: the
+// directories came out 0700, root's alone, and the embedding account could not reach its own
+// interpreter (kf-vps-1, 2026-12-25). Set the mode explicitly, as files already are.
+function makeDirectory(path) {
+  mkdirSync(path, { mode: 0o755 });
+  chmodSync(path, 0o755);
+}
+
 function copyTree(source, destination) {
   const stat = lstatSync(source);
   if (stat.isDirectory()) {
-    mkdirSync(destination, { mode: 0o755 });
+    makeDirectory(destination);
     for (const name of readdirSync(source).sort()) {
       // Bytecode is generated host cache, never part of this interpreter's inputs.
       if (name === '__pycache__' || name.endsWith('.pyc')) continue;
@@ -128,10 +136,10 @@ export function assembleRuntime(python, stdlib, packages, destination) {
   if (basename(python) !== 'python3.13' || ![2, 3].includes(elfKind(realpathSync(python)))) {
     throw new Error('runtime_interpreter_invalid');
   }
-  mkdirSync(destination, { mode: 0o755 });
-  mkdirSync(join(destination, 'bin'), { mode: 0o755 });
+  makeDirectory(destination);
+  makeDirectory(join(destination, 'bin'));
   copyTree(realpathSync(python), join(destination, 'bin/python3.13'));
-  mkdirSync(join(destination, 'lib'), { mode: 0o755 });
+  makeDirectory(join(destination, 'lib'));
   copyTree(stdlib, join(destination, 'lib/python3.13'));
   const site = join(destination, 'lib/python3.13/site-packages');
   if (existsSync(site)) throw new Error('runtime_stdlib_contains_packages');
@@ -144,13 +152,30 @@ export function assembleRuntime(python, stdlib, packages, destination) {
   return digest(bytes);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Run as a program, also through the /opt/kf release link: node loads the entry module from its
+// real path, so import.meta.url names the release directory while argv[1] names the link.
+function invokedAsProgram() {
+  try {
+    return (
+      process.argv[1] !== undefined &&
+      realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (invokedAsProgram()) {
   try {
     if (process.argv.length !== 6) throw new Error('runtime_usage_invalid');
     process.stdout.write(`${assembleRuntime(...process.argv.slice(2))}\n`);
-  } catch {
-    // Inputs are public artifacts, but arbitrary exception/path contents still do not enter logs.
-    process.stderr.write('embedding_runtime_assembly_refused\n');
+  } catch (error) {
+    // Inputs are public artifacts, but arbitrary exception/path contents still do not enter logs:
+    // only this module's own fixed codes (runtime_...) are named, so an operator learns which
+    // check refused.
+    const code =
+      error instanceof Error && /^runtime_[a-z_]+$/.test(error.message) ? `: ${error.message}` : '';
+    process.stderr.write(`embedding_runtime_assembly_refused${code}\n`);
     process.exitCode = 1;
   }
 }

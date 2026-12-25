@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { enumerateAccessCoverage, type AccessCoverage } from '@kf/authorization';
+import { readCoverage, type ReadCoverage } from '@kf/authorization';
 import { withTransaction } from '@kf/database';
 import {
   admitted,
@@ -97,12 +97,12 @@ describe('the band mask is derived from live records', () => {
    * Passing a lower ceiling here as well simulates a DIFFERENT person with a lower clearance,
    * which is a real case and has a real consequence — see the `public` test below.
    */
-  async function coverageFor(ceiling: string): Promise<AccessCoverage> {
+  async function coverageFor(ceiling: string): Promise<ReadCoverage> {
     return withTransaction(harness.pool, async (tx) => {
       // The reader is the person whose coverage is asked for, bound as a principal: the
       // application no longer binds an organization and a ceiling with nobody behind them.
       await bindReader(tx, f, f.performerId, ceiling);
-      return enumerateAccessCoverage(tx, f.performerId, f.organizationId);
+      return readCoverage(tx, { actorId: f.performerId, organizationId: f.organizationId });
     });
   }
 
@@ -168,7 +168,11 @@ describe('the band mask is derived from live records', () => {
 
   it('admits nothing at all to a person no grant reaches', async () => {
     const b = await bitmaps();
-    const ungranted: AccessCoverage = { organizationWide: [], byObject: new Map() };
+    const ungranted: ReadCoverage = {
+      organizationWide: [],
+      byObject: new Map(),
+      subtracted: new Set(),
+    };
     expect(
       admitted(maskFor(b, ungranted, 'restricted', slots)),
       'clearance is not access: a person cleared to restricted with no grant reads nothing',
@@ -185,7 +189,12 @@ describe('the band mask is derived from live records', () => {
     const b = await bitmaps();
     const moved: SlotMap = { ...slots, generation: 'tv-generation-0002' };
     expect(() =>
-      maskFor(b, { organizationWide: [], byObject: new Map() }, 'public', moved),
+      maskFor(
+        b,
+        { organizationWide: [], byObject: new Map(), subtracted: new Set() },
+        'public',
+        moved,
+      ),
     ).toThrow(GenerationMismatch);
   });
 
@@ -415,5 +424,50 @@ describe('the band mask is derived from live records', () => {
       }),
     ).rejects.toThrow('rolled back');
     expect(await read(), 'a rolled-back reclassification moved nothing').toBe(before);
+  });
+
+  it('admits no record the reader is excluded from, and none under a hold, whatever the grants say', async () => {
+    // Records of their own, so the subtractions here move no other test's mask.
+    const make = (title: string) =>
+      createObject(harness.adminPool, f, {
+        type: 'decision_record',
+        domain: 'engineering',
+        state: 'draft',
+        title,
+        createdBy: f.performerId,
+      });
+    const excluded = await make('Excluded from the performer');
+    const held = await make('Under a retention hold');
+    const kept = await make('Readable by the performer');
+    const own: SlotMap = { generation: 'tv-generation-0003', objectIds: [excluded, held, kept] };
+    const build = () =>
+      withTransaction(harness.pool, async (tx) => {
+        await tx.query('select core.set_access_context($1, $2)', [f.organizationId, 'public']);
+        return buildBandBitmaps(tx, f.organizationId, own);
+      });
+    expect([...maskFor(await build(), await coverageFor('restricted'), 'restricted', own)]).toEqual(
+      [1, 1, 1],
+    );
+
+    await withTransaction(harness.adminPool, async (tx) => {
+      await bindContext(tx, f, f.reviewerId);
+      await tx.query(
+        `insert into content.person_entitlement_exclusion
+           (subject_id, organization_id, object_id, reason_class, reason, authorizer,
+            created_by_action)
+         values ($1, $2, $3, 'exclusion', 'band mask suite', $4, $5)`,
+        [f.performerId, f.organizationId, excluded, f.reviewerId, f.clearanceActionId],
+      );
+      await tx.query(
+        `insert into core.retention_hold (object_id, reason, placed_by)
+         values ($1, 'band mask suite', $2)`,
+        [held, f.reviewerId],
+      );
+    });
+    // The bands are the organization's and do not move; the person's coverage does.
+    expect(
+      [...maskFor(await build(), await coverageFor('restricted'), 'restricted', own)],
+      'the engine must never be allowed a record the one rule subtracts (SAS §19)',
+    ).toEqual([0, 0, 1]);
   });
 });
