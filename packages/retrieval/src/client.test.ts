@@ -10,6 +10,7 @@ import {
   packBits,
   unpackBits,
   RETRIEVAL_PROTOCOL_VERSION,
+  VECTORS_ONLY_WRITE,
   type ServerMessage,
 } from './protocol.js';
 
@@ -145,6 +146,22 @@ describe('the retrieval client refuses rather than answering short', () => {
   it('is unavailable when nothing is listening', async () => {
     const client = new RetrievalClient({ socketPath: '/nonexistent/kf-retrieval.sock' });
     expect(await client.pushBands(BITMAPS)).toMatchObject({ status: 'unavailable' });
+  });
+
+  it('says it never reached an engine that is not listening, and only then', async () => {
+    // A worker starting before the engine serves (as at boot) waits for it; one that reached an
+    // engine and was refused does not start. The probe tells the two apart.
+    const absent = await new RetrievalClient({
+      socketPath: '/nonexistent/kf-retrieval.sock',
+    }).probe(VECTORS_ONLY_WRITE);
+    expect(absent).toMatchObject({ status: 'unavailable', reached: false });
+    const refusing = await new RetrievalClient({
+      socketPath: engine(
+        wellBehaved({ ...HELLO_OK, embedder: { identity: 'openai:x', local: false } }),
+      ),
+    }).probe(VECTORS_ONLY_WRITE);
+    expect(refusing).toMatchObject({ status: 'unavailable' });
+    expect(refusing).not.toHaveProperty('reached');
   });
 
   it('is unavailable when the engine accepts and then says nothing', async () => {

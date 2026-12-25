@@ -55,6 +55,11 @@ export interface Unavailable {
   readonly status: 'unavailable';
   readonly reason: string;
   readonly rebuildBands: boolean;
+  /**
+   * `false` only when no connection could be opened at all (no socket yet, nothing listening):
+   * the engine was never asked anything, so nothing about it is known, refusal included.
+   */
+  readonly reached?: false;
 }
 
 export interface RetrievalClientOptions {
@@ -222,7 +227,7 @@ export class RetrievalClient {
    */
   private async handshake(requires?: typeof VECTORS_ONLY_WRITE): Promise<Handshake | Unavailable> {
     const session = await Session.open(this.options);
-    if ('failure' in session) return unavailable(session.failure);
+    if ('failure' in session) return { ...unavailable(session.failure), reached: false };
 
     const hello = await session.ask({ type: 'hello', protocol: RETRIEVAL_PROTOCOL_VERSION });
     const refuse = (reason: string): Unavailable => {

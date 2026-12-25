@@ -63,8 +63,10 @@ interface Person {
   readonly id: string;
   readonly role: string;
 }
-const P: Record<'reviewer' | 'quality' | 'lucie' | 'ben' | 'dana' | 'cara' | 'outsider', Person> =
-  {} as never;
+const P: Record<
+  'reviewer' | 'approver' | 'quality' | 'lucie' | 'ben' | 'dana' | 'cara' | 'outsider',
+  Person
+> = {} as never;
 
 interface Resources {
   readonly overview: string;
@@ -167,7 +169,8 @@ async function draftAndApprove(document: PackDocument): Promise<string> {
     document: document as unknown as JsonValue,
   });
   const packId = String(drafted.receipt?.['packId']);
-  await act(P.reviewer, 'approve_qualification_pack', [packId]);
+  // Someone other than its drafter approves it (KF-SAS-RQ-047, 20261225022923).
+  await act(P.approver, 'approve_qualification_pack', [packId]);
   packIds[document.key] = packId;
   return packId;
 }
@@ -278,6 +281,7 @@ beforeAll(async () => {
   };
   Object.assign(P, {
     reviewer: { id: f.reviewerId, role: f.reviewerRoleId },
+    approver: await enrol('Farida Approver', 'technical_authority'),
     quality: await enrol('Karim Quality', 'quality_authority'),
     lucie: await enrol('Lucie Garnier', 'performer'),
     ben: await enrol('Ben Aero', 'performer'),

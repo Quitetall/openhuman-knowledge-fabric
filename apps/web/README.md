@@ -164,6 +164,17 @@ available.
   `/qualification/<id>` is the same page for the person's contact and reviewers, who credit
   submitted evidence from Needs you, where one gesture accepts the work and, on the last
   requirement, closes the record. `e2e/joining.test.mjs` walks it in a browser, at phone width too.
+  For a pack that closes on acceptance, the record's page offers Accept to whoever holds the
+  pack's acceptor role once nothing is missing.
+- Qualification packs (ADR 0038 decisions 3, 6 and 13): `/qualification/packs` lists the packs
+  the reader may read (`GET /qualification/packs`), each by title, its standing, who drafted and
+  who approved it; `/qualification/packs/<id>` shows one (`GET /qualification/packs/:id`): every
+  revision, what it requires in words, and Approve — offered only to another person who holds the
+  authority, never to the revision's drafter (KF-SAS-RQ-047) — then Assign, the person and their
+  contact found by name. `/qualification/packs/new` drafts one by choosing: roles in words,
+  resources and scope found by search and picked at their current revision
+  (`GET /qualification/packs/references`), gated acts and what comes first ticked, keys derived;
+  the pack validator's problems are said in words, and no document is shown.
 - The density switch (`kf_density` cookie, `data-density` on `<html>`) is presentation only.
 - `e2e/experience.test.mjs` holds the layout, the collapse of empty panels, presentation-only
   density and phone width (390 px) in a real browser.
@@ -182,9 +193,10 @@ they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `ex
 `gestures-capture`, `joining` (Start Here, its evidence picked from a search), `master-document`,
 `notifications` (the settings page, its test push and its words), `pages` (the pages held to the
 owner's rule, and Install the app with the Home Screen metadata), `people` (roles and invitations
-in words), `reader-model` (Ask on the reader's own computer, against a stand-in model on
-`127.0.0.1`), `role-presets` (changing what a role grants, offered only where the API's preflight
-allows it) and `work-items`. `house-rule` needs no build: it plants every offence
+in words), `qualification-packs` (the pack list and review, approve and assign), `reader-model`
+(Ask on the reader's own computer, against a stand-in model on `127.0.0.1`), `role-presets`
+(changing what a role grants, offered only where the API's preflight allows it) and `work-items`.
+`house-rule` needs no build: it plants every offence
 `e2e/house-rule.mjs` refuses (a raw id, a digest, a snake_case code, an error, JSON, sideways
 scroll) and requires each to be reported. Build the workspace packages they import once, then run
 them all or one:
@@ -201,22 +213,23 @@ visit.
 **Live** suites sign in through Keycloak's own form and walk a running fixture stack. Each is
 opt-in by its own variable and otherwise skips with "live stack walk":
 
-| suite                  | opt in                      | needs                                                                                                       |
-| ---------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `veracier-live`        | `KF_VERACIER_LIVE=1`        | the Véracier sample loaded                                                                                  |
-| `experience-live`      | `KF_EXPERIENCE_LIVE=1`      | the Véracier sample loaded (its role presets)                                                               |
-| `multi-org-live`       | `KF_MULTI_LIVE=1`           | every corpus's `--sample` in one stack (`fixtures/multi`)                                                   |
-| `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header)                         |
-| `hosted-mcp-live`      | `KF_HOSTED_MCP_LIVE=1`      | the Véracier sample loaded into a stack started with `KF_STACK_MCP=1` (KF-ADR-0047)                         |
-| `google-sign-in-live`  | `KF_GOOGLE_LIVE=1`          | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button |
-| `reader-model-live`    | `KF_READER_MODEL_LIVE=1`    | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                       |
-| `capture-pdf-live`     | `KF_CAPTURE_PDF_LIVE=1`     | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                               |
-| `add-folder-live`      | `KF_ADD_FOLDER_LIVE=1`      | the Véracier sample loaded; adds two small files each run (see the file's header)                           |
-| `record-media-live`    | `KF_RECORD_MEDIA_LIVE=1`    | the Véracier sample loaded                                                                                  |
-| `record-verify-live`   | `KF_RECORD_VERIFY_LIVE=1`   | the Véracier sample loaded                                                                                  |
-| `done-when-live`       | `KF_DONE_WHEN_LIVE=1`       | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                            |
-| `master-document-live` | `KF_MASTER_DOCUMENT_LIVE=1` | the Véracier sample loaded; it files one work list and item as the CEO                                      |
-| `role-presets-live`    | `KF_ROLE_PRESETS_LIVE=1`    | the Véracier sample loaded; as the CEO it gives one role a record and takes it away again                   |
+| suite                  | opt in                      | needs                                                                                                          |
+| ---------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `veracier-live`        | `KF_VERACIER_LIVE=1`        | the Véracier sample loaded                                                                                     |
+| `experience-live`      | `KF_EXPERIENCE_LIVE=1`      | the Véracier sample loaded (its role presets)                                                                  |
+| `multi-org-live`       | `KF_MULTI_LIVE=1`           | every corpus's `--sample` in one stack (`fixtures/multi`)                                                      |
+| `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header)                            |
+| `hosted-mcp-live`      | `KF_HOSTED_MCP_LIVE=1`      | the Véracier sample loaded into a stack started with `KF_STACK_MCP=1` (KF-ADR-0047)                            |
+| `google-sign-in-live`  | `KF_GOOGLE_LIVE=1`          | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button    |
+| `reader-model-live`    | `KF_READER_MODEL_LIVE=1`    | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                          |
+| `capture-pdf-live`     | `KF_CAPTURE_PDF_LIVE=1`     | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                                  |
+| `add-folder-live`      | `KF_ADD_FOLDER_LIVE=1`      | the Véracier sample loaded; adds two small files each run (see the file's header)                              |
+| `record-media-live`    | `KF_RECORD_MEDIA_LIVE=1`    | the Véracier sample loaded                                                                                     |
+| `record-verify-live`   | `KF_RECORD_VERIFY_LIVE=1`   | the Véracier sample loaded                                                                                     |
+| `done-when-live`       | `KF_DONE_WHEN_LIVE=1`       | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                               |
+| `master-document-live` | `KF_MASTER_DOCUMENT_LIVE=1` | the Véracier sample loaded; it files one work list and item as the CEO                                         |
+| `qualification-live`   | `KF_QUALIFICATION_LIVE=1`   | the Véracier sample loaded: a pack drafted, approved by another person, assigned and qualified from Start Here |
+| `role-presets-live`    | `KF_ROLE_PRESETS_LIVE=1`    | the Véracier sample loaded; as the CEO it gives one role a record and takes it away again                      |
 
 `done-when-live` also connects a phone on the notification settings page, and the test push it sends
 must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`

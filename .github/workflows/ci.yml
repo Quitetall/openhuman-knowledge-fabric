@@ -370,7 +370,10 @@ jobs:
   # desktop width and 390 px, to e2e/house-rule.mjs (the owner's rule), and master-document-live
   # and role-presets-live sign in through Keycloak's form in a run of their own after the rest,
   # because they write (one work list and item, and one role-preset template made and retired, as
-  # the CEO) and veracier-live reads counts; all of them walk a real stack:
+  # the CEO) and veracier-live reads counts. qualification-live carries a pack from the drafting
+  # page through another person's approval to a person qualified from Start Here, as four of the
+  # fixture's people; what it writes (a pack, a record, one accepted report) is nothing
+  # veracier-live counts. All of them walk a real stack:
   # fixtures/multi/stack.sh (the Véracier stack script under the multi stack's project and ports),
   # built from this checkout, with every corpus's --sample loaded as its own organization. The
   # Véracier sample is not committed (80 PDFs, 69 MB), so
@@ -483,6 +486,7 @@ jobs:
           KF_ADD_FOLDER_LIVE: '1'
           KF_RECORD_MEDIA_LIVE: '1'
           KF_RECORD_VERIFY_LIVE: '1'
+          KF_QUALIFICATION_LIVE: '1'
           KF_AUTHOR_READS_LIVE: '1'
           KF_MASTER_DOCUMENT_LIVE: '1'
           KF_ROLE_PRESETS_LIVE: '1'
@@ -504,6 +508,7 @@ jobs:
             e2e/add-folder-live.test.mjs \
             e2e/record-media-live.test.mjs \
             e2e/record-verify-live.test.mjs \
+            e2e/qualification-live.test.mjs \
             e2e/author-reads-live.test.mjs \
             || status=$?
           # master-document-live and role-presets-live write, so they run after the rest in a run
@@ -518,9 +523,10 @@ jobs:
           # reader-model-live, capture-pdf-live, add-folder-live, record-media-live,
           # record-verify-live and author-reads-live, and done-when-live's two (the walk; people and
           # notifications). 6 for google-sign-in-live: its test and the five steps it names (no
-          # code, enrol, link, later, unknown), each counted. And 2 in the second run:
-          # master-document-live and role-presets-live, one test each with no steps.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 18
+          # code, enrol, link, later, unknown), each counted. 1 for qualification-live: a pack
+          # drafted, approved by another person, assigned, and qualified from Start Here. And 2 in
+          # the second run: master-document-live and role-presets-live, one test each with no steps.
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 19
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live-writes.tap" --min-pass 2
           exit "${status}"
 

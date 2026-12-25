@@ -2,9 +2,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { validatePackDocument, type PartRef, type ResolvedPart } from '@kf/qualification/pack';
-import { act, ApiError } from '../../../../lib/api';
-import { getPackDrafting } from '../../../../lib/api/qualification';
+import { act, ApiError, getSearchResults } from '../../../../lib/api';
+import { getPackDrafting, getPackReferences } from '../../../../lib/api/qualification';
 import { webCaller } from '../../../../lib/session';
+import { inWords } from '../../../start-here/refusal';
+import type { FindOutcome } from '../record-picker';
 import type { PackFormState } from './state';
 
 /**
@@ -19,8 +21,12 @@ import type { PackFormState } from './state';
  * resources at their revisions), so a document this check passes can still be refused, and the
  * refusal is shown as the API gave it.
  *
- * Drafting approves nothing. Approval is `approve_qualification_pack`, an institutional act this
- * page does not offer.
+ * Drafting approves nothing. Approval is `approve_qualification_pack`, an institutional act of
+ * another person, offered on the pack's review page (`/qualification/packs/:id`).
+ *
+ * `findRecords` is the form's picker: the reader's own search, under their own grants, and each
+ * hit's current revision as `GET /qualification/packs/references` reads it — the revision the
+ * validator will check the reference against — so nobody types an identifier or a revision.
  */
 
 const PATH = '/qualification/packs/new';
@@ -45,7 +51,7 @@ export async function packGesture(previous: PackFormState, form: FormData): Prom
     drafting = await getPackDrafting(caller);
   } catch (error: unknown) {
     if (error instanceof ApiError) {
-      return { status: 'refused', gestureId, message: error.message };
+      return { status: 'refused', gestureId, message: inWords(error.message) };
     }
     throw error;
   }
@@ -87,8 +93,41 @@ export async function packGesture(previous: PackFormState, form: FormData): Prom
     return { status: 'drafted', gestureId: randomUUID(), packId, replayed: outcome.replayed };
   } catch (error: unknown) {
     if (error instanceof ApiError && error.isRefusal) {
-      return { status: 'refused', gestureId, message: error.message };
+      return { status: 'refused', gestureId, message: inWords(error.message) };
     }
+    throw error;
+  }
+}
+
+/** How many records one search offers to pick from. */
+const FOUND = 8;
+
+export async function findRecords(text: string): Promise<FindOutcome> {
+  const query = typeof text === 'string' ? text.trim().slice(0, 200) : '';
+  if (query === '') return { status: 'found', records: [] };
+  const caller = await webCaller(PATH);
+  try {
+    const hits = (await getSearchResults(caller, { text: query, limit: FOUND })).ranked.hits.slice(
+      0,
+      FOUND,
+    );
+    if (hits.length === 0) return { status: 'found', records: [] };
+    const references = await getPackReferences(
+      caller,
+      hits.map((hit) => hit.objectId),
+    );
+    return {
+      status: 'found',
+      records: references.map((r) => ({
+        id: r.id,
+        title: r.title,
+        kind: r.kind,
+        state: r.state,
+        revision: r.revision,
+      })),
+    };
+  } catch (error: unknown) {
+    if (error instanceof ApiError) return { status: 'failed' };
     throw error;
   }
 }

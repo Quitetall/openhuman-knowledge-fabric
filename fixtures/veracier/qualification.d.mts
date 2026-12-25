@@ -50,3 +50,14 @@ export declare const JOINERS: readonly {
   readonly contact: string;
   readonly role: string | null;
 }[];
+
+export declare const NEWCOMER: string;
+export declare const NEWCOMER_KEYS: {
+  readonly specification: string;
+  readonly leakTest: string;
+};
+
+export declare function newcomerPack(options: {
+  readonly resources: { readonly specification: Ref; readonly leakTest: Ref };
+  readonly roles: { readonly owner: string };
+}): PackDocument;

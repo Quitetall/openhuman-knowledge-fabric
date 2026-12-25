@@ -25,7 +25,11 @@
 //      records the steps above created. Approving a pack is the technical authority's
 //      institutional act (decision 13) and the owner's to perform, so the loader stops at drafts
 //      and says which approval each waits on; the two role packs compose the approved common part
-//      and are drafted on the run after it is approved.
+//      and are drafted on the run after it is approved. One pack is carried through: "AV-3000
+//      programme: your first weeks", drafted by the quality director, APPROVED by the technical
+//      authority (another person: whoever drafts a revision does not approve it, KF-SAS-RQ-047)
+//      and assigned by her to an AV-3000 engineer, with the programme director as the contact who
+//      credits what they offer — the acts the pack pages offer, through the same API.
 //
 // Idempotent by replay: every act carries a deterministic idempotency key, so a second run
 // changes nothing and reports each act as replayed ("0 new"). The bootstrap commands reuse what
@@ -51,7 +55,7 @@ import {
   reindex,
 } from '../lib/loader.mjs';
 import { personasFile, stackSettings } from '../lib/stack.mjs';
-import { AERO, CEO, COMMON, veracierPacks } from './qualification.mjs';
+import { AERO, CEO, COMMON, NEWCOMER, newcomerPack, veracierPacks } from './qualification.mjs';
 import {
   INCLUSIONS,
   ORGANIZATION_WIDE,
@@ -633,6 +637,7 @@ async function qualificationPacks(owner, overlay, sessions, boot, ids) {
     await draft(packs.ceo);
     await draft(packs.aero);
   }
+  await newcomer(owner, sessions, boot, ids, { draft, state });
   for (const key of [COMMON, CEO, AERO]) {
     const now = await state(key);
     log(
@@ -645,6 +650,90 @@ async function qualificationPacks(owner, overlay, sessions, boot, ids) {
       }`,
     );
   }
+}
+
+/** Who the newcomer pack is assigned to, and their contact (the AV-3000 programme director). */
+const NEWCOMER_PERSON = 'mathieu.roux';
+const NEWCOMER_CONTACT = 'audrey.lescure';
+/** The technical authority approves it: ADR 0038 decision 13's founding approver. */
+const NEWCOMER_APPROVER = 'farida.benziane';
+
+/**
+ * The AV-3000 newcomer pack, carried from draft to a person's Start Here (step 8): drafted by the
+ * quality director, approved by the technical authority, assigned by her. Each act is the one a
+ * person performs on the pack pages, with a deterministic idempotency key, and each is skipped
+ * when the record already says it happened.
+ */
+async function newcomer(owner, sessions, boot, ids, { draft, state }) {
+  const org = boot.organizationId;
+  const specification = ids.records['ci-av3000-spec'];
+  const leakTest = ids.records['test-0312-leak'];
+  const person = ids.people[NEWCOMER_PERSON]?.personId;
+  const contact = ids.people[NEWCOMER_CONTACT]?.personId;
+  const approver = sessions.get(NEWCOMER_APPROVER);
+  if ([specification, leakTest, person, contact].includes(undefined) || approver === undefined) {
+    log(`  ${NEWCOMER}: skipped, its records or people are not loaded`);
+    return;
+  }
+  const revisions = new Map(
+    (
+      await owner.scoped(
+        org,
+        `select o.id::text, coalesce(cd.revision,
+                  (select v.version_no::text from content.artifact_version v
+                    where v.artifact_id = o.id order by v.version_no desc limit 1),
+                  o.row_version::text) as revision
+           from core.object o left join quality.controlled_document cd on cd.id = o.id
+          where o.id = any($1::uuid[])`,
+        [[specification, leakTest]],
+      )
+    ).map((row) => [row.id, row.revision]),
+  );
+  const document = newcomerPack({
+    resources: {
+      specification: { id: specification, revision: revisions.get(specification) },
+      leakTest: { id: leakTest, revision: revisions.get(leakTest) },
+    },
+    roles: { owner: 'quality_director' },
+  });
+  await draft(document);
+  const packId = (
+    await owner.scoped(
+      org,
+      `select id::text from org.qualification_pack where organization_id = $1 and pack_key = $2`,
+      [org, NEWCOMER],
+    )
+  )[0]?.id;
+  if (packId === undefined) return;
+  if ((await state(NEWCOMER)) === 'draft') {
+    const res = await approver.act('approve_qualification_pack', {
+      targetIds: [packId],
+      idempotencyKey: `veracier-v1:pack:${NEWCOMER}:1:approve`,
+      reason: 'Approved by the technical authority, who did not draft it',
+    });
+    tally('approve_qualification_pack', res.body?.replayed === true);
+  } else {
+    tally('approve_qualification_pack', true);
+  }
+  const assigned = await owner.scoped(
+    org,
+    `select 1 from org.qualification_record where pack_id = $1 and person_id = $2`,
+    [packId, person],
+  );
+  if (assigned.length === 0) {
+    const res = await approver.act('assign_qualification', {
+      targetIds: [],
+      idempotencyKey: `veracier-v1:pack:${NEWCOMER}:assign:${NEWCOMER_PERSON}`,
+      reason: `${NEWCOMER_PERSON} joins the AV-3000 programme`,
+      payload: { pack_id: packId, person_id: person, contact_person_id: contact },
+    });
+    tally('assign_qualification', res.body?.replayed === true);
+  } else {
+    tally('assign_qualification', true);
+  }
+  log(
+    `  ${NEWCOMER}: approved by ${NEWCOMER_APPROVER}; assigned to ${NEWCOMER_PERSON}, contact ${NEWCOMER_CONTACT}`,
+  );
 }
 
 async function main() {

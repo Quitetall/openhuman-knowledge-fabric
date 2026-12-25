@@ -158,9 +158,8 @@ function pack(key: string, parts?: PackDocument['parts']): PackDocument {
         resources: [{ id: resource, revision: currentRevision, authority_class: 'normative' }],
       },
       // Accepted by the reviewer's role, so the reviewer reviews this pack and reads its records.
-      // (An assigner who cannot read the record it assigns has `assign_qualification` fail at its
-      // receipt, which reads the record under the assigner's row security; reported, not fixed
-      // here.)
+      // (An assigner who cannot read the record still gets a receipt naming it, and still cannot
+      // read it: tests/database/qualification-packs.test.ts, §100.72.)
       {
         key: `${key}.locate`,
         revision: 1,
@@ -209,7 +208,9 @@ beforeAll(async () => {
     document: pack(packKey) as unknown as JsonValue,
   });
   const packId = String(drafted.receipt?.['packId']);
-  await act(reviewer, 'approve_qualification_pack', [packId], {});
+  // Approved by someone other than its drafter (KF-SAS-RQ-047, 20261225022923).
+  const approver = await enrol('Ada Approver', 'technical_authority');
+  await act(approver, 'approve_qualification_pack', [packId], {});
   const assign = async (contactId: string, scope?: string) =>
     String(
       (

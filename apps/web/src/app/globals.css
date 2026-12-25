@@ -1497,6 +1497,115 @@ pre {
   font-size: var(--kf-size-meta);
 }
 
+/* Choosing instead of typing: checkbox groups, a record picker and what was picked, each row
+   wrapping at phone width rather than scrolling sideways. */
+
+.kf-pack-choices {
+  min-width: 0;
+  margin: calc(var(--kf-space) * 0.6) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.kf-pack-choices > legend,
+.kf-pack-subhead {
+  margin: 0 0 0.3rem;
+  padding: 0;
+  font-size: var(--kf-size-small);
+  font-weight: 600;
+}
+
+.kf-pack-choices .kf-pack-check {
+  display: flex;
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.kf-pack-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+
+.kf-pack-picker {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  font-size: var(--kf-size-small);
+}
+
+.kf-pack-picker .kf-action-controls {
+  flex-wrap: wrap;
+}
+
+.kf-pack-picker input[type='search'] {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.kf-pack-found,
+.kf-pack-picked {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kf-pack-found > li,
+.kf-pack-picked > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kf-pack-found > li > span,
+.kf-pack-picked-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.kf-pack-requirements {
+  display: grid;
+  gap: var(--kf-space);
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.kf-pack-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+  margin: 0.3rem 0 0;
+  font-size: var(--kf-size-small);
+}
+
+.kf-pack-facts dt {
+  margin-top: 0.35rem;
+  color: var(--kf-muted);
+  font-size: var(--kf-size-meta);
+}
+
+.kf-pack-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .kf-pack-facts {
+    grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+    gap: 0.3rem 1rem;
+  }
+
+  .kf-pack-facts dt {
+    margin-top: 0;
+  }
+}
+
 .kf-record-gesture {
   display: grid;
   gap: 0.5rem;
