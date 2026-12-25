@@ -347,9 +347,12 @@ export async function revokeLive(page, web, name) {
   try {
     await open(page, web, '/assistants');
     for (let tries = 0; tries < 5 && (await live.count()) > 0; tries += 1) {
+      const before = await live.count();
       await live.first().locator('button[data-revoke]').click();
-      await page.waitForLoadState('domcontentloaded');
-      await page.locator('main[data-assistants]').waitFor();
+      // Revoke is a form the page answers in place: wait for the row to leave the live ones.
+      for (let waited = 0; waited < 30_000 && (await live.count()) >= before; waited += 500) {
+        await page.waitForTimeout(500);
+      }
     }
     left = await live.count();
   } catch (error) {
@@ -491,7 +494,7 @@ export const STEPS = [
         titleWords(pdf.title),
         `the record is titled as the file (it shows “${shownTitle}”)`,
       );
-      note(`the record is titled “${shownTitle}”, the file’s name in words`);
+      note(`the record is titled “${shownTitle}”, as the file is named`);
       const text = page.locator('[data-artifact-text] pre');
       await shows(page, text, 'the text read from the PDF');
       assert.ok(

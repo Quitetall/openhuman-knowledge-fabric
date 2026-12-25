@@ -889,7 +889,9 @@ describe('an assistant connection token', () => {
       goto: async (to: string) => {
         clicks.push(`load ${new URL(to).pathname}`);
       },
-      waitForLoadState: async () => undefined,
+      waitForTimeout: async () => {
+        clicks.push('wait');
+      },
       // The connection rows; any other element asked for (an error heading) is not on the page.
       locator: (selector: string) => ({
         count: async () => (selector.startsWith('tr[') ? live : 0),
@@ -912,6 +914,11 @@ describe('an assistant connection token', () => {
     const run = assistants(2, true);
     expect(await revokeLive(run.page, 'https://kf.example', 'Receipt r1: receipts run')).toBeNull();
     expect(run.clicks).toEqual(['load /assistants', 'revoke', 'revoke']);
+    // A revoke that has not taken yet is waited for, not clicked again at once.
+    const slow = assistants(1, false);
+    await revokeLive(slow.page, 'https://kf.example', 'Receipt r1: receipts run');
+    expect(slow.clicks.filter((c) => c === 'revoke')).toHaveLength(5);
+    expect(slow.clicks.filter((c) => c === 'wait')).toHaveLength(5 * 60);
   });
 
   it('fails loudly when it cannot be revoked', async () => {
