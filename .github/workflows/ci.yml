@@ -310,12 +310,17 @@ jobs:
   # scripts/browser-suite-gate.mjs decides from it: a floor on what passed, and no skip but the one
   # reason the job allows (tests/deployment/browser-suite-gate.test.ts).
   #
-  # MOCKED: browser, experience, gestures-capture, joining, reader-model and work-items serve their
-  # own OIDC provider, API and model from the test process (reader-model's model is a stand-in on
-  # 127.0.0.1 that the browser calls itself, as it would the reader's Ollama), and build and start the web application
-  # themselves (`next build` into .next-e2e-<pid>, then `next start`), so they need only the web
-  # application's workspace packages and Chromium. Every e2e file runs, so a new mocked suite is
-  # gated the day it lands; the live ones skip here, for their own reason only, and run below.
+  # MOCKED: browser, experience, gestures-capture, joining, notifications, pages, people,
+  # reader-model and work-items serve their own OIDC provider, API and model from the test process
+  # (reader-model's model is a stand-in on 127.0.0.1 that the browser calls itself, as it would the
+  # reader's Ollama), and build and start the web application themselves (`next build` into
+  # .next-e2e-<pid>, then `next start`), so they need only the web application's workspace
+  # packages and Chromium. house-rule needs no build: it plants each offence the owner's rule
+  # refuses in a page and requires the check to report it. The floor is every mocked test: one
+  # each for browser, experience, gestures-capture, joining, notifications, people, reader-model
+  # and work-items, two for house-rule and five for pages. Every e2e file runs, so a new mocked
+  # suite is gated the day it lands; the live ones skip here, for their own reason only, and run
+  # below.
   browser-mocked:
     name: browser · mocked
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || vars.RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -355,12 +360,15 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 9 --allow-skip 'live stack walk'
+            --min-pass 18 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live and reader-model-live sign in through
   # Keycloak's own form, google-sign-in-live through a second realm standing in for Google (it
-  # makes the stand-in and the provider itself, and removes them), and all five walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the multi stack's
+  # makes the stand-in and the provider itself, and removes them), and done-when-live holds every
+  # page in the navigation, at desktop width and 390 px, to e2e/house-rule.mjs (the owner's rule).
+  # All six walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the
+  # multi stack's
   # project and ports), built from this checkout, with every corpus's --sample loaded as its own
   # organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
   # fixtures/veracier/fetch-sample.mjs fetches it from the EDiTh dataset at a pinned revision and
@@ -396,6 +404,8 @@ jobs:
       KF_STACK_OBJECTS_PORT: '19100'
       KF_VERACIER_SEMANTIC: '0'
       KF_STACK_MCP: '1'
+      # The stand-in ntfy server done-when-live.test.mjs serves; the stack's API inherits it.
+      KF_NOTIFY_PUSH_SERVERS: http://127.0.0.1:18990
       # The web lists Google (ADR 0048), so google-sign-in-live walks the Fabric's own button. The
       # realm has no `google` provider until that suite makes its stand-in, and a hint the realm
       # does not have falls back to Keycloak's form, which is all the other suites use.
@@ -419,6 +429,10 @@ jobs:
           {
             echo "KF_STACK_STATE=${RUNNER_TEMP}/kf-stack"
             echo "KF_VERACIER_CORPUS=${RUNNER_TEMP}/veracier"
+            # done-when-live's test push: the API seals destinations to an X25519 public key (no
+            # notifier runs here, so its private half is not kept) and sends tests only to the
+            # stand-in ntfy server the suite serves on KF_NOTIFY_PUSH_SERVERS.
+            echo "KF_NOTIFY_DESTINATION_PUBLIC_KEY=$(node -e 'process.stdout.write(require("node:crypto").generateKeyPairSync("x25519").publicKey.export({ format: "jwk" }).x)')"
             for corpus in veracier enterprise-rag-bench drbench theagentcompany; do
               echo "KF_$(echo "${corpus}" | tr 'a-z-' 'A-Z_')_PERSONAS=${RUNNER_TEMP}/kf-personas/${corpus}-personas.txt"
             done
@@ -459,6 +473,7 @@ jobs:
           KF_EXPERIENCE_LIVE: '1'
           KF_MULTI_LIVE: '1'
           KF_HOSTED_MCP_LIVE: '1'
+          KF_DONE_WHEN_LIVE: '1'
           KF_READER_MODEL_LIVE: '1'
           KF_GOOGLE_LIVE: '1'
           KF_CAPTURE_PDF_LIVE: '1'
@@ -477,18 +492,20 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
             e2e/hosted-mcp-live.test.mjs \
-            e2e/reader-model-live.test.mjs \
+            e2e/done-when-live.test.mjs e2e/reader-model-live.test.mjs \
             e2e/google-sign-in-live.test.mjs \
             e2e/capture-pdf-live.test.mjs \
             e2e/add-folder-live.test.mjs \
             e2e/record-media-live.test.mjs \
             e2e/record-verify-live.test.mjs \
             || status=$?
-          # 9, one per suite above, and 6 for google-sign-in-live: its test and the five steps
-          # it names (no code, enrol, link, later, unknown), each counted by node.
-          # hosted-mcp-live runs before google-sign-in-live, which adds a `google` provider to the
-          # realm.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 15
+          # 11: one each for veracier-live, experience-live, multi-org-live, hosted-mcp-live,
+          # reader-model-live, capture-pdf-live, add-folder-live, record-media-live and
+          # record-verify-live, and done-when-live's two (the walk; people and notifications). 6 for
+          # google-sign-in-live: its test and the five steps it names (no code, enrol, link, later,
+          # unknown), each counted. hosted-mcp-live runs before google-sign-in-live, which adds a
+          # `google` provider to the realm.
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 17
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

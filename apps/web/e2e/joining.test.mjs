@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { houseRuleProblems } from './house-rule.mjs';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLIENT_ID = 'knowledge-fabric-web';
@@ -58,6 +59,9 @@ const LAYOUT = [
 ];
 
 // The record, as the API would evaluate it. Each gesture below moves it.
+/** Each search the person ran, by its words. */
+const searches = [];
+
 const state = {
   readIn: 'open',
   references: 'blocked_on_organization',
@@ -414,6 +418,46 @@ test(
         if (url.pathname.startsWith('/api/invitations/')) {
           return json(response, 404, { error: 'not_found' });
         }
+        if (url.pathname === '/api/search') {
+          // The person's own search for evidence: what their grants reach, the first Warrant
+          // among it.
+          searches.push(url.searchParams.get('q'));
+          const verification = {
+            verified: false,
+            label: 'UNVERIFIED — nobody has checked this record',
+          };
+          const hit = (objectId, title, objectType, lifecycleState) => ({
+            objectId,
+            objectType,
+            title,
+            lifecycleState,
+            classification: 'internal',
+            rank: 1,
+            matchedBy: 'full_text',
+            verification,
+            updatedAt: '2026-10-12T09:00:00.000Z',
+          });
+          const hits = [
+            hit(WARRANT_ID, 'Bench rail containment', 'decision_record', 'accepted'),
+            hit(PROCEDURES_ID, 'Group procedures', 'controlled_document', 'draft'),
+          ];
+          return json(response, 200, {
+            ranked: {
+              ranking: 'kf.fused.rrf.v2(k=60)',
+              // A fused hit names where the lexical list placed it (search.ts rankedHit).
+              hits: hits.map((h, i) => ({
+                ...h,
+                rank: i + 1,
+                score: 1 / (61 + i),
+                lexical: { rank: i + 1, matchedBy: 'full_text' },
+              })),
+            },
+            lexical: { ranking: 'kf.lexical', exhaustive: true, total: 2, complete: true, hits },
+            withheld: [],
+            withheldCount: 0,
+            hits,
+          });
+        }
         if (url.pathname === '/api/start-here') {
           return json(response, 200, { format: 'kf-start-here-list-v1', pages: [startHere()] });
         }
@@ -565,8 +609,17 @@ test(
       await page.getByRole('status').filter({ hasText: 'Acknowledged' }).waitFor();
       assert.equal(await status('veracier.common.read-in'), 'satisfied');
       const first = page.locator('[data-requirement="veracier.common.first-contribution"]');
-      await first.getByLabel('The record that shows it (its id)').fill(WARRANT_ID);
-      await first.getByRole('button', { name: 'Submit as evidence' }).click();
+      // The evidence is found by searching the person's own records and picked by its title:
+      // nobody types a record id.
+      await first.getByLabel('Find the record that shows it').fill('containment');
+      await first.getByRole('button', { name: 'Find', exact: true }).click();
+      await page.waitForURL(/[?&]q=containment/);
+      assert.deepEqual(searches, ['containment']);
+      const picked = page.locator('[data-requirement="veracier.common.first-contribution"]');
+      await picked.getByRole('radio', { name: /Bench rail containment/ }).check();
+      assert.match(await picked.locator('[data-found]').innerText(), /Decision Record, accepted/);
+      assert.deepEqual(await houseRuleProblems(page), [], 'Start Here with records found');
+      await picked.getByRole('button', { name: 'Submit as evidence' }).click();
       await page.getByRole('status').filter({ hasText: 'Submitted' }).waitFor();
       assert.equal(await status('veracier.common.first-contribution'), 'submitted');
       assert.deepEqual(state.acts, [
@@ -589,6 +642,7 @@ test(
         await phone.goto(`${webOrigin}${path}`);
         await phone.locator('main').first().waitFor();
         await shoot(phone, `phone-joining${path.replace(/[^a-z]/g, '-')}`);
+        assert.deepEqual(await houseRuleProblems(phone), [], `${path} at 390 px`);
         const overflow = await sideways(phone);
         assert.ok(
           overflow.scroll <= overflow.client,

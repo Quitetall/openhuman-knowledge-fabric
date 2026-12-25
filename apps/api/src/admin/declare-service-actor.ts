@@ -36,6 +36,7 @@ import {
 } from '@kf/database';
 import { createControlledObject } from '@kf/record-atoms';
 import { resolveAssignmentEnd } from './assignment-end.js';
+import { assignmentTitle } from './role-words.js';
 
 export interface DeclareServiceActorRequest {
   readonly organizationId?: string;
@@ -252,7 +253,7 @@ export async function runDeclareServiceActor(
       objectType: 'role_assignment',
       authorityDomain: 'organization',
       lifecycleState: 'active',
-      title: `${declaration.roleId} assignment (service: ${declaration.name})`,
+      title: `${assignmentTitle(declaration.roleId)} (service: ${declaration.name})`,
       organizationId: declaration.organizationId,
       createdBy: declaration.declaredBy,
     });

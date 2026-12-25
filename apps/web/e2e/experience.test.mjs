@@ -673,7 +673,7 @@ test(
       await page.getByRole('heading', { name: 'Knowledge Fabric', level: 1 }).waitFor();
       assert.equal(await page.getByText('What is built').count(), 0);
       await page.goto(`${webOrigin}/status`);
-      await page.getByRole('heading', { name: 'What is built' }).waitFor();
+      await page.getByRole('heading', { name: 'Service status', level: 1 }).waitFor();
       // The installable app: its manifest and icons reach a signed-out browser, with no
       // redirect to sign in (docs/workspace.md, "Use it on Windows").
       const manifestLink = await page.locator('link[rel="manifest"]').getAttribute('href');

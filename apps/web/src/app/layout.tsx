@@ -24,6 +24,9 @@ export const metadata: Metadata = {
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
   },
   applicationName: 'Knowledge Fabric',
+  // Added to an iPhone's Home Screen from Safari, it opens as an app of its own, titled as here,
+  // under the ordinary status bar (black-translucent would put the page beneath the clock).
+  appleWebApp: { capable: true, title: 'Knowledge Fabric', statusBarStyle: 'default' },
 };
 
 /** The installed app's title bar follows globals.css: the accent in light, the ground in dark. */
@@ -101,6 +104,9 @@ async function Masthead({ density }: { readonly density: Density }) {
             <summary className="kf-nav-link">More</summary>
             <div className="kf-more-list">
               <Link href="/master-document">Your master document</Link>
+              <Link href="/people">People</Link>
+              <Link href="/settings/notifications">Notifications</Link>
+              <Link href="/help/install">Install the app</Link>
               <Link href="/documents">Controlled documents</Link>
               <Link href="/ml/runs">Model training runs</Link>
               <Link href="/ai-answers">AI answers</Link>

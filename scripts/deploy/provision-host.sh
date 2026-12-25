@@ -5,6 +5,12 @@
 #   sudo /opt/kf/scripts/deploy/provision-host.sh            create everything a machine can
 #   sudo /opt/kf/scripts/deploy/provision-host.sh --check    change nothing; list what is missing
 #
+#   --only retrieval                 semantic search alone, on a host that already runs the
+#                                    Fabric: its three accounts, the API's and the worker's
+#                                    membership of its group, its directories, its five units,
+#                                    the engine, runtime, model and two contracts. Nothing else is
+#                                    created, changed or reported. With --check, lists only what
+#                                    semantic search lacks (docs/deployment/retrieval-installation.md).
 #   --generate-recovery-key <file>   make the backup recovery keypair here: the public half
 #                                    becomes /etc/kf/backup-recipient.asc, the secret half is
 #                                    sealed for the restore drill and written ONCE to <file>
@@ -41,15 +47,27 @@ umask 077
 export LC_ALL=C
 
 usage() {
-  sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 }
 
 MODE=apply
 RECOVERY_OUT=""
 SEAL_KEY=""
+ONLY=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --check) MODE=check ;;
+    --only)
+      [ "$#" -ge 2 ] || { usage; exit 64; }
+      # One scope exists. Any other, an empty one included, is refused before anything is read
+      # or written: a scope this script does not know must never mean the full run.
+      if [ "$2" != retrieval ]; then
+        printf 'provision-host: --only %s: no such scope (the one scope is retrieval)\n' "$2" >&2
+        exit 64
+      fi
+      ONLY=retrieval
+      shift
+      ;;
     --generate-recovery-key)
       [ "$#" -ge 2 ] || { usage; exit 64; }
       RECOVERY_OUT="$2"
@@ -69,6 +87,10 @@ if [ -n "$RECOVERY_OUT" ] && [ -n "$SEAL_KEY" ]; then
   echo "provision-host: --generate-recovery-key and --seal-drill-key are alternatives" >&2
   exit 64
 fi
+if [ -n "$ONLY" ] && { [ -n "$RECOVERY_OUT" ] || [ -n "$SEAL_KEY" ]; }; then
+  echo "provision-host: --only $ONLY makes no recovery key; that is the full run's" >&2
+  exit 64
+fi
 
 PREFIX="${KF_PROVISION_ROOT:-}"
 RELEASE="${KF_RELEASE_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)}"
@@ -80,6 +102,9 @@ POLICY_NAME=kf-storage-orphan-collection
 LOCAL_OBJECTS=http://127.0.0.1:8333
 WEED=/usr/local/lib/kf-objects/weed
 SELF=/opt/kf/scripts/deploy/provision-host.sh
+# The report's "missing, and ... creates it" names the run that does: under --only retrieval,
+# that run, not the full one this host's owner may not allow.
+[ "$ONLY" != retrieval ] || SELF="$SELF --only retrieval"
 
 if [ "$MODE" = apply ] && [ -z "$PREFIX" ] && [ "$(id -u)" -ne 0 ]; then
   echo "provision-host: run as root (sudo); --check runs as anyone" >&2
@@ -161,6 +186,12 @@ ensure_retrieval_group() {
   # Unix filesystem access and kernel peer admission are separate checks. Only the
   # declared API and worker identities may traverse the engine's runtime directory.
   for member in kf-api kf-worker; do
+    # The full run made both accounts above; --only retrieval makes no account but its own, so
+    # one that is missing is named rather than created, and the startup contract waits for it.
+    if [ "$ONLY" = retrieval ] && ! getent passwd "$member" >/dev/null; then
+      human "user $member" "the account semantic search admits to its engine; --only retrieval creates no account but its own three, and the full provision-host.sh creates this one"
+      continue
+    fi
     if getent group kf-retrieval | cut -d: -f4 | tr ',' '\n' | grep -qx "$member"; then continue; fi
     if [ "$MODE" = check ]; then pending "$member in group kf-retrieval"; continue; fi
     usermod -aG kf-retrieval "$member"
@@ -1478,14 +1509,25 @@ ensure_tailnet() {
 # Units
 # ---------------------------------------------------------------------------------------------
 
+# Every unit this release ships, or, given names, exactly those (--only retrieval).
 install_units() {
-  local unit target changed=0
+  local unit target changed=0 units=()
+  if [ "$#" -gt 0 ]; then
+    for unit in "$@"; do units+=("$TEMPLATES/$unit"); done
+  else
+    units=("$TEMPLATES"/*.service "$TEMPLATES"/*.timer "$TEMPLATES"/*.socket "$TEMPLATES"/*.path)
+  fi
   if [ "$MODE" = apply ] && [ ! -d "$(p /etc/systemd/system)" ]; then
     mkdir -p -- "$(p /etc/systemd/system)"
     chmod 755 "$(p /etc/systemd/system)"
   fi
-  for unit in "$TEMPLATES"/*.service "$TEMPLATES"/*.timer "$TEMPLATES"/*.socket "$TEMPLATES"/*.path; do
-    [ -f "$unit" ] || continue
+  for unit in "${units[@]}"; do
+    if [ ! -f "$unit" ]; then
+      # A glob that matched nothing is not a unit; a unit asked for by name and absent is a
+      # release that cannot supply it.
+      [ "$#" -eq 0 ] || human "/etc/systemd/system/$(basename -- "$unit")" "this release has no deploy/systemd/$(basename -- "$unit") to install"
+      continue
+    fi
     target="$(p /etc/systemd/system)/$(basename -- "$unit")"
     if [ -f "$target" ] && cmp -s "$unit" "$target"; then continue; fi
     if [ "$MODE" = check ]; then pending "unit $(basename -- "$unit") (missing or differs from this release)"; continue; fi
@@ -1523,99 +1565,132 @@ check_verifier_override() {
 # Run
 # ---------------------------------------------------------------------------------------------
 
-for user in "${USERS[@]}"; do ensure_user "$user"; done
-ensure_archive_group
-ensure_attest_group
-ensure_retrieval_group
+# The full run: everything a machine can do for this host.
+provision_host() {
+  for user in "${USERS[@]}"; do ensure_user "$user"; done
+  ensure_archive_group
+  ensure_attest_group
+  ensure_retrieval_group
 
-for entry in "${DIRECTORIES[@]}"; do
-  read -r mode owner group path <<< "$entry"
-  ensure_dir "$mode" "$owner" "$group" "$path"
-done
+  for entry in "${DIRECTORIES[@]}"; do
+    read -r mode owner group path <<< "$entry"
+    ensure_dir "$mode" "$owner" "$group" "$path"
+  done
 
-for entry in "${ENV_FILES[@]}"; do
-  read -r template path mode owner group <<< "$entry"
-  ensure_env_file "$template" "$path" "$mode" "$owner" "$group"
-done
-# Units first: a later step restarts kf-objects when its identities change, and on a first run
-# that unit did not exist yet ("Unit kf-objects.service not found", 2026-10-07 rehearsal).
-install_units
+  for entry in "${ENV_FILES[@]}"; do
+    read -r template path mode owner group <<< "$entry"
+    ensure_env_file "$template" "$path" "$mode" "$owner" "$group"
+  done
+  # Units first: a later step restarts kf-objects when its identities change, and on a first run
+  # that unit did not exist yet ("Unit kf-objects.service not found", 2026-10-07 rehearsal).
+  install_units
 
-if [ -d "$(p /etc/kf/migrator)" ]; then
-  generate_secret kf-migrator /etc/kf/migrator/rehearsal-receipt-key raw32
-  generate_secret kf-web /etc/kf/web/session-key base64-32
-  # Seals each person's delegation for the hosted MCP server (KF-ADR-0047). Not in any backup:
-  # a restored table without it opens nothing, and people connect their assistants again.
-  generate_secret kf-mcp /etc/kf/mcp/connection-key base64-32
-  generate_secret kf-api /etc/kf/api/readiness-token token
-  generate_secret kf-api /etc/kf/api/master-record-link-secret token
-  if [ "$MODE" = apply ]; then
-    set_env_value "$(p /etc/kf/api.env)" KF_READINESS_TOKEN_FILE /etc/kf/api/readiness-token
-    set_env_value "$(p /etc/kf/api.env)" KF_MASTER_RECORD_LINK_SECRET_FILE /etc/kf/api/master-record-link-secret
+  if [ -d "$(p /etc/kf/migrator)" ]; then
+    generate_secret kf-migrator /etc/kf/migrator/rehearsal-receipt-key raw32
+    generate_secret kf-web /etc/kf/web/session-key base64-32
+    # Seals each person's delegation for the hosted MCP server (KF-ADR-0047). Not in any backup:
+    # a restored table without it opens nothing, and people connect their assistants again.
+    generate_secret kf-mcp /etc/kf/mcp/connection-key base64-32
+    generate_secret kf-api /etc/kf/api/readiness-token token
+    generate_secret kf-api /etc/kf/api/master-record-link-secret token
+    if [ "$MODE" = apply ]; then
+      set_env_value "$(p /etc/kf/api.env)" KF_READINESS_TOKEN_FILE /etc/kf/api/readiness-token
+      set_env_value "$(p /etc/kf/api.env)" KF_MASTER_RECORD_LINK_SECRET_FILE /etc/kf/api/master-record-link-secret
+    fi
+    ensure_checkpoint_key
+    ensure_notify_destination_key
+    complete_env_files
+    # Before the human secrets below: a service routed at this host's own store gets a generated
+    # secret, so its placeholder is never created empty.
+    ensure_weed
+    ensure_local_objects
+    complete_migrator_env
+    ensure_local_database
+    copy_alert_webhook_for_notify
+
+    database_url_secret kf-api /etc/kf/api/database-url "connection string for the API's login (a member of kf_app; never the migrator's)"
+    ensure_human_secret kf-api /etc/kf/api/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/api.env"
+    database_url_secret kf-worker /etc/kf/worker/database-url "connection string for the worker's login"
+    ensure_human_secret kf-worker /etc/kf/worker/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/worker.env"
+    database_url_secret kf-migrator /etc/kf/migrator/database-url "connection string for the migrator login (inherits kf_migrator)"
+    database_url_secret kf-migrator /etc/kf/migrator/rehearsal-database-url "connection string for a DISPOSABLE, empty PostgreSQL 18 cluster used only by the rollback rehearsal"
+    database_url_secret kf-checkpoint /etc/kf/checkpoint/database-url "connection string for the checkpoint signer's login (kf_checkpoint)"
+    ensure_human_secret kf-checkpoint /etc/kf/checkpoint/anchor-secret-access-key "secret for CHECKPOINT_S3_ACCESS_KEY_ID: a write-only key on the anchor bucket, held by nobody who administers the database"
+    database_url_secret kf-backup /etc/kf/backup/database-url "connection string for the backup login (kf_backup)"
+    ensure_human_secret kf-backup /etc/kf/backup/preservation-manifest-key "the preservation Ed25519 PRIVATE key from its external custody; install its public half as /etc/kf/preservation-trust.d/<id>.pub and set PRESERVATION_SIGNING_KEY_ID=<id> in /etc/kf/backup.env"
+    database_url_secret kf-offsite /etc/kf/offsite/database-url "connection string for the off-site copier's login"
+    database_url_secret kf-readiness /etc/kf/readiness/database-url "connection string for the readiness login (read-only)"
+    database_url_secret kf-storage /etc/kf/storage/database-url "connection string for the storage sweep's login (member of kf_app AND kf_service_actor)"
+    database_url_secret kf-attestor /etc/kf/attestor/database-url "connection string for the attestor's login (member of kf_attestor ONLY; the API's login must never be)"
+    ensure_human_secret kf-storage /etc/kf/storage/s3-secret "secret for S3_ACCESS_KEY_ID in /etc/kf/storage/storage.env (the working store)"
+    ensure_human_secret kf-storage /etc/kf/storage/s3-durable-secret "secret for S3_DURABLE_ACCESS_KEY_ID in /etc/kf/storage/storage.env"
+    database_url_secret kf-audit-verify /etc/kf/audit-verify/database-url "connection string for the audit verifier's login (member of kf_checkpoint for its cross-organization reads)"
+    if ensure_alert_routes kf-alert /etc/kf/alert/routes.json; then
+      ensure_placeholder kf-alert /etc/kf/alert/webhook-url
+    else
+      ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person (or a routing file, /etc/kf/alert/routes.json: docs/deployment/phone-alerts.md)"
+    fi
+    database_url_secret kf-notify /etc/kf/notify/database-url "connection string for the notifier's login (member of kf_notifier ONLY: it reads no table)"
+    database_url_secret kf-mcp /etc/kf/mcp/database-url "connection string for the hosted MCP server's login (member of kf_mcp ONLY: its two tables, no record)"
+    ensure_human_secret kf-mcp /etc/kf/mcp/client-secret "the knowledge-fabric-mcp client's secret from the realm (docs/agents/mcp.md, \"On the host\"); then kf declare-agent knowledge-fabric-mcp and systemctl enable --now kf-mcp"
+    ensure_human_secret kf-notify /etc/kf/notify/smtp.json "the digest's SMTP relay: {\"host\", \"port\", \"security\": \"tls\"|\"starttls\", \"user\"?, \"from\"}"
+    if ensure_alert_routes kf-notify /etc/kf/notify/alert-routes.json; then
+      ensure_placeholder kf-notify /etc/kf/notify/alert-webhook-url
+    else
+      ensure_human_secret kf-notify /etc/kf/notify/alert-webhook-url "the same https:// endpoint as /etc/kf/alert/webhook-url: the urgent push travels the alert path (or kf-notify's own routing file, /etc/kf/notify/alert-routes.json)"
+    fi
+    database_url_secret kf-drill /etc/kf/drill/database-url "connection string the restore drill records into (the production ledger; kf_backup's grants)"
+    ensure_human_secret kf-drill /etc/kf/drill/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/drill.env (a READ-ONLY key on the artifacts bucket)"
   fi
-  ensure_checkpoint_key
-  ensure_notify_destination_key
-  complete_env_files
-  # Before the human secrets below: a service routed at this host's own store gets a generated
-  # secret, so its placeholder is never created empty.
-  ensure_weed
-  ensure_local_objects
-  complete_migrator_env
-  ensure_local_database
-  copy_alert_webhook_for_notify
 
-  database_url_secret kf-api /etc/kf/api/database-url "connection string for the API's login (a member of kf_app; never the migrator's)"
-  ensure_human_secret kf-api /etc/kf/api/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/api.env"
-  database_url_secret kf-worker /etc/kf/worker/database-url "connection string for the worker's login"
-  ensure_human_secret kf-worker /etc/kf/worker/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/worker.env"
-  database_url_secret kf-migrator /etc/kf/migrator/database-url "connection string for the migrator login (inherits kf_migrator)"
-  database_url_secret kf-migrator /etc/kf/migrator/rehearsal-database-url "connection string for a DISPOSABLE, empty PostgreSQL 18 cluster used only by the rollback rehearsal"
-  database_url_secret kf-checkpoint /etc/kf/checkpoint/database-url "connection string for the checkpoint signer's login (kf_checkpoint)"
-  ensure_human_secret kf-checkpoint /etc/kf/checkpoint/anchor-secret-access-key "secret for CHECKPOINT_S3_ACCESS_KEY_ID: a write-only key on the anchor bucket, held by nobody who administers the database"
-  database_url_secret kf-backup /etc/kf/backup/database-url "connection string for the backup login (kf_backup)"
-  ensure_human_secret kf-backup /etc/kf/backup/preservation-manifest-key "the preservation Ed25519 PRIVATE key from its external custody; install its public half as /etc/kf/preservation-trust.d/<id>.pub and set PRESERVATION_SIGNING_KEY_ID=<id> in /etc/kf/backup.env"
-  database_url_secret kf-offsite /etc/kf/offsite/database-url "connection string for the off-site copier's login"
-  database_url_secret kf-readiness /etc/kf/readiness/database-url "connection string for the readiness login (read-only)"
-  database_url_secret kf-storage /etc/kf/storage/database-url "connection string for the storage sweep's login (member of kf_app AND kf_service_actor)"
-  database_url_secret kf-attestor /etc/kf/attestor/database-url "connection string for the attestor's login (member of kf_attestor ONLY; the API's login must never be)"
-  ensure_human_secret kf-storage /etc/kf/storage/s3-secret "secret for S3_ACCESS_KEY_ID in /etc/kf/storage/storage.env (the working store)"
-  ensure_human_secret kf-storage /etc/kf/storage/s3-durable-secret "secret for S3_DURABLE_ACCESS_KEY_ID in /etc/kf/storage/storage.env"
-  database_url_secret kf-audit-verify /etc/kf/audit-verify/database-url "connection string for the audit verifier's login (member of kf_checkpoint for its cross-organization reads)"
-  if ensure_alert_routes kf-alert /etc/kf/alert/routes.json; then
-    ensure_placeholder kf-alert /etc/kf/alert/webhook-url
-  else
-    ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person (or a routing file, /etc/kf/alert/routes.json: docs/deployment/phone-alerts.md)"
+  if [ -d "$(p /etc/kf/credstore.encrypted)" ]; then ensure_recovery_key; fi
+  if [ -d "$(p /etc/kf/preservation-trust.d)" ] &&
+     [ -z "$(find "$(p /etc/kf/preservation-trust.d)" -maxdepth 1 -name '*.pub' -print -quit)" ]; then
+    human /etc/kf/preservation-trust.d/ "the preservation PUBLIC key as <key-id>.pub (append-only; never remove an old one)"
   fi
-  database_url_secret kf-notify /etc/kf/notify/database-url "connection string for the notifier's login (member of kf_notifier ONLY: it reads no table)"
-  database_url_secret kf-mcp /etc/kf/mcp/database-url "connection string for the hosted MCP server's login (member of kf_mcp ONLY: its two tables, no record)"
-  ensure_human_secret kf-mcp /etc/kf/mcp/client-secret "the knowledge-fabric-mcp client's secret from the realm (docs/agents/mcp.md, \"On the host\"); then kf declare-agent knowledge-fabric-mcp and systemctl enable --now kf-mcp"
-  ensure_human_secret kf-notify /etc/kf/notify/smtp.json "the digest's SMTP relay: {\"host\", \"port\", \"security\": \"tls\"|\"starttls\", \"user\"?, \"from\"}"
-  if ensure_alert_routes kf-notify /etc/kf/notify/alert-routes.json; then
-    ensure_placeholder kf-notify /etc/kf/notify/alert-webhook-url
-  else
-    ensure_human_secret kf-notify /etc/kf/notify/alert-webhook-url "the same https:// endpoint as /etc/kf/alert/webhook-url: the urgent push travels the alert path (or kf-notify's own routing file, /etc/kf/notify/alert-routes.json)"
-  fi
-  database_url_secret kf-drill /etc/kf/drill/database-url "connection string the restore drill records into (the production ledger; kf_backup's grants)"
-  ensure_human_secret kf-drill /etc/kf/drill/s3-secret-access-key "secret for S3_ACCESS_KEY_ID in /etc/kf/drill.env (a READ-ONLY key on the artifacts bucket)"
-fi
+  ensure_tailnet
+  ensure_public_sockets_closed
+  # Semantic search on the host's CPU (ADR 0039 decision 5): the pinned engine, its offline Python
+  # runtime and the bge-m3 model, then the startup contract (scripts/deploy/provision-retrieval.sh).
+  # Until 2026-10-11 nothing installed them, and --check only said so (SAS §100.66).
+  ensure_retrieval
+  check_liminal_declaration
+  ensure_rsync_identities
+  report_env_placeholders
+  check_verifier_override
+  if [ -f "$(p /etc/kf/storage/storage.env)" ]; then ensure_storage_policy; fi
+}
 
-if [ -d "$(p /etc/kf/credstore.encrypted)" ]; then ensure_recovery_key; fi
-if [ -d "$(p /etc/kf/preservation-trust.d)" ] &&
-   [ -z "$(find "$(p /etc/kf/preservation-trust.d)" -maxdepth 1 -name '*.pub' -print -quit)" ]; then
-  human /etc/kf/preservation-trust.d/ "the preservation PUBLIC key as <key-id>.pub (append-only; never remove an old one)"
-fi
-ensure_tailnet
-ensure_public_sockets_closed
-# Semantic search on the host's CPU (ADR 0039 decision 5): the pinned engine, its offline Python
-# runtime and the bge-m3 model, then the startup contract (scripts/deploy/provision-retrieval.sh).
-# Until 2026-10-11 nothing installed them, and --check only said so (SAS §100.66).
-ensure_retrieval
-check_liminal_declaration
-ensure_rsync_identities
-report_env_placeholders
-check_verifier_override
+# --only retrieval: the full run's semantic-search steps, in its order, and no other. Its three
+# accounts and the API's and worker's membership of its group (ensure_retrieval_group), the
+# directories its contracts and supply live in, its five units (provision-retrieval.sh lists
+# them), then ensure_retrieval. No other account, directory, env file, secret, unit, database
+# login, object store, nginx site or tailnet setting is read for change or written, so a host
+# whose owner allows semantic search to be installed and nothing else re-provisioned can take it.
+provision_retrieval_only() {
+  local user entry mode owner group path
+  for user in "${RETRIEVAL_USERS[@]}"; do ensure_user "$user"; done
+  ensure_retrieval_group
+  for entry in "${DIRECTORIES[@]}"; do
+    read -r mode owner group path <<< "$entry"
+    [[ " ${RETRIEVAL_DIRECTORIES[*]} " == *" $path "* ]] || continue
+    ensure_dir "$mode" "$owner" "$group" "$path"
+  done
+  install_units "${RETRIEVAL_UNITS[@]}"
+  # The provider, the engine and the key broker route a failure to the alert unit, which is the
+  # full run's to install; without it a failed engine pages nobody.
+  if [ ! -f "$(p /etc/systemd/system/kf-alert@.service)" ]; then
+    human /etc/systemd/system/kf-alert@.service "the alert unit kf-embedding, lamu-retrieval and kf-retrieval-key@ name in OnFailure=: absent, so their failures page nobody. --only retrieval installs no other unit; the full provision-host.sh installs it"
+  fi
+  ensure_retrieval
+}
+
 POLICY_TO_PRINT=""
-if [ -f "$(p /etc/kf/storage/storage.env)" ]; then ensure_storage_policy; fi
+if [ "$ONLY" = retrieval ]; then
+  provision_retrieval_only
+else
+  provision_host
+fi
 
 # ---------------------------------------------------------------------------------------------
 # Report

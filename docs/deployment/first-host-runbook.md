@@ -168,7 +168,9 @@ and add `/etc/kf/offsite/ssh-key.pub` and `/etc/kf/drill/ssh-key.pub` to the des
 ```
 
 Semantic search, once `provision-host.sh --check` no longer lists `/etc/kf/retrieval-runtime.json`
-or anything under `/var/lib/kf/retrieval-supply/`:
+or anything under `/var/lib/kf/retrieval-supply/` (on a host that already runs the Fabric and must
+not be re-provisioned whole, `provision-host.sh --only retrieval` installs it alone:
+[retrieval installation](retrieval-installation.md)):
 
 ```sh
 # systemctl enable --now kf-retrieval-key.socket kf-embedding.service
