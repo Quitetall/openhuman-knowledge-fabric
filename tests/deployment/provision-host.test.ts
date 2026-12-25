@@ -1898,13 +1898,259 @@ exit 2
           expect(h.run(args).code, args.join(' ')).toBe(64);
         }
         expect(h.run(['--only', 'nginx']).output).toContain(
-          'provision-host: --only nginx: no such scope (the scopes are retrieval and mcp)',
+          'provision-host: --only nginx: no such scope (the scopes are retrieval, retrieval-contracts and mcp)',
         );
         expect(h.run(['--only', '']).output).toContain('--only : no such scope');
         const key = join(h.root, '..', 'recovery.key');
         expect(h.run(['--only', 'retrieval', '--generate-recovery-key', key]).code).toBe(64);
         expect(tree(h.root)).toEqual([]);
         expect(h.calls()).toBe('');
+      });
+
+      /**
+       * Both contracts name the release, and until 2026-12-25, after `install-release.sh
+       * install`, they still named the one before it, so the startup refused the new release
+       * (startup_release_mismatch) until a person ran `--only retrieval` again. install-release.sh
+       * now re-renders them for every release it makes live, through `--only
+       * retrieval-contracts`, which installs nothing. These run the real install script and its
+       * real verifier on releases placed under the fake /opt, on a host where `--only retrieval`
+       * installed semantic search.
+       */
+      describe('install-release.sh, on a host where semantic search is installed', () => {
+        /** A release beside /opt/kf that install-release.sh's verifier accepts: the retrieval
+         * host's release tree (its pins and stand-ins), the migration, seed and packaged dbmate
+         * the verifier requires, and its inventories. `change` edits it before it is hashed. */
+        function release(
+          r: Retrieval,
+          name: string,
+          change: (directory: string) => void = () => undefined,
+        ): { directory: string; manifest: string } {
+          const directory = r.h.path(`/opt/${name}`);
+          mkdirSync(directory, { recursive: true });
+          expect(spawnSync('cp', ['-a', `${r.tree}/.`, directory]).status).toBe(0);
+          for (const dir of ['database/migrations', 'generated/sql-registry', 'tools']) {
+            mkdirSync(join(directory, dir), { recursive: true });
+          }
+          writeFileSync(
+            join(directory, 'database/migrations/20260814000100_example.sql'),
+            '-- migrate:up\nselect 1;\n-- migrate:down\nselect 1;\n',
+          );
+          writeFileSync(
+            join(directory, 'generated/sql-registry/001-ontology-seed.sql'),
+            `-- source_digest: ${'d'.repeat(64)}\nselect 1;\n`,
+          );
+          writeFileSync(
+            join(directory, 'tools/dbmate'),
+            "#!/bin/sh\necho 'dbmate version 2.35.0'\n",
+            {
+              mode: 0o755,
+            },
+          );
+          writeFileSync(join(directory, 'RELEASE-NAME'), `${name}\n`);
+          change(directory);
+          const entries = tree(directory).map((path) => path.slice(1));
+          const directories = entries.filter((path) =>
+            statSync(join(directory, path)).isDirectory(),
+          );
+          writeFileSync(join(directory, 'DIRECTORIES'), `${directories.join('\n')}\n`);
+          writeFileSync(join(directory, 'SYMLINKS'), '');
+          const files = tree(directory)
+            .map((path) => path.slice(1))
+            .filter((path) => statSync(join(directory, path)).isFile());
+          writeFileSync(
+            join(directory, 'SHA256SUMS'),
+            files.map((path) => `${sha(readFileSync(join(directory, path)))}  ${path}\n`).join(''),
+          );
+          return { directory, manifest: sha(readFileSync(join(directory, 'SHA256SUMS'))) };
+        }
+
+        /** install-release.sh from `from` (a release, or the live link), as root runs it. */
+        function installRelease(
+          r: Retrieval,
+          from: string,
+          args: string[],
+          manifest?: string,
+        ): { code: number; output: string } {
+          const result = spawnSync(
+            'bash',
+            [join(from, 'scripts/deploy/install-release.sh'), ...args],
+            {
+              cwd: '/',
+              encoding: 'utf8',
+              env: {
+                PATH: `${r.h.bin}:${process.env['PATH'] ?? ''}`,
+                KF_INSTALL_ROOT: r.h.path('/opt'),
+                KF_PROVISION_ROOT: r.h.root,
+                KF_PROVISION_NODE: process.execPath,
+                KF_COMMISSIONING_EVIDENCE_DIR: join(r.h.root, '..', 'evidence'),
+                KF_EXPECTED_DBMATE_VERSION: '2.35.0',
+                KF_EXPECTED_RELEASE_OWNER_UID: String(process.getuid?.() ?? 0),
+                ...(manifest === undefined
+                  ? {}
+                  : { KF_EXPECTED_RELEASE_MANIFEST_SHA256: manifest }),
+              },
+            },
+          );
+          return { code: result.status ?? 1, output: `${result.stdout}${result.stderr}` };
+        }
+
+        const readJson = (r: Retrieval, path: string) =>
+          JSON.parse(readFileSync(r.h.path(path), 'utf8')) as Record<string, unknown>;
+
+        /** A host running the Fabric from release A, with semantic search installed for it. */
+        async function installedForA() {
+          const r = await retrievalHost();
+          running(r);
+          supplyEngine(r);
+          const a = release(r, 'knowledge-fabric-aaaaaaaaaaaa');
+          // Semantic search is not installed yet: the install neither runs nor mentions it, and
+          // the scope run by hand says so and writes nothing.
+          const first = installRelease(r, a.directory, ['install', a.directory], a.manifest);
+          expect(first.code, first.output).toBe(0);
+          expect(first.output).not.toContain('semantic search');
+          const bare = snapshot(r.h);
+          const none = r.h.run(['--only', 'retrieval-contracts'], { KF_RELEASE_DIR: a.directory });
+          expect(none.code, none.output).toBe(1);
+          expect(humanSection(none.output)).toContain(
+            'semantic search is not installed on this host',
+          );
+          expect(snapshot(r.h)).toEqual(bare);
+          const installed = r.h.run(['--only', 'retrieval'], {
+            KF_RELEASE_DIR: r.h.path('/opt/kf'),
+          });
+          expect(installed.code, installed.output).toBe(0);
+          expect(readJson(r, '/etc/kf/retrieval-key-release.json')).toMatchObject({
+            releaseDirectory: a.directory,
+            releaseManifestSha256: a.manifest,
+          });
+          return { r, a };
+        }
+
+        it('re-renders both contracts for each release it makes live, and installs nothing', async () => {
+          const { r, a } = await installedForA();
+          const b = release(r, 'knowledge-fabric-bbbbbbbbbbbb');
+          const startup = readJson(r, '/etc/kf/retrieval-runtime.json');
+          const policy = readJson(r, '/etc/kf/retrieval-key-release.json');
+          const before = snapshot(r.h);
+          const calls = r.h.calls().length;
+
+          const second = installRelease(r, b.directory, ['install', b.directory], b.manifest);
+          expect(second.code, second.output).toBe(0);
+          expect(second.output).toContain(
+            'semantic search follows it: /etc/kf/retrieval-runtime.json and /etc/kf/retrieval-key-release.json name knowledge-fabric-bbbbbbbbbbbb; restart kf-embedding.service and lamu-retrieval.service',
+          );
+          // Both contracts name the release now live, and nothing else in them moved.
+          expect(readJson(r, '/etc/kf/retrieval-key-release.json')).toEqual({
+            ...policy,
+            releaseDirectory: b.directory,
+            releaseManifestSha256: b.manifest,
+          });
+          const { parseConfig } = (await import(
+            pathToFileURL(join(ROOT, 'scripts/retrieval/config.mjs')).href
+          )) as { parseConfig: (text: string) => Record<string, unknown> };
+          expect(
+            parseConfig(readFileSync(r.h.path('/etc/kf/retrieval-runtime.json'), 'utf8')),
+          ).toEqual({
+            ...startup,
+            releaseDirectory: b.directory,
+            releaseManifestSha256: b.manifest,
+          });
+
+          // What changed is the install's own and the two contracts: the engine, runtime, model,
+          // units and accounts are as they were, nothing was fetched or built, and nothing was
+          // chowned but the two contracts. The engine was asked for its options, as its own account.
+          const after = snapshot(r.h);
+          const changed = [...new Set([...before.keys(), ...after.keys()])]
+            .filter((path) => before.get(path) !== after.get(path))
+            .sort();
+          expect(changed).toEqual([
+            '/etc/kf/retrieval-key-release.json',
+            '/etc/kf/retrieval-runtime.json',
+            '/opt/.kf-install/knowledge-fabric-bbbbbbbbbbbb.verified',
+            '/opt/kf.previous',
+          ]);
+          const since = r.h.calls().slice(calls);
+          expect(since).not.toMatch(/^(useradd|groupadd|usermod|systemctl) /m);
+          expect(since.split('\n').filter((line) => line.startsWith('chown '))).toEqual([
+            `chown root:root ${r.h.path('/etc/kf/retrieval-key-release.json')}.staged`,
+            `chown root:root ${r.h.path('/etc/kf/retrieval-runtime.json')}.staged`,
+          ]);
+          expect(since).not.toMatch(/^runuser -u kf-embedding /m);
+          expect(since).toMatch(
+            /^runuser -u kf-retrieval -- env -i .* kf-retrieval serve --help$/m,
+          );
+
+          // A rollback is a switch too, and the contracts follow it back.
+          const back = installRelease(r, r.h.path('/opt/kf'), ['rollback']);
+          expect(back.code, back.output).toBe(0);
+          expect(back.output).toContain('name knowledge-fabric-aaaaaaaaaaaa');
+          expect(policy['releaseDirectory']).toBe(a.directory);
+          expect(readJson(r, '/etc/kf/retrieval-key-release.json')).toEqual(policy);
+          expect(readJson(r, '/etc/kf/retrieval-runtime.json')).toEqual(startup);
+        });
+
+        it('names what the release pins and the host lacks, changes neither contract, and exits 3', async () => {
+          const { r, a } = await installedForA();
+          const contracts = () =>
+            ['/etc/kf/retrieval-key-release.json', '/etc/kf/retrieval-runtime.json'].map((path) =>
+              readFileSync(r.h.path(path), 'utf8'),
+            );
+          const kept = contracts();
+          expect(JSON.parse(kept[0]!)).toMatchObject({ releaseDirectory: a.directory });
+          const engine = readFileSync(r.h.path('/usr/local/lib/kf-retrieval/lamu'));
+          const command = `${r.h.path('/opt/kf')}/scripts/deploy/provision-host.sh --only retrieval, then systemctl restart kf-embedding.service lamu-retrieval.service`;
+
+          // A release that pins another engine: live, and semantic search says what installs it.
+          const c = release(r, 'knowledge-fabric-cccccccccccc', (directory) => {
+            const pins = join(directory, 'deploy/retrieval/retrieval.release');
+            writeFileSync(
+              pins,
+              readFileSync(pins, 'utf8').replace(
+                /^LAMU_SHA256_amd64=.*$/m,
+                `LAMU_SHA256_amd64=${'cd'.repeat(32)}`,
+              ),
+            );
+          });
+          const moved = installRelease(r, c.directory, ['install', c.directory], c.manifest);
+          expect(moved.code, moved.output).toBe(3);
+          expect(moved.output).toContain(
+            'installed: ' + r.h.path('/opt/kf') + ' -> knowledge-fabric-cccccccccccc',
+          );
+          expect(humanSection(moved.output)).toContain(
+            `is not the engine this release pins (LAMU 20fb9c89, sha256 ${'cd'.repeat(32)}): /opt/kf/scripts/deploy/provision-host.sh --only retrieval installs it`,
+          );
+          expect(moved.output).toContain(
+            `semantic search does not follow knowledge-fabric-cccccccccccc yet (what it lacks is listed above); it refuses to start until: ${command}`,
+          );
+          expect(contracts()).toEqual(kept);
+          expect(readFileSync(r.h.path('/usr/local/lib/kf-retrieval/lamu')).equals(engine)).toBe(
+            true,
+          );
+
+          // A release whose engine unit differs: the unit is named, never copied, and the
+          // contracts wait for the run that installs it.
+          const d = release(r, 'knowledge-fabric-dddddddddddd', (directory) => {
+            appendFileSync(join(directory, 'deploy/systemd/lamu-retrieval.service'), '# changed\n');
+          });
+          const unit = readFileSync(r.h.path('/etc/systemd/system/lamu-retrieval.service'), 'utf8');
+          const differs = installRelease(r, d.directory, ['install', d.directory], d.manifest);
+          expect(differs.code, differs.output).toBe(3);
+          expect(humanSection(differs.output)).toContain(
+            "/etc/systemd/system/lamu-retrieval.service\n      is not this release's deploy/systemd/lamu-retrieval.service",
+          );
+          expect(contracts()).toEqual(kept);
+          expect(readFileSync(r.h.path('/etc/systemd/system/lamu-retrieval.service'), 'utf8')).toBe(
+            unit,
+          );
+
+          // The command it names is the one that brings semantic search to the live release.
+          const fixed = r.h.run(['--only', 'retrieval'], { KF_RELEASE_DIR: r.h.path('/opt/kf') });
+          expect(fixed.code, fixed.output).toBe(0);
+          expect(readJson(r, '/etc/kf/retrieval-runtime.json')).toMatchObject({
+            releaseDirectory: d.directory,
+            releaseManifestSha256: d.manifest,
+          });
+        });
       });
     });
   },
@@ -2316,7 +2562,7 @@ cat >> ${JSON.stringify(sqlLog)}
       expect(h.run(args).code, args.join(' ')).toBe(64);
     }
     expect(h.run(['--only', 'nginx']).output).toContain(
-      'provision-host: --only nginx: no such scope (the scopes are retrieval and mcp)',
+      'provision-host: --only nginx: no such scope (the scopes are retrieval, retrieval-contracts and mcp)',
     );
     expect(h.run(['--only', 'retrieval', '--only', 'mcp']).output).toContain(
       'provision-host: --only mcp: one scope per run, and --only retrieval was given',

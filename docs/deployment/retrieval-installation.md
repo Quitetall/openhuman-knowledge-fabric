@@ -28,10 +28,14 @@ The units (`kf-embedding.service`, `lamu-retrieval.service`, `kf-retrieval-key.s
 or by themselves with `--only retrieval` (below). Enabling them is the
 [runbook](first-host-runbook.md)'s step, as for every service.
 
-A new release changes the release digest, so the next `provision-host.sh` re-renders both
-contracts; until it does, the startup refuses the new release (`startup_release_mismatch`) rather
-than run the old pins against it. A runtime that stops verifying (a host library updated under it)
-is reported, not rebuilt in place: move it aside and re-run, and a fresh one is built.
+A new release changes the release digest, and the startup and the key broker refuse any release
+but the one both contracts name (`startup_release_mismatch`) rather than run the old pins against
+it. So `install-release.sh` re-renders both for the release it makes live, after every `install`
+and `rollback` ([below](#following-a-release)). This previously read "the next `provision-host.sh`
+re-renders both contracts; until it does, the startup refuses the new release": nothing else ran it,
+so semantic search stayed off after every release until a person did. A runtime that stops
+verifying (a host library updated under it) is reported, not rebuilt in place: move it aside and
+re-run, and a fresh one is built.
 
 ## Semantic search alone: `--only retrieval`
 
@@ -59,10 +63,11 @@ unit, database login, object store, nginx site or tailnet setting is read for ch
 retrieval` creates it" and "inputs only a person can supply". Two things it needs and may not
 make it names instead: `kf-api` or `kf-worker` absent (the full run creates them, and without
 their uids the startup contract is not rendered), and `kf-alert@.service` absent (the unit the
-provider, the engine and the broker route a failure to). Any `--only` value but `retrieval` and
-`mcp` (the hosted MCP server's scope, [docs/agents/mcp.md](../agents/mcp.md#on-the-host-owner)),
-an empty one or a list included, and a second `--only`, are refused with exit 64 before anything
-is read; it never falls back to the full run.
+provider, the engine and the broker route a failure to). Any `--only` value but `retrieval`,
+`retrieval-contracts` ([below](#following-a-release)) and `mcp` (the hosted MCP server's scope,
+[docs/agents/mcp.md](../agents/mcp.md#on-the-host-owner)), an empty one or a list included, and a
+second `--only`, are refused with exit 64 before anything is read; it never falls back to the full
+run.
 
 Run it from `/opt/kf`, the installed release: it reads its pins and modules from the release it
 runs from, and the broker's policy and the startup contract name that release's canonical
@@ -109,6 +114,45 @@ API and alert units; its only account changes are its three accounts and the two
 `--check` changes nothing and lists none of what the full `--check` of the same host lists for
 the rest, and an unknown scope is refused before anything is written. With the mode removed,
 all four tests fail.
+
+## Following a release
+
+Both contracts name the release they were rendered for, by its canonical directory and the
+manifest digest `install-release.sh` verified, and the startup and the key broker refuse any other.
+So every switch of `/opt/kf` must re-render them, and
+[`install-release.sh`](../../scripts/deploy/install-release.sh) does: after `install` and after
+`rollback`, when either contract exists on the host, it runs `provision-host.sh --only
+retrieval-contracts` from beside itself, for the release it has just made live.
+
+That scope installs, fetches and builds nothing, reads no secret, and touches no account, unit or
+service. It keeps what the host has and re-renders both contracts when each piece is what the new
+release pins: the engine (its sha256, and asked as `kf-retrieval` for every option the new
+release's startup passes), the runtime the startup contract names (still verifying against its
+pin), the model directory and its manifest digest, and the five units, byte for byte. When one is
+not, as when a release moves a pin or changes a unit, it names it, changes neither contract, and
+`install-release.sh` exits 3 with the release live and the command that brings semantic search to
+it:
+
+```sh
+# sudo /opt/kf/scripts/deploy/provision-host.sh --only retrieval
+# sudo systemctl restart kf-embedding.service lamu-retrieval.service
+```
+
+The running provider and engine keep the release they started from until they are restarted, as
+every service does: `install-release.sh` starts and stops nothing, and on success says which two to
+restart. A rollback to a release older than this scope still follows, because the scope runs from
+the release doing the switch, with the pins and startup module of the release it switches to.
+
+`tests/deployment/provision-host.test.ts` ("install-release.sh, on a host where semantic search is
+installed") runs the real install script and verifier on releases under a fake `/opt`: it installs
+one, installs semantic search for it with `--only retrieval`, then installs a second. Both
+contracts then name the second release and its verified digest; nothing else on the fake host
+changed but the install's own records, and no account tool, unit, fetch or build ran; a rollback
+brings both contracts back. A release that pins another engine, and one whose engine unit differs,
+are each installed and named, leave both contracts as they were and exit 3, and the command named
+then brings semantic search to the live release. With the re-render removed from
+`install-release.sh`, both tests fail: the install exits 0 and the contracts keep naming the
+release before it.
 
 ## What a person supplies, and why
 

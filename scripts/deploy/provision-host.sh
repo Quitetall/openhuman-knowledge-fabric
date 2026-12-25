@@ -11,6 +11,14 @@
 #                                    the engine, runtime, model and two contracts. Nothing else is
 #                                    created, changed or reported. With --check, lists only what
 #                                    semantic search lacks (docs/deployment/retrieval-installation.md).
+#   --only retrieval-contracts       semantic search's two contracts alone, re-rendered for the
+#                                    release KF_RELEASE_DIR names (default: this one) from the
+#                                    engine, runtime and model already installed. Nothing is
+#                                    installed, fetched, built or created, and no account, unit or
+#                                    service is touched; what that release pins and the host lacks
+#                                    is named, and then neither contract changes. Exits 1 when
+#                                    anything is named. install-release.sh runs it after every
+#                                    install and rollback (docs/deployment/retrieval-installation.md).
 #   --only mcp                       the hosted MCP server alone, on a host that already runs the
 #                                    Fabric: its account, /etc/kf/mcp, mcp.env, its unit (not
 #                                    enabled), its connection key, its database login,
@@ -43,7 +51,8 @@
 #
 # Environment (tests and unusual hosts only):
 #   KF_PROVISION_ROOT   prefix every host path with this directory (a fake root; tests)
-#   KF_RELEASE_DIR      the release whose templates and units to install (default: this one)
+#   KF_RELEASE_DIR      the release whose templates, units and pins to install (default: this
+#                       one); install-release.sh names the release it has just made live
 #   KF_PROVISION_NODE   the Node.js executable (default /usr/bin/node)
 #   KF_OBJECTS_RELEASE_URL   where to fetch the pinned SeaweedFS tarball from (tests; default the
 #                            upstream release URL in deploy/object-store/seaweedfs.release). The
@@ -54,7 +63,7 @@ umask 077
 export LC_ALL=C
 
 usage() {
-  sed -n '3,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 }
 
 MODE=apply
@@ -66,7 +75,7 @@ while [ "$#" -gt 0 ]; do
     --check) MODE=check ;;
     --only)
       [ "$#" -ge 2 ] || { usage; exit 64; }
-      # Two scopes exist, and a run takes one. Any other value, an empty one or a list included,
+      # Three scopes exist, and a run takes one. Any other value, an empty one or a list included,
       # and a second --only, are refused before anything is read or written: a scope this script
       # does not know must never mean the full run, nor two scopes a union nobody tested.
       if [ -n "$ONLY" ]; then
@@ -74,9 +83,9 @@ while [ "$#" -gt 0 ]; do
         exit 64
       fi
       case "$2" in
-        retrieval | mcp) ONLY="$2" ;;
+        retrieval | retrieval-contracts | mcp) ONLY="$2" ;;
         *)
-          printf 'provision-host: --only %s: no such scope (the scopes are retrieval and mcp)\n' "$2" >&2
+          printf 'provision-host: --only %s: no such scope (the scopes are retrieval, retrieval-contracts and mcp)\n' "$2" >&2
           exit 64
           ;;
       esac
@@ -1901,9 +1910,28 @@ provision_mcp_only() {
   report_env_placeholders "$MCP_ENV_FILE"
 }
 
+# --only retrieval-contracts: semantic search's two contracts, re-rendered for the release that has
+# just been made live, and nothing else (provision-retrieval.sh, "FOLLOWING A RELEASE"). The
+# five units are compared with the release's and never copied: a unit that differs is named, as an
+# engine, runtime or model the release pins differently is, with the run that installs it.
+provision_retrieval_contracts() {
+  local unit
+  if [ ! -e "$(p "$RETRIEVAL_CONFIG")" ] && [ ! -e "$(p "$RETRIEVAL_KEY_POLICY")" ]; then
+    human "$RETRIEVAL_CONFIG" "semantic search is not installed on this host, so no contract follows this release: $RETRIEVAL_RUN installs it"
+    return 0
+  fi
+  for unit in "${RETRIEVAL_UNITS[@]}"; do
+    cmp -s -- "$TEMPLATES/$unit" "$(p /etc/systemd/system)/$unit" ||
+      human "/etc/systemd/system/$unit" "is not this release's deploy/systemd/$unit: $RETRIEVAL_RUN installs it"
+  done
+  RETRIEVAL_FOLLOW=1
+  ensure_retrieval
+}
+
 POLICY_TO_PRINT=""
 case "$ONLY" in
   retrieval) provision_retrieval_only ;;
+  retrieval-contracts) provision_retrieval_contracts ;;
   mcp) provision_mcp_only ;;
   *) provision_host ;;
 esac
@@ -1942,4 +1970,8 @@ fi
 
 if [ "$MODE" = check ]; then
   [ "${#PENDING[@]}" -eq 0 ] && [ "${#HUMAN[@]}" -eq 0 ]
+elif [ "$ONLY" = retrieval-contracts ]; then
+  # install-release.sh reads this: 0 when both contracts name the release, 1 when they do not and
+  # the report says what is left.
+  [ "${#HUMAN[@]}" -eq 0 ]
 fi

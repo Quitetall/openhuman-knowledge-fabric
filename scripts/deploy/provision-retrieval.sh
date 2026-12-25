@@ -24,7 +24,8 @@
 #                  embedding account; accepted only when its SHA256SUMS is the one model.py pins
 #   two contracts  /etc/kf/retrieval-key-release.json (the broker's policy) and
 #                  /etc/kf/retrieval-runtime.json, from the release install-release.sh verified and
-#                  the accounts provisioning made
+#                  the accounts provisioning made; re-rendered by install-release.sh, through
+#                  `provision-host.sh --only retrieval-contracts`, whenever the live release changes
 #
 # NOTHING AT RUNTIME. Every fetch is here, at installation, and checked against its digest before
 # anything uses it; the units run with no network but their private loopback.
@@ -53,6 +54,17 @@ RETRIEVAL_USERS=(kf-retrieval-key kf-embedding kf-retrieval)
 RETRIEVAL_DIRECTORIES=(/etc/kf /var/lib/kf /var/lib/kf/retrieval-supply)
 RETRIEVAL_UNITS=(kf-embedding.service lamu-retrieval.service kf-retrieval-key.socket
   kf-retrieval-key@.service kf-retrieval-credentials.path)
+
+# FOLLOWING A RELEASE. Both contracts name the release, and the startup and the key broker refuse
+# any other (startup_release_mismatch), so every switch of /opt/kf must re-render them. Until
+# 2026-12-25 nothing did: semantic search went off after every release until a person ran this
+# installer again. `provision-host.sh --only retrieval-contracts`, which install-release.sh runs
+# after each install and rollback, sets RETRIEVAL_FOLLOW=1: the steps below then install, fetch and
+# build nothing, and a piece this release pins that the host does not have is named, with the run
+# that installs it, instead. Both contracts are then re-rendered, or, when anything is named,
+# neither.
+RETRIEVAL_FOLLOW=0
+RETRIEVAL_RUN="/opt/kf/scripts/deploy/provision-host.sh --only retrieval"
 
 sha_of() { sha256sum -- "$1" | cut -d' ' -f1; }
 pin() { env_value "$RETRIEVAL_PINS" "$1"; }
@@ -134,6 +146,10 @@ retrieval_engine() {
     fi
     return 0
   fi
+  if [ "$RETRIEVAL_FOLLOW" = 1 ]; then
+    human "$RETRIEVAL_ENGINE" "is not the engine this release pins (LAMU ${commit:0:8}, sha256 $sha): $RETRIEVAL_RUN installs it, from $RETRIEVAL_SUPPLY/lamu${url:+ or $url}"
+    return 1
+  fi
   if [ -f "$supplied" ]; then
     origin="$supplied"
   elif [ -n "$url" ]; then
@@ -209,6 +225,10 @@ retrieval_runtime() {
       return 0
     fi
     human "$R_RUNTIME_DIR" "the embedding runtime /etc/kf/retrieval-runtime.json names no longer verifies against its pin (a changed file, or a host library updated under it): move it aside and re-run provision-host.sh, which builds a new one"
+    return 1
+  fi
+  if [ "$RETRIEVAL_FOLLOW" = 1 ]; then
+    human "$RETRIEVAL_CONFIG" "names no embedding runtime, so there is none to keep for this release: $RETRIEVAL_RUN builds one"
     return 1
   fi
   python="$(p "$(pin EMBEDDING_PYTHON)")"
@@ -304,6 +324,10 @@ retrieval_model() {
     human "$dir" "is not the pinned model (SHA256SUMS sha256 $(pin MODEL_MANIFEST_SHA256), every file root-owned): move it aside; provision-host.sh then rebuilds it"
     return 1
   fi
+  if [ "$RETRIEVAL_FOLLOW" = 1 ]; then
+    human "$dir" "is absent: this release pins bge-m3 there (SHA256SUMS sha256 $(pin MODEL_MANIFEST_SHA256)), and $RETRIEVAL_RUN installs it"
+    return 1
+  fi
   prepared="$(p "$RETRIEVAL_SUPPLY/bge-m3-f16")"
   sources="$(p "$RETRIEVAL_SUPPLY/bge-m3")"
   # Converting needs the runtime; while a person must supply what the runtime needs, that entry
@@ -395,7 +419,7 @@ retrieval_contract() {
 }
 
 ensure_retrieval() {
-  local ok=1 engine_uid peers text
+  local ok=1 engine_uid peers policy text
   R_RELEASE_DIR="" R_RELEASE_SHA="" R_RUNTIME_DIR="" R_RUNTIME_SHA="" R_MODEL_DIR=""
   if [ ! -f "$RETRIEVAL_PINS" ] || [ ! -f "$RETRIEVAL_SOURCES" ]; then
     human "$RETRIEVAL_CONFIG" "this release carries no deploy/retrieval pins, so semantic search cannot be installed from it"
@@ -411,10 +435,9 @@ ensure_retrieval() {
 
   # The broker releases the index key to exactly the engine's account, for exactly this release.
   engine_uid="$(owner_uid kf-retrieval || true)"
+  policy=""
   if [ -n "$R_RELEASE_SHA" ] && [ -n "$engine_uid" ]; then
-    retrieval_contract "$RETRIEVAL_KEY_POLICY" \
-      "{\"allowedUid\": $engine_uid, \"releaseDirectory\": \"$R_RELEASE_DIR\", \"releaseManifestSha256\": \"$R_RELEASE_SHA\"}" \
-      "the key broker's policy: kf-retrieval, this release"
+    policy="{\"allowedUid\": $engine_uid, \"releaseDirectory\": \"$R_RELEASE_DIR\", \"releaseManifestSha256\": \"$R_RELEASE_SHA\"}"
   else
     ok=0
   fi
@@ -423,8 +446,8 @@ ensure_retrieval() {
   # its socket directory; this admits them to the socket).
   peers="$(owner_uid kf-api || true),$(owner_uid kf-worker || true)"
   [[ "$peers" =~ ^[0-9]+,[0-9]+$ ]] || ok=0
-  if [ "$ok" = 1 ]; then
-    if ! text="$("$NODE" --input-type=module -e '
+  text=""
+  if [ "$ok" = 1 ] && ! text="$("$NODE" --input-type=module -e '
         const { parseConfig } = await import(process.argv[1]);
         const [release, releaseSha, engine, engineSha, runtime, runtimeSha, model, identity, port, peers] = process.argv.slice(2);
         const config = {
@@ -446,11 +469,34 @@ ensure_retrieval() {
       ' "$RELEASE/scripts/retrieval/config.mjs" "$R_RELEASE_DIR" "$R_RELEASE_SHA" \
         "$RETRIEVAL_ENGINE" "$(pin LAMU_SHA256_amd64)" "$R_RUNTIME_DIR" "$R_RUNTIME_SHA" \
         "$R_MODEL_DIR" "$(pin MODEL_IDENTITY)" "$(pin EMBEDDING_PORT)" "$peers" 2>/dev/null)"; then
-      human "$RETRIEVAL_CONFIG" "could not be rendered: the startup contract (scripts/retrieval/config.mjs) refused the pinned values"
-    else
+    text=""
+    human "$RETRIEVAL_CONFIG" "could not be rendered: the startup contract (scripts/retrieval/config.mjs) refused the pinned values"
+  fi
+
+  # Following a release, both contracts change or neither does: the broker's policy for this
+  # release beside a startup contract for another would serve neither. The index key is not a
+  # release's, so it is not this run's to report.
+  if [ "$RETRIEVAL_FOLLOW" = 1 ]; then
+    [ -n "$engine_uid" ] ||
+      human "user kf-retrieval" "the engine's account, which the key broker's policy names: absent, and $RETRIEVAL_RUN creates it"
+    [[ "$peers" =~ ^[0-9]+,[0-9]+$ ]] ||
+      human "user kf-api, kf-worker" "the engine's peers, whose uids the startup contract names: one is absent, and the full provision-host.sh creates it"
+    # Anything named before this point, a unit that is not the release's included, is left to
+    # that run, and the contracts with it.
+    if [ -n "$text" ] && [ "${#HUMAN[@]}" -eq 0 ]; then
+      retrieval_contract "$RETRIEVAL_KEY_POLICY" "$policy" "the key broker's policy: kf-retrieval, this release"
       retrieval_contract "$RETRIEVAL_CONFIG" "$text" "the retrieval startup contract"
+    else
+      human "$RETRIEVAL_CONFIG" "and $RETRIEVAL_KEY_POLICY are left as they were, not rendered for this release, so semantic search refuses to start from it (startup_release_mismatch) until what is listed here is done: $RETRIEVAL_RUN installs what this release pins and renders both; then restart kf-embedding.service and lamu-retrieval.service"
     fi
-  elif [ ! -f "$(p "$RETRIEVAL_CONFIG")" ] && [[ "$release$engine$runtime$model" != *1* ]]; then
+    return 0
+  fi
+
+  [ -z "$policy" ] ||
+    retrieval_contract "$RETRIEVAL_KEY_POLICY" "$policy" "the key broker's policy: kf-retrieval, this release"
+  if [ -n "$text" ]; then
+    retrieval_contract "$RETRIEVAL_CONFIG" "$text" "the retrieval startup contract"
+  elif [ "$ok" != 1 ] && [ ! -f "$(p "$RETRIEVAL_CONFIG")" ] && [[ "$release$engine$runtime$model" != *1* ]]; then
     # Nothing waits on a person: provisioning installs every piece, then renders this. When one
     # does wait, its own entry says what to supply, and this adds nothing to it.
     pending "$RETRIEVAL_CONFIG: semantic search, rendered once the engine, runtime and model are installed ($RETRIEVAL_DOC)"

@@ -100,6 +100,10 @@ function run(root: string, args: string[], manifest?: string): { code: number; o
     env: {
       PATH: process.env['PATH'] ?? '/usr/bin:/bin',
       KF_INSTALL_ROOT: root,
+      // Semantic search's contracts are looked for under this prefix, never in this machine's
+      // /etc/kf; none is there, so these installs re-render nothing (provision-host.test.ts,
+      // "install-release.sh, on a host where semantic search is installed", covers the rest).
+      KF_PROVISION_ROOT: root,
       KF_COMMISSIONING_EVIDENCE_DIR: join(root, 'evidence'),
       KF_EXPECTED_DBMATE_VERSION: '2.35.0',
       KF_EXPECTED_RELEASE_OWNER_UID: String(process.getuid?.() ?? 0),
