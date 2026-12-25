@@ -11,8 +11,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -1594,6 +1596,271 @@ exit 2
       expect(humanSection(r.h.run(['--check'], r.env).output)).toContain(
         'no longer verifies against its pin',
       );
+    });
+
+    /**
+     * `--only retrieval` (kf-vps-1, 2026-12-24): its owner allows semantic search to be installed
+     * and nothing else re-provisioned. These hold it to the full run's retrieval steps and to
+     * nothing outside them, on a host that already runs the Fabric.
+     */
+    describe('--only retrieval', () => {
+      const TAILNET_NAME = 'kf-vps-1.example-tailnet.ts.net';
+      const TAILNET_ADDRESS = '100.101.102.103';
+      const UNITS = [
+        'kf-embedding.service',
+        'lamu-retrieval.service',
+        'kf-retrieval-key.socket',
+        'kf-retrieval-key@.service',
+        'kf-retrieval-credentials.path',
+      ];
+      /**
+       * What a host that runs the Fabric already has outside semantic search, each a file the full
+       * run rewrites: an nginx site that is not this release's rendering, an api.env kept by hand,
+       * and an older release's API and alert units.
+       */
+      const KEPT: Record<string, string> = {
+        '/etc/nginx/sites-available/knowledge-fabric.conf': `# kept by hand, not this release's rendering\nserver { listen ${TAILNET_ADDRESS}:443 ssl; }\n`,
+        '/etc/kf/api.env': `# kept by hand on this host\nKF_WEB_ORIGIN=https://${TAILNET_NAME}\n`,
+        '/etc/systemd/system/kf-api.service': "# an older release's API unit\n",
+        '/etc/systemd/system/kf-alert@.service': "# an older release's alert unit\n",
+        '/etc/kf/tailnet.env': `KF_HOST_ACCESS=tailnet\nKF_TAILNET_HOSTNAME=${TAILNET_NAME}\nKF_TAILNET_ADDRESS=${TAILNET_ADDRESS}\n`,
+      };
+
+      /** The accounts, tailnet, nginx and units of a host that already runs the Fabric. */
+      function running(r: Retrieval): void {
+        const work = join(r.h.root, '..');
+        const uid = process.getuid?.() ?? 1000;
+        const gid = process.getgid?.() ?? 1000;
+        for (const name of ['kf-api', 'kf-worker']) {
+          appendFileSync(
+            join(work, 'passwd'),
+            `${name}:x:${uid}:${gid}::/nonexistent:/usr/sbin/nologin\n`,
+          );
+          appendFileSync(join(work, 'group'), `${name}:x:${gid}:\n`);
+        }
+        for (const dir of ['/usr/sbin', '/etc/nginx/sites-available', '/etc/nginx/sites-enabled']) {
+          mkdirSync(r.h.path(dir), { recursive: true });
+        }
+        writeFileSync(
+          r.h.path('/usr/bin/tailscale'),
+          `#!/usr/bin/env bash\n[ "$1 $2" = "status --json" ] || exit 2\ncat <<'JSON'\n${JSON.stringify(
+            {
+              BackendState: 'Running',
+              Self: { DNSName: `${TAILNET_NAME}.`, TailscaleIPs: [TAILNET_ADDRESS] },
+            },
+          )}\nJSON\n`,
+          { mode: 0o755 },
+        );
+        writeFileSync(r.h.path('/usr/sbin/nginx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+        for (const [path, text] of Object.entries(KEPT)) {
+          mkdirSync(r.h.path(join(path, '..')), { recursive: true });
+          writeFileSync(r.h.path(path), text);
+        }
+      }
+
+      /** Semantic search's paths: what the full run's retrieval steps make, and their parents. */
+      const RETRIEVAL_TREES = [
+        '/usr/local/lib/kf-retrieval',
+        '/opt/kf-runtimes',
+        '/opt/kf-models',
+        '/var/lib/kf/retrieval-supply',
+      ];
+      const RETRIEVAL_PATHS = new Set([
+        '/etc/kf',
+        '/etc/kf/retrieval-key-release.json',
+        '/etc/kf/retrieval-runtime.json',
+        '/etc/systemd',
+        '/etc/systemd/system',
+        ...UNITS.map((unit) => `/etc/systemd/system/${unit}`),
+        '/usr/local',
+        '/usr/local/lib',
+        '/var/lib/kf',
+        '/var/tmp',
+      ]);
+      const isRetrieval = (path: string) =>
+        RETRIEVAL_PATHS.has(path) ||
+        RETRIEVAL_TREES.some((root) => path === root || path.startsWith(`${root}/`));
+
+      /**
+       * Every path under the fake root, with its type, mode and (a file) bytes. What differs between
+       * two hosts by construction is named instead: each host's own work directory, a runtime's
+       * build time, and the contract's runtime digest when it is that runtime's.
+       */
+      function snapshot(h: Host): Map<string, string> {
+        const work = join(h.root, '..');
+        const normal = (text: string) =>
+          text
+            .replaceAll(work, '<work>')
+            .replace(/(embedding-[0-9a-f]{12})-\d{8}T\d{6}Z/g, '$1-<time>');
+        const out = new Map<string, string>();
+        for (const path of tree(h.root)) {
+          const stat = lstatSync(h.path(path));
+          const kind = stat.isSymbolicLink() ? 'link' : stat.isDirectory() ? 'dir' : 'file';
+          let value = `${kind} ${(stat.mode & 0o7777).toString(8)}`;
+          if (kind === 'file') {
+            let text = readFileSync(h.path(path), 'utf8');
+            if (path === '/etc/kf/retrieval-runtime.json') {
+              const config = JSON.parse(text) as Record<string, string>;
+              const closure = h.path(`${config['pythonRuntimeDirectory']}/RUNTIME-CLOSURE.json`);
+              if (sha(readFileSync(closure)) === config['pythonRuntimeManifestSha256']) {
+                config['pythonRuntimeManifestSha256'] = "<its runtime's closure digest>";
+              }
+              text = JSON.stringify(config);
+            }
+            value += `\n${normal(text)}`;
+          }
+          out.set(normal(path), value);
+        }
+        return out;
+      }
+
+      const accountCalls = (h: Host) =>
+        h
+          .calls()
+          .split('\n')
+          .filter((line) => /^(useradd|groupadd|usermod) /.test(line));
+
+      it("installs exactly what the full run's retrieval steps install, and touches nothing else", async () => {
+        const full = await retrievalHost();
+        const only = await retrievalHost();
+        for (const r of [full, only]) {
+          running(r);
+          supplyEngine(r);
+        }
+        const fullBefore = snapshot(full.h);
+        const onlyBefore = snapshot(only.h);
+        expect(onlyBefore).toEqual(fullBefore);
+
+        const fullRun = full.h.run([], full.env);
+        expect(fullRun.code, fullRun.output).toBe(0);
+        const onlyRun = only.h.run(['--only', 'retrieval'], only.env);
+        expect(onlyRun.code, onlyRun.output).toBe(0);
+        const fullAfter = snapshot(full.h);
+        const onlyAfter = snapshot(only.h);
+
+        // What semantic search installs: the same paths, types, modes and bytes as the full run's.
+        const retrieval = [...new Set([...fullAfter.keys(), ...onlyAfter.keys()])]
+          .filter(isRetrieval)
+          .sort();
+        expect(retrieval).toContain('/usr/local/lib/kf-retrieval/lamu');
+        expect(retrieval).toContain('/etc/kf/retrieval-runtime.json');
+        for (const unit of UNITS) expect(retrieval).toContain(`/etc/systemd/system/${unit}`);
+        for (const path of retrieval) expect(onlyAfter.get(path), path).toBe(fullAfter.get(path));
+
+        // Nothing else: no path outside semantic search appears, changes or goes.
+        const outside = [...new Set([...onlyBefore.keys(), ...onlyAfter.keys()])].filter(
+          (path) => !isRetrieval(path),
+        );
+        for (const path of outside) expect(onlyAfter.get(path), path).toBe(onlyBefore.get(path));
+        // ...where the full run, from the same host, rewrote each kept file and made much more.
+        for (const path of Object.keys(KEPT).filter((path) => path !== '/etc/kf/tailnet.env')) {
+          expect(fullAfter.get(path), path).not.toBe(fullBefore.get(path));
+        }
+        expect(fullAfter.has('/etc/kf/web.env')).toBe(true);
+        expect(fullAfter.has('/etc/systemd/system/kf-worker.service')).toBe(true);
+
+        // Its accounts: the three of its own, and the API and worker admitted to its group.
+        expect(accountCalls(only.h)).toEqual([
+          'useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin kf-retrieval-key',
+          'useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin kf-embedding',
+          'useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin kf-retrieval',
+          'usermod -aG kf-retrieval kf-api',
+          'usermod -aG kf-retrieval kf-worker',
+        ]);
+        expect(accountCalls(full.h)).toEqual(expect.arrayContaining(accountCalls(only.h)));
+        expect(accountCalls(full.h).length).toBeGreaterThan(accountCalls(only.h).length);
+      });
+
+      it('with --check changes nothing and lists only what semantic search lacks', async () => {
+        const r = await retrievalHost();
+        running(r);
+        const before = snapshot(r.h);
+        const check = r.h.run(['--only', 'retrieval', '--check'], r.env);
+        expect(check.code, check.output).toBe(1);
+        expect(snapshot(r.h)).toEqual(before);
+        expect(r.h.calls()).not.toMatch(/^(useradd|groupadd|usermod|chown) /m);
+        expect(check.output).toContain(
+          '== missing, and /opt/kf/scripts/deploy/provision-host.sh --only retrieval creates it',
+        );
+        for (const item of [
+          'user kf-retrieval-key',
+          'user kf-embedding',
+          'user kf-retrieval',
+          'kf-api in group kf-retrieval',
+          ...UNITS.map((unit) => `unit ${unit} (missing`),
+          '/var/lib/kf/retrieval-supply/lamu',
+          '/run/kf-workstation-credentials/current/retrieval-index-key',
+        ]) {
+          expect(check.output).toContain(item);
+        }
+        // The full --check of the same host names what --only retrieval leaves alone.
+        const full = r.h.run(['--check'], r.env).output;
+        for (const item of [
+          'user kf-web',
+          'unit kf-api.service',
+          'unit kf-alert@.service',
+          '/etc/nginx/sites-available/knowledge-fabric.conf',
+          '/etc/kf/web.env',
+        ]) {
+          expect(full, item).toContain(item);
+          expect(check.output, item).not.toContain(item);
+        }
+
+        // Installed, the index key alone is left, and nothing once the handoff delivers it.
+        supplyEngine(r);
+        const run = r.h.run(['--only', 'retrieval'], r.env);
+        expect(run.code, run.output).toBe(0);
+        const left = r.h.run(['--only', 'retrieval', '--check'], r.env);
+        expect(left.code, left.output).toBe(1);
+        expect(left.output).not.toContain('== missing');
+        expect(
+          humanSection(left.output)
+            .split('\n')
+            .filter((line) => /^ {2}\S/.test(line))
+            .map((line) => line.trim()),
+        ).toEqual(['/run/kf-workstation-credentials/current/retrieval-index-key']);
+        mkdirSync(r.h.path('/run/kf-workstation-credentials/current'), { recursive: true });
+        writeFileSync(r.h.path('/run/kf-workstation-credentials/current/retrieval-index-key'), '');
+        const done = r.h.run(['--only', 'retrieval', '--check'], r.env);
+        expect(done.code, done.output).toBe(0);
+        expect(done.output).toContain('== nothing missing');
+      });
+
+      it('names an account or alert unit it needs and may not make, instead of making it', async () => {
+        const r = await retrievalHost();
+        supplyEngine(r);
+        const run = r.h.run(['--only', 'retrieval'], r.env);
+        expect(run.code, run.output).toBe(0);
+        const human = humanSection(run.output);
+        expect(human).toContain('user kf-api');
+        expect(human).toContain('user kf-worker');
+        expect(human).toContain('/etc/systemd/system/kf-alert@.service');
+        expect(accountCalls(r.h).filter((line) => / kf-(api|worker)$/.test(line))).toEqual([]);
+        expect(existsSync(r.h.path('/etc/systemd/system/kf-alert@.service'))).toBe(false);
+        // Without its peers' uids the startup contract is not rendered; the rest is installed.
+        expect(existsSync(r.h.path('/etc/kf/retrieval-runtime.json'))).toBe(false);
+        expect(existsSync(r.h.path('/usr/local/lib/kf-retrieval/lamu'))).toBe(true);
+      });
+
+      it('refuses a scope it does not know, before reading or writing anything', () => {
+        const h = host();
+        for (const args of [
+          ['--only', 'nginx'],
+          ['--only', 'retrieval,nginx'],
+          ['--only', ''],
+          ['--only'],
+        ]) {
+          expect(h.run(args).code, args.join(' ')).toBe(64);
+        }
+        expect(h.run(['--only', 'nginx']).output).toContain(
+          'provision-host: --only nginx: no such scope (the one scope is retrieval)',
+        );
+        expect(h.run(['--only', '']).output).toContain('--only : no such scope');
+        const key = join(h.root, '..', 'recovery.key');
+        expect(h.run(['--only', 'retrieval', '--generate-recovery-key', key]).code).toBe(64);
+        expect(tree(h.root)).toEqual([]);
+        expect(h.calls()).toBe('');
+      });
     });
   },
 );
