@@ -616,6 +616,105 @@ describe('GET /ml/governed-aliases/:aliasId', () => {
   });
 });
 
+describe('GET /ml/runs', () => {
+  it('lists the runs the caller may read, newest first, by their external references only', async () => {
+    const db = databaseBoundary((sql) =>
+      sql.includes('/* ml.run-list */')
+        ? [
+            {
+              authority_id: 'training-run:encoder-2026-08',
+              revision_id: 'r02',
+              recorded_at: new Date('2026-08-15T12:00:00.000Z'),
+            },
+            {
+              authority_id: RUN_AUTHORITY_ID,
+              revision_id: RUN_REVISION_ID,
+              recorded_at: new Date('2026-08-14T12:00:00.000Z'),
+            },
+          ]
+        : [],
+    );
+    const app = Fastify({ logger: false });
+    await registerMlRoutes(app, {
+      pool: db.pool,
+      identify: caller(),
+      executeInTransaction: refuseWrites,
+    });
+
+    const response = await app.inject({ method: 'GET', url: '/ml/runs' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      format: 'kf-ml-run-list-v1',
+      runs: [
+        {
+          authorityId: 'training-run:encoder-2026-08',
+          revisionId: 'r02',
+          recordedAt: '2026-08-15T12:00:00.000Z',
+        },
+        {
+          authorityId: RUN_AUTHORITY_ID,
+          revisionId: RUN_REVISION_ID,
+          recordedAt: '2026-08-14T12:00:00.000Z',
+        },
+      ],
+      more: false,
+    });
+    const statements = db.calls.filter(
+      ({ sql }) => sql !== 'begin' && sql !== 'commit' && sql !== 'rollback',
+    );
+    // Read only, under the caller's own binding: row security decides what is listed.
+    expect(statements[0]?.sql).toBe('set transaction isolation level repeatable read, read only');
+    expect(statements[1]?.sql).toBe(BIND_PRINCIPAL);
+    expect(statements[2]?.sql).toContain('/* ml.schema-contract */');
+    expect(statements[3]?.sql).toContain('/* ml.run-list */');
+    expect(statements[3]?.sql).not.toMatch(/lineage\.id|run_ref\.id\s*,/);
+    await app.close();
+  });
+
+  it('says there are more when the database holds more than one page', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({
+      authority_id: `run-${String(i).padStart(2, '0')}`,
+      revision_id: 'r1',
+      recorded_at: new Date(Date.UTC(2026, 7, 1, 0, i)),
+    }));
+    const db = databaseBoundary((sql) => (sql.includes('/* ml.run-list */') ? many : []));
+    const app = Fastify({ logger: false });
+    await registerMlRoutes(app, {
+      pool: db.pool,
+      identify: caller(),
+      executeInTransaction: refuseWrites,
+    });
+    const body = (await app.inject({ method: 'GET', url: '/ml/runs' })).json();
+    expect(body.runs).toHaveLength(50);
+    expect(body.more).toBe(true);
+    await app.close();
+  });
+
+  it('answers 503 when the ML schema is not installed, and 401 to an unidentified caller', async () => {
+    const db = databaseBoundary(fixtureRows, false);
+    const app = Fastify({ logger: false });
+    await registerMlRoutes(app, {
+      pool: db.pool,
+      identify: caller(),
+      executeInTransaction: refuseWrites,
+    });
+    expect((await app.inject({ method: 'GET', url: '/ml/runs' })).statusCode).toBe(503);
+    await app.close();
+
+    const refused = Fastify({ logger: false });
+    await registerMlRoutes(refused, {
+      pool: databaseBoundary().pool,
+      identify: vi.fn(async () => {
+        throw new CallerRejected('no identity');
+      }),
+      executeInTransaction: refuseWrites,
+    });
+    expect((await refused.inject({ method: 'GET', url: '/ml/runs' })).statusCode).toBe(401);
+    await refused.close();
+  });
+});
+
 describe('GET /ml/runs/:authorityId/revisions/:revisionId', () => {
   it('returns a privacy-minimal, typed and paginated run projection under RLS context', async () => {
     const db = databaseBoundary();

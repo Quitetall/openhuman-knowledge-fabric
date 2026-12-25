@@ -7,9 +7,14 @@
  *        provider's model, or in a notification. `internal` (ADR 0040's default) when nothing was
  *        set, with `revision: null`. Every member may read it: an answer names its backend, and why
  *        a question stayed on the host is not a secret from the person asking.
- *   GET /notification-preference   → { digest, push, revision, pushDestination }
+ *   GET /notification-preference
+ *        → { digest, push, revision, pushDestination, pushAvailable, pushServers, email }
  *        The caller's own setting in this organization, or the defaults (`daily`, `urgent`), and
- *        whether they have set a push destination (`true`/`false`) — never the destination.
+ *        whether they have set a push destination (`true`/`false`) — never the destination. What
+ *        the deployment offers beside it, so the settings page can say so in words: whether a
+ *        destination can be set here at all (`pushAvailable`), the push servers it may name, and
+ *        whether the email digest is connected (`email`, KF_EMAIL_DIGEST; the relay is
+ *        kf-notify's, which this process cannot read).
  *   PUT /notification-destination  { destination: "https://ntfy.sh/<topic>" | null }
  *        → { destinationSet, actionId, receipt }
  *        The gesture that sets where the caller's own urgent push goes (20261011500000). The
@@ -18,6 +23,15 @@
  *        `set_push_destination`, so the ledger never holds the URL. 503 when the deployment has
  *        no destination key; the database refuses it under an agent's attestation
  *        (KF-NOTIFY-001).
+ *   POST /notification-destination/test  { destination: "https://ntfy.sh/<topic>" }
+ *        → { sent: true }
+ *        One fixed test message to the destination the person is about to set, so they see it
+ *        arrive before relying on it. The API cannot open a sealed destination (only kf-notify
+ *        holds that key), so the test goes to the URL in the request, validated exactly as the
+ *        gesture validates it, sent exactly as kf-notify sends (ntfySender: no redirect, bounded
+ *        time, the echo checked, no error naming the URL), and recorded nowhere. Refused for an
+ *        agent acting for the person (403, as KF-NOTIFY-001 refuses the setting), more than once
+ *        in TEST_PUSH_INTERVAL_MS per person (429), and 503 without the notifier key.
  *
  * The first two are changed by acts (`POST /actions/set_model_routing_policy`, institutional, and
  * `POST /actions/set_notification_preference`), never here.
@@ -27,9 +41,13 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import {
   DestinationRefused,
+  ntfySender,
   parseDestination,
   parseDestinationPublicKey,
+  PushFailed,
   sealDestination,
+  type PushMessage,
+  type PushSender,
 } from '@kf/authorization';
 import { bindPrincipal, withTransaction, type Pool } from '@kf/database';
 import { refuseUnidentified } from './actions/auth.js';
@@ -42,7 +60,22 @@ export interface AgentSettingsRoutesOptions {
   readonly execute?: ActionRoutesOptions['execute'];
   /** The notifier's public key and the push servers a destination may name; absent: 503. */
   readonly pushDestination?: { readonly publicKey: string; readonly servers: readonly string[] };
+  /** Whether the email digest reaches anyone (KF_EMAIL_DIGEST); absent: not connected. */
+  readonly emailDigest?: 'connected' | 'not_connected';
+  /** How the test push is sent; ntfySender over the deployment's push servers unless given. */
+  readonly sendTestPush?: PushSender;
+  /** The clock the test push's interval is measured by (tests). */
+  readonly now?: () => number;
 }
+
+/** What the test push says: fixed, so it can carry nothing from the record. */
+export const TEST_PUSH: PushMessage = {
+  title: 'Knowledge Fabric',
+  body: 'This is a test. Urgent items will reach you here.',
+};
+
+/** One test push per person per this many milliseconds. */
+export const TEST_PUSH_INTERVAL_MS = 15_000;
 
 /**
  * Seal `destination` for the caller and dispatch `set_push_destination`; `null` clears it. Throws
@@ -109,6 +142,16 @@ export function registerAgentSettingsRoutes(
     });
   });
 
+  const pushAvailable = options.pushDestination !== undefined && options.execute !== undefined;
+  const sendTest =
+    options.sendTestPush ??
+    (options.pushDestination === undefined
+      ? undefined
+      : ntfySender(options.pushDestination.servers, { timeoutMs: 10_000 }));
+  const now = options.now ?? Date.now;
+  /** When each person last asked for a test, by organization and person. */
+  const lastTest = new Map<string, number>();
+
   app.get('/notification-preference', async (request, reply) => {
     let caller;
     try {
@@ -140,8 +183,78 @@ export function registerAgentSettingsRoutes(
       push: row.push ?? 'urgent',
       revision: row.revision === null ? null : Number(row.revision),
       pushDestination: row.destination === true,
+      pushAvailable,
+      pushServers: pushAvailable ? (options.pushDestination?.servers ?? []) : [],
+      email: options.emailDigest ?? 'not_connected',
     });
   });
+
+  app.post<{ Body: { destination?: unknown } }>(
+    '/notification-destination/test',
+    async (request, reply) => {
+      let caller: Caller;
+      try {
+        caller = await options.identify({ headers: request.headers as Record<string, unknown> });
+      } catch (error: unknown) {
+        return refuseUnidentified(reply, error);
+      }
+      if (!pushAvailable || options.pushDestination === undefined || sendTest === undefined) {
+        return reply.code(503).send({
+          error: 'push_destination_unavailable',
+          message:
+            'this deployment has no notifier key; urgent items reach you in the daily digest',
+        });
+      }
+      if (caller.agent !== undefined) {
+        return reply.code(403).send({
+          error: 'notify_person_only',
+          message:
+            'how a person is notified is their own setting; an agent cannot test it for them',
+        });
+      }
+      const destination = request.body?.destination;
+      if (typeof destination !== 'string') {
+        return reply.code(400).send({
+          error: 'invalid_destination',
+          message: 'destination must be an https:// push topic URL',
+        });
+      }
+      let url: string;
+      try {
+        url = parseDestination(destination, options.pushDestination.servers);
+      } catch (error: unknown) {
+        if (error instanceof DestinationRefused) {
+          // The message names the rule, never the URL.
+          return reply.code(400).send({ error: 'invalid_destination', message: error.message });
+        }
+        throw error;
+      }
+      const who = `${caller.organizationId}:${caller.actorId}`;
+      const at = now();
+      const last = lastTest.get(who);
+      if (last !== undefined && at - last < TEST_PUSH_INTERVAL_MS) {
+        return reply.code(429).send({
+          error: 'test_push_too_soon',
+          message: 'a test was sent a moment ago; wait a few seconds before sending another',
+        });
+      }
+      if (lastTest.size > 10_000) {
+        for (const [key, when] of lastTest) {
+          if (at - when >= TEST_PUSH_INTERVAL_MS) lastTest.delete(key);
+        }
+      }
+      lastTest.set(who, at);
+      try {
+        await sendTest(url, TEST_PUSH);
+      } catch (error: unknown) {
+        // PushFailed names neither the URL nor the server's answer; anything else is said plainly.
+        const message =
+          error instanceof PushFailed ? error.message : 'the push server could not be reached';
+        return reply.code(502).send({ error: 'push_failed', message });
+      }
+      return reply.send({ sent: true });
+    },
+  );
 
   app.put<{ Body: { destination?: unknown } }>(
     '/notification-destination',
