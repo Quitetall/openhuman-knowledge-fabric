@@ -37,7 +37,7 @@ import {
 import { InMemoryObjectStore, digestOf } from '@kf/artifacts';
 import { AUTHOR_READ_REASON, explainAccess, readGranted } from '@kf/authorization';
 import { attestationFor, withTransaction, type Tx } from '@kf/database';
-import { createDocumentActionAtoms } from '@kf/documents';
+import { createDocumentActionAtoms, type MasterDocumentReading } from '@kf/documents';
 import { createFabricDispatcher, fabricDispatcherOptions } from '@kf/orchestrator';
 import { loadProjectionDefinitions } from '@kf/projections';
 import { createControlledObject } from '@kf/record-atoms';
@@ -210,7 +210,7 @@ async function search(who: Person, q: string) {
   };
 }
 
-/** Compile `who`'s master record, then read its observations section as they would. */
+/** Compile `who`'s master record, then read every record it shows them, as they would. */
 async function masterDocumentObservations(who: Person): Promise<string[]> {
   const compiled = await execute({
     actionType: 'compile_master_record',
@@ -224,16 +224,40 @@ async function masterDocumentObservations(who: Person): Promise<string[]> {
     payload: {},
   });
   expect(compiled.status).toBe('applied');
-  const response = await (
-    await serverFor(who)
-  ).inject({ method: 'GET', url: '/master-document?type=observation&limit=50' });
-  expect(response.statusCode).toBe(200);
-  const body = response.json() as {
-    sections: { objectType: string; items: { objectId: string }[] }[];
+  const server = await serverFor(who);
+  const read = async (url: string): Promise<MasterDocumentReading> => {
+    const response = await server.inject({ method: 'GET', url });
+    expect(response.statusCode).toBe(200);
+    return response.json() as MasterDocumentReading;
   };
-  return (body.sections.find((s) => s.objectType === 'observation')?.items ?? []).map(
-    (item) => item.objectId,
-  );
+  // The outline places each record under a subject and a part, a page at a time; over its
+  // budget the document is the catalogue by kind instead. Either way, every page is read.
+  const shown: string[] = [];
+  const first = await read('/master-document?limit=50');
+  if (first.outline?.status === 'ready') {
+    for (const subject of first.outline.subjects) {
+      for (const part of subject.parts) {
+        shown.push(...part.items.map((item) => item.objectId));
+        for (let after = part.next; after !== null;) {
+          const page = await read(
+            `/master-document?subject=${subject.key}&part=${part.id}&after=${after}&limit=50`,
+          );
+          const more = page.outline?.status === 'ready' ? page.outline.subjects : [];
+          const next = more.flatMap((s) => s.parts).find((p) => p.id === part.id);
+          shown.push(...(next?.items ?? []).map((item) => item.objectId));
+          after = next?.next ?? null;
+        }
+      }
+    }
+  } else {
+    for (let from: string | null = '0'; from !== null;) {
+      const page = await read(`/master-document?type=observation&from=${from}&limit=50`);
+      const section = page.catalogue.find((c) => c.objectType === 'observation');
+      shown.push(...(section?.items ?? []).map((item) => item.objectId));
+      from = section?.next ?? null;
+    }
+  }
+  return shown;
 }
 
 type GrantRow = {

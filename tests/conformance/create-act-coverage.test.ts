@@ -89,7 +89,7 @@ const NO_CREATE_ACT: Readonly<Record<string, string>> = {
 };
 
 /**
- * Create acts whose record is written by their EFFECT, not their materializer (REQ-280, §100.85).
+ * Create acts whose record is written by their EFFECT, not their materializer (REQ-280, §100.89).
  * The dispatcher grants an author read on what an act's materializer created; it cannot see what an
  * effect creates, so a type these make cannot join AUTHOR_READ_TYPES until they make it in a
  * materializer. Each needs its target locked before it can number or check what it creates.

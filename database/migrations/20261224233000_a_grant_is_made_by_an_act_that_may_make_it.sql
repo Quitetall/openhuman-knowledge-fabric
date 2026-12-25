@@ -38,7 +38,7 @@
 -- see, and so claim another person's record as its own. A grant is then the creating act's only
 -- when its record was created in the act's transaction: a later act, or one that rewrote who
 -- created the record, is refused. Two acts share a transaction only when one dispatcher call
--- composes them, by one person (§100.85).
+-- composes them, by one person (§100.89).
 
 create function core.object_creation_facts_are_permanent() returns trigger
 language plpgsql
