@@ -91,6 +91,16 @@ export const MAX_READER_MODEL_NAME = 160;
 export const MAX_READER_COMPLETION_CHARACTERS = 32_000;
 
 /**
+ * A completion without a reasoning model's thinking, where its server returns it inside the content
+ * (`<think>…</think>` first): the thinking is not the answer, is never shown, and is not checked as
+ * one. A model stopped mid-thought (`<think>` with no end) wrote no answer, so nothing is left.
+ * Here, in the module the browser loads too, so the page shows only what the server will check.
+ */
+export function withoutThinking(text: string): string {
+  return text.replace(/^\s*<think>(?:[\s\S]*?<\/think>\s*|[\s\S]*$)/u, '');
+}
+
+/**
  * A model name as the reader's server lists it (`llama3.2:3b`, `qwen2.5-7b-instruct`,
  * `hf.co/org/repo:Q4_K_M`), or undefined when it is not one. Shown to the person and bound into
  * the turn token; never interpreted.

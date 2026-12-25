@@ -14,6 +14,7 @@ import {
   KNOWN_READER_SERVERS,
   MAX_READER_COMPLETION_CHARACTERS,
   readerModelOrigin,
+  withoutThinking,
   type ReaderServerKind,
 } from '@kf/agent/loopback';
 
@@ -33,8 +34,11 @@ export interface ReaderChatMessage {
 export class ReaderModelUnavailable extends Error {
   constructor(
     message: string,
-    /** `unreachable`: nothing answered, or the browser refused; `failed`: it answered badly. */
-    readonly reason: 'unreachable' | 'failed',
+    /**
+     * `unreachable`: nothing answered, or the browser refused; `failed`: it answered badly;
+     * `thinking`: it thought until it ran out of room and wrote no answer.
+     */
+    readonly reason: 'unreachable' | 'failed' | 'thinking',
   ) {
     super(message);
     this.name = 'ReaderModelUnavailable';
@@ -157,18 +161,39 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
   }
 }
 
-function contentOf(value: unknown, field: 'delta' | 'message'): string {
-  const choice = (value as { choices?: unknown[] } | null)?.choices?.[0] as
-    Record<string, { content?: unknown } | undefined> | undefined;
-  const content = choice?.[field]?.content;
-  return typeof content === 'string' ? content : '';
+const stringOr = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** What one completion, or one streamed piece of it, says. */
+interface Piece {
+  readonly content: string;
+  /** A reasoning model's thinking, returned beside the content: never the answer. */
+  readonly reasoning: string;
+  /** Why the model stopped, when this piece says: `length` when it ran out of room. */
+  readonly finish: string | undefined;
 }
 
-/**
- * Ask the model: the server's prepared messages, streamed back. `onText` sees the text so far, so
- * the page can show it as it comes; the result is the whole completion, which the server checks.
- */
-export async function askReaderModel(request: {
+function pieceOf(value: unknown, field: 'delta' | 'message'): Piece {
+  const choice = (value as { choices?: unknown[] } | null)?.choices?.[0] as
+    (Record<string, Record<string, unknown> | undefined> & { finish_reason?: unknown }) | undefined;
+  const part = choice?.[field];
+  return {
+    content: stringOr(part?.content),
+    // LM Studio names it `reasoning_content` (seen 2026-12-25); other servers, `reasoning`.
+    reasoning: stringOr(part?.reasoning_content) || stringOr(part?.reasoning),
+    finish: typeof choice?.finish_reason === 'string' ? choice.finish_reason : undefined,
+  };
+}
+
+/** A model's reply: its answer, whether it thought first, and why it stopped. */
+interface Reply {
+  /** The content without any thinking in it (`withoutThinking`), as the server will read it. */
+  readonly answer: string;
+  /** Whether it thought: beside the content, or in a `<think>` block at its start. */
+  readonly thought: boolean;
+  readonly finish: string | undefined;
+}
+
+interface Asking {
   readonly origin: string;
   readonly model: string;
   readonly messages: readonly ReaderChatMessage[];
@@ -177,7 +202,26 @@ export async function askReaderModel(request: {
   readonly onText?: (soFar: string) => void;
   /** How long to wait for the model to finish; a small model on a laptop CPU is slow. */
   readonly timeoutMs?: number;
-}): Promise<string> {
+}
+
+/**
+ * Ask the model: the server's prepared messages, streamed back. `onText` sees the answer so far,
+ * so the page can show it as it comes; the result is the whole answer, which the server checks.
+ * Neither ever holds a reasoning model's thinking. A model that thought until it ran out of room,
+ * and so wrote no answer, is `ReaderModelUnavailable` with the reason `thinking`.
+ */
+export async function askReaderModel(request: Asking): Promise<string> {
+  const reply = await replyTo(request);
+  if (reply.answer.trim() === '' && reply.thought && reply.finish === 'length') {
+    throw new ReaderModelUnavailable(
+      'Your model used up all its words thinking and never wrote an answer.',
+      'thinking',
+    );
+  }
+  return reply.answer;
+}
+
+async function replyTo(request: Asking): Promise<Reply> {
   // One deadline for the whole answer, its streaming included, not only for the first byte.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs ?? 180_000);
@@ -196,10 +240,7 @@ export async function askReaderModel(request: {
   }
 }
 
-async function streamed(
-  request: Parameters<typeof askReaderModel>[0],
-  signal: AbortSignal,
-): Promise<string> {
+async function streamed(request: Asking, signal: AbortSignal): Promise<Reply> {
   const response = await loopbackFetch(
     request.origin,
     '/v1/chat/completions',
@@ -226,12 +267,22 @@ async function streamed(
     );
   }
   let text = '';
+  let reasoned = false;
+  let finish: string | undefined;
+  const reply = (): Reply => ({
+    answer: withoutThinking(text),
+    thought: reasoned || /^\s*<think>/u.test(text),
+    finish,
+  });
   try {
     if (!(response.headers.get('content-type') ?? '').includes('text/event-stream')) {
       // A server that ignored `stream`: one JSON completion.
-      text = contentOf(await response.json(), 'message');
-      request.onText?.(text);
-      return text;
+      const whole = pieceOf(await response.json(), 'message');
+      text = whole.content;
+      reasoned = whole.reasoning !== '';
+      finish = whole.finish;
+      request.onText?.(reply().answer);
+      return reply();
     }
     for await (const data of events(response.body)) {
       if (data === '[DONE]') break;
@@ -241,29 +292,53 @@ async function streamed(
       } catch {
         continue;
       }
-      text += contentOf(parsed, 'delta');
+      const piece = pieceOf(parsed, 'delta');
+      text += piece.content;
+      reasoned ||= piece.reasoning !== '';
+      finish = piece.finish ?? finish;
       // Past what the server accepts: stop the model; the server then says it was too long.
       if (text.length > MAX_READER_COMPLETION_CHARACTERS) break;
-      request.onText?.(text);
+      request.onText?.(reply().answer);
     }
   } catch {
     throw new ReaderModelUnavailable('Your model stopped before it finished.', 'failed');
   }
-  return text;
+  return reply();
 }
 
-/** A short question a model answers in a moment: proof the address and the model work. */
-export async function testReaderModel(origin: string, model: string): Promise<number> {
+/**
+ * The connection test's room to reply. A model that answers directly needs a few tokens for
+ * "ready". A reasoning model thinks first, and its thinking counts: qwen3-4b in LM Studio thought
+ * for about 123 tokens before it said it (2026-12-25), so the 16 this used to allow ended mid-thought
+ * and a working model was reported as one that had not answered. 256 is twice that think and still
+ * short: at three tokens a second it ends inside the test's two minutes.
+ */
+export const READER_TEST_MAX_TOKENS = 256;
+
+/** What the connection test found. */
+export interface ReaderModelTest {
+  /** How long the model took to reply, in milliseconds. */
+  readonly ms: number;
+  /** Whether it thinks before it answers, which makes its answers slower. */
+  readonly thinks: boolean;
+}
+
+/**
+ * A short question a model answers in a moment: proof the address and the model work. It asks
+ * whether the model is there and replies, not how well, so a reasoning model that was still
+ * thinking when the test's room ran out has replied.
+ */
+export async function testReaderModel(origin: string, model: string): Promise<ReaderModelTest> {
   const started = performance.now();
-  const text = await askReaderModel({
+  const reply = await replyTo({
     origin,
     model,
     messages: [{ role: 'user', content: 'Reply with the one word: ready' }],
-    maxTokens: 16,
+    maxTokens: READER_TEST_MAX_TOKENS,
     timeoutMs: 120_000,
   });
-  if (text.trim() === '') {
+  if (reply.answer.trim() === '' && !reply.thought) {
     throw new ReaderModelUnavailable('Your model answered with nothing.', 'failed');
   }
-  return Math.round(performance.now() - started);
+  return { ms: Math.round(performance.now() - started), thinks: reply.thought };
 }

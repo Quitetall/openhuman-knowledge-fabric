@@ -101,9 +101,12 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
    untrusted token's refusal shows no sources and no question, at the label `restricted`.
 
 6. **The server checks the answer.** The browser returns the model's text. The server strips a
-   leading `<think>` block, refuses an empty answer or one over 32,000 characters (KF-CHAT-001), and
-   checks every citation against the token's sources (KF-CHAT-002, as for every answer). The
-   answer is shown under the token's question, not the page's.
+   leading `<think>` block (to the end, if it never closes), refuses an empty answer or one over
+   32,000 characters (KF-CHAT-001), and checks every citation against the token's sources
+   (KF-CHAT-002, as for every answer). The answer is shown under the token's question, not the
+   page's. A reasoning model's thinking is never the answer, nor a citation: the page removes that
+   block from the content as well, and never shows or returns what a server sends beside it
+   (`reasoning_content`, `reasoning`).
 
    **The answer is sealed at the reader's ceiling, not at its sources' label.** The text came from
    the browser, so KF did not write it. A reader could return anything they can read, and the
@@ -116,8 +119,9 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
    backend kind and have the router refuse every `reader_device` turn to a provider. It was not
    chosen: it changes the seal format and the router for every answer, and holds back text a
    provider may take, from a reader whose ceiling is `internal`. If the
-   model cannot be reached, stops, or the saved address is refused, the page asks on the server
-   path instead and says why, in the server's words, from a closed set of reasons.
+   model cannot be reached, stops, thinks until it runs out of room and writes no answer, or the
+   saved address is refused, the page asks on the server path instead and says why, in the
+   server's words, from a closed set of reasons.
 
 7. **Words as they come are marked unchecked.** The page shows the model's text as it streams, under
    "_model_ is writing on this computer. Not yet checked against its sources." The checked answer,
@@ -134,8 +138,14 @@ What the browser allows, as of Chrome and Edge 142–145 (sources in §100.77):
    edited to point elsewhere is no choice.
 
 10. **Sized for a small model.** Ollama's default context can be 4,096 tokens, so the prompt is
-    four passages of 2,400 characters and the answer is asked for in at most 800 tokens. Retrieval,
-    citation and refusal are the same as on the server path.
+    four passages of 2,400 characters. The model may write at most 2,048 tokens: 800 for the answer
+    and about 1,250 for a reasoning model to think first, since its server counts the thinking
+    against the same limit. This previously read "the answer is asked for in at most 800 tokens".
+    That left a reasoning model no room: qwen3-4b in LM Studio thought for about 123 tokens before
+    a one-word reply (2026-12-25), so the 16-token connection test saw no answer, and an answer
+    could be all thinking. The connection test now allows 256 tokens and passes a model that is
+    still thinking when they run out, because it tests that the model replies, not what it says.
+    Retrieval, citation and refusal are the same as on the server path.
 
 ## Options rejected
 

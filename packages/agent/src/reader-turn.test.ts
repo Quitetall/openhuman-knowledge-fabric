@@ -13,7 +13,9 @@ import type { ApiAnswer, FabricClient } from './fabric.js';
 import { isReaderModelOrigin, readerModelOrigin, ReaderModelRefused } from './loopback.js';
 import {
   finishReaderTurn,
+  MAX_READER_COMPLETION_CHARACTERS,
   prepareReaderTurn,
+  READER_MAX_TOKENS,
   READER_TURN_TTL_MS,
   TurnReplayGuard,
   verifyTurnToken,
@@ -300,6 +302,27 @@ describe('the reader’s own model reads what the reader may read (ADR 0046 deci
     const answer = finishWith(turn.token, '<think>maybe [7]?</think>\nFrom the record [1].');
     expect(answer.status).toBe('answered');
     expect(answer.text).toBe('From the record [1].');
+  });
+
+  it('a model stopped mid-thought gave no answer: its unfinished <think> is not shown, nor its citation taken', async () => {
+    const { turn } = await prepared([record(1, 'internal')]);
+    const answer = finishWith(
+      turn.token,
+      '<think>Record [1] says the target is Halberd Aero, so the answer should cite',
+    );
+    expect(answer.status).toBe('refused');
+    expect(answer.refusal?.rule).toBe('KF-CHAT-001');
+    expect(answer.text).toBeNull();
+    expect(answer.citations).toEqual([]);
+  });
+
+  it('a turn leaves a reasoning model room to think past the 800 tokens an answer had, and no more than comes back', async () => {
+    const { turn } = await prepared([record(1, 'internal')]);
+    expect(turn.maxTokens).toBe(READER_MAX_TOKENS);
+    expect(turn.maxTokens).toBeGreaterThan(800);
+    // About four characters a token in English: a completion that uses all of it, thinking
+    // included, is still one the browser reads to the end and the server accepts.
+    expect(turn.maxTokens * 4).toBeLessThanOrEqual(MAX_READER_COMPLETION_CHARACTERS);
   });
 });
 
