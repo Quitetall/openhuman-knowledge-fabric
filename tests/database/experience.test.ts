@@ -399,6 +399,37 @@ describe('the dashboard', () => {
   });
 });
 
+describe('the roles', () => {
+  it('names each scope by its title where the reader may read it, and never otherwise', async () => {
+    type Roles = {
+      roles: {
+        roleId: string;
+        templates: {
+          scopeObjectId: string;
+          scopeTitle: string | null;
+          organizationWide: boolean;
+        }[];
+        includes: { roleId: string }[];
+      }[];
+    };
+    const forEngineer = (await get(engineer, '/roles')).body as unknown as Roles;
+    const titles = (body: Roles, role: string) =>
+      body.roles
+        .find((r) => r.roleId === role)
+        ?.templates.map((t) => t.scopeTitle)
+        .sort();
+    expect(titles(forEngineer, 'x_engineer')).toEqual(['Seal wear', 'Servo valve']);
+    expect(titles(forEngineer, 'x_staff')).toEqual(['What we are doing']);
+    expect(forEngineer.roles.find((r) => r.roleId === 'x_engineer')?.includes).toEqual([
+      expect.objectContaining({ roleId: 'x_staff' }),
+    ]);
+    // A reader who cannot read the project or the risk is never told their titles.
+    const forNobody = JSON.stringify((await get(nobody, '/roles')).body);
+    expect(forNobody).not.toContain('Servo valve');
+    expect(forNobody).not.toContain('Seal wear');
+  });
+});
+
 describe('the master document', () => {
   it('is the compiled claim, overview first when in scope, every item re-read live', async () => {
     const missing = (await get(engineer, '/master-document')).body;

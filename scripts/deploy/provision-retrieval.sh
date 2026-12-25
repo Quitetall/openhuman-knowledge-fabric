@@ -3,6 +3,8 @@
 # Semantic search on the host's CPU (ADR 0039 decision 5), installed by provision-host.sh, which
 # sources this file and calls ensure_retrieval. It uses that script's MODE, PREFIX, RELEASE, NODE,
 # p(), owner_uid(), env_value() and its created/pending/human report; it is not a command.
+# `provision-host.sh --only retrieval` runs it, with the accounts, directories and units below,
+# and nothing else: for a host that runs the Fabric and must not be re-provisioned whole.
 #
 # WHY IT EXISTS. Until 2026-10-11 nothing installed the embedder or the engine on a host, and
 # `provision-host.sh --check` listed /etc/kf/retrieval-runtime.json for ever (SAS §100.66). Every
@@ -42,6 +44,15 @@ RETRIEVAL_INDEX_KEY=/run/kf-workstation-credentials/current/retrieval-index-key
 RETRIEVAL_DOC=docs/deployment/retrieval-installation.md
 MODEL_FILES=(PROVENANCE.json config.json model.safetensors sentencepiece.bpe.model
   special_tokens_map.json tokenizer.json tokenizer_config.json)
+
+# What `provision-host.sh --only retrieval` provisions before ensure_retrieval, each also a step
+# of the full run: the provider's, engine's and key broker's accounts (USERS), the directories
+# the contracts and the supply live in (DIRECTORIES, whose modes and owners it takes), and the
+# units the startup contract names (docs/deployment/retrieval-startup.md).
+RETRIEVAL_USERS=(kf-retrieval-key kf-embedding kf-retrieval)
+RETRIEVAL_DIRECTORIES=(/etc/kf /var/lib/kf /var/lib/kf/retrieval-supply)
+RETRIEVAL_UNITS=(kf-embedding.service lamu-retrieval.service kf-retrieval-key.socket
+  kf-retrieval-key@.service kf-retrieval-credentials.path)
 
 sha_of() { sha256sum -- "$1" | cut -d' ' -f1; }
 pin() { env_value "$RETRIEVAL_PINS" "$1"; }

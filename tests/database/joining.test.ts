@@ -333,6 +333,42 @@ describe('the invited person joins', () => {
     expect((await api(joiner, 'GET', `/invitations/${'x'.repeat(43)}`)).status).toBe(404);
   });
 
+  it('lists the invitation to who received it, sent it or is named in it, and to nobody else', async () => {
+    type Listed = { invitations: Record<string, unknown>[] };
+    const forJoiner = (await api(joiner, 'GET', '/invitations')).body as unknown as Listed;
+    expect(forJoiner.invitations).toEqual([
+      expect.objectContaining({
+        invitationId: invited.invitationId,
+        personName: 'Lucie Garnier',
+        roleId: 'performer',
+        recordState: 'assigned',
+        expired: false,
+        forReader: true,
+        sentByReader: false,
+      }),
+    ]);
+    // The reviewer sent it and is the contact it names (20261224100000).
+    const forSender = (await api(reviewer, 'GET', '/invitations')).body as unknown as Listed;
+    expect(forSender.invitations).toEqual([
+      expect.objectContaining({
+        invitationId: invited.invitationId,
+        personName: 'Lucie Garnier',
+        sentByReader: true,
+        forReader: false,
+      }),
+    ]);
+    // Neither the token nor its digest is ever in the answer.
+    expect(JSON.stringify(forSender)).not.toContain(token);
+    expect(JSON.stringify(forSender)).not.toContain(invitationTokenDigest(token));
+    // A reviewer of the pack who neither sent it nor is named in it, and an outsider, see none.
+    expect(
+      ((await api(quality, 'GET', '/invitations')).body as unknown as Listed).invitations,
+    ).toEqual([]);
+    expect(
+      ((await api(outsider, 'GET', '/invitations')).body as unknown as Listed).invitations,
+    ).toEqual([]);
+  });
+
   it('lands on Start Here, first on their dashboard, with the guide given its context', async () => {
     const start = await api(joiner, 'GET', '/start-here');
     const pages = start.body['pages'] as { recordId: string; stages: unknown[]; digest: string }[];
@@ -499,6 +535,11 @@ describe('the invited person joins', () => {
     const after = await api(joiner, 'GET', '/start-here');
     const [page] = after.body['pages'] as { state: string; currency: string; missing: string[] }[];
     expect(page).toMatchObject({ state: 'qualified', currency: 'qualified', missing: [] });
+    // Who sent the invitation now reads that it led to a qualification.
+    const sent = (await api(reviewer, 'GET', '/invitations')).body['invitations'] as {
+      recordState: string | null;
+    }[];
+    expect(sent.map((i) => i.recordState)).toEqual(['qualified']);
     const dashboard = await api(joiner, 'GET', '/dashboard');
     const panels = dashboard.body['panels'] as {
       id: string;

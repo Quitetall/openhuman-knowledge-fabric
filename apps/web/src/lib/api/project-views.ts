@@ -31,6 +31,8 @@ export interface HistoryView {
     readonly seq: string;
     readonly action_type: string;
     readonly actor_id: string;
+    /** The actor's name, as far as the reader may read the person; null otherwise. */
+    readonly actor_name?: string | null;
     readonly acting_role_id: string;
     readonly recorded_at: string;
     readonly effective_at: string;
@@ -120,7 +122,8 @@ export function parseHistoryView(value: unknown): HistoryView {
           'effective_at',
           'digest',
         ]) &&
-        nullableString(event['reason'])
+        nullableString(event['reason']) &&
+        (event['actor_name'] === undefined || nullableString(event['actor_name']))
       );
     })
   ) {

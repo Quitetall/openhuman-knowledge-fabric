@@ -15,7 +15,8 @@
  *                          the whole document as one file; 413 when it is over the outline's
  *                          budget, refused rather than cut short
  *   GET /roles             the organization's role presets and inclusions, as far as the reader
- *                          can see their scopes (RQ-269)
+ *                          can see their scopes (RQ-269), each scope with its title where the
+ *                          reader may read it
  *
  * Every one binds the caller as a principal and reads under that binding. None writes: compiling
  * the master record is `POST /master-record/compile`, an act, which the master-document page asks
@@ -23,7 +24,7 @@
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { listRolePresets } from '@kf/authorization';
+import { listRolePresets, reaches, readCoverage } from '@kf/authorization';
 import { setResolvedAccessContext, withTransaction, type Pool, type Tx } from '@kf/database';
 import {
   isExportLinkBase,
@@ -269,13 +270,47 @@ export function registerExperienceRoutes(
   );
 
   app.get('/roles', async (request, reply) =>
-    asReader(options, request, reply, async (tx, caller) =>
-      reply.header('cache-control', 'private, no-store').send({
+    asReader(options, request, reply, async (tx, caller) => {
+      const roles = await listRolePresets(tx, caller.organizationId);
+      // Each scope by its title, as far as the reader may read the record: a page names what a
+      // role reaches in words, and a scope the reader cannot read stays unnamed (null), never
+      // guessed and never its id. Row security on core.object admits the whole organization up to
+      // the reader's clearance, so a title is given only where one of their grants reaches it.
+      const scopeIds = [
+        ...new Set(
+          roles.flatMap((role) =>
+            role.templates.filter((t) => !t.organizationWide).map((t) => t.scopeObjectId),
+          ),
+        ),
+      ];
+      const titles = new Map<string, string>();
+      if (scopeIds.length > 0) {
+        const coverage = await readCoverage(tx, caller);
+        const rows = await tx.query<{ id: string; title: string; classification: string }>(
+          `select /* roles.scope-titles */ id::text, title, classification
+             from core.object where id = any($1::uuid[])`,
+          [scopeIds],
+        );
+        for (const row of rows) {
+          if (reaches(coverage, { id: row.id, classification: row.classification })) {
+            titles.set(row.id, row.title);
+          }
+        }
+      }
+      return reply.header('cache-control', 'private, no-store').send({
         format: 'kf-role-presets-v1',
         organizationId: caller.organizationId,
-        roles: await listRolePresets(tx, caller.organizationId),
-      }),
-    ),
+        roles: roles.map((role) => ({
+          ...role,
+          templates: role.templates.map((template) => ({
+            ...template,
+            scopeTitle: template.organizationWide
+              ? null
+              : (titles.get(template.scopeObjectId) ?? null),
+          })),
+        })),
+      });
+    }),
   );
 }
 

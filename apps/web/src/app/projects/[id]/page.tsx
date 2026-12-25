@@ -14,12 +14,13 @@
 import { get, parseHistoryView, parseProjectView } from '../../../lib/api';
 import type { Metadata } from 'next';
 import { cache } from 'react';
-import { formatInstant, formatProgress, formatState } from '@kf/ui';
+import { formatInstant, formatProgress } from '@kf/ui';
 import { ActionPanel } from './action-panel';
 import { readRecord, recordMetadata } from '../../../lib/record-read';
 import { webCaller } from '../../../lib/session';
 import { Badge } from '../../components/badge';
-import { DigestDisclosure } from '../../components/digest-disclosure';
+import { DateTime } from '../../components/date-time';
+import { plainLabel } from '../../../lib/vocabulary';
 
 /**
  * The project and its history, read once per request for the tab title and the page alike. A
@@ -61,11 +62,13 @@ export default async function ProjectPage({
 
   return (
     <main style={{ maxWidth: '52rem', margin: '0 auto', padding: '3rem 1.5rem' }}>
-      <p className="kf-note" style={{ margin: 0 }}>
-        {/* The enterprise identifier where one is allocated; §7.1 makes the UUID sufficient
-            until then, so the fallback is the real id and not a placeholder. */}
-        {project.project_code ?? project.enterprise_id ?? project.id}
-      </p>
+      {/* The enterprise identifier where one is allocated (§7.1). The record's id is a key, not a
+          name, so it waits under Technical details at the foot of the page. */}
+      {(project.project_code ?? project.enterprise_id) === null ? null : (
+        <p className="kf-note" style={{ margin: 0 }}>
+          {project.project_code ?? project.enterprise_id}
+        </p>
+      )}
       <h1 style={{ fontSize: '1.5rem', margin: '0.25rem 0 0.5rem' }}>{project.title}</h1>
       <Badge state={project.lifecycle_state} />
 
@@ -74,7 +77,7 @@ export default async function ProjectPage({
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>Progress</h2>
       <p style={{ margin: 0 }}>{formatProgress(project.progress)}</p>
       <p className="kf-note" style={{ marginTop: 'calc(var(--kf-space) * 0.25)' }}>
-        Computed from accepted and waived work packages (KF-PROJ-001). Not from spending, not from
+        Counted from the work packages that were accepted or waived. Not from spending, not from
         elapsed time, and not from a number anyone typed.
       </p>
 
@@ -126,7 +129,7 @@ export default async function ProjectPage({
 
       <h2 style={{ fontSize: '1rem', marginTop: '2rem' }}>History</h2>
       <p className="kf-note" style={{ marginTop: 0 }}>
-        Every controlled change, in order, with the digest that chains it to the one before.
+        Every controlled change, in order: when, what, and who.
       </p>
       <div className="kf-table-scroll" tabIndex={0} aria-label="Project history table">
         <table
@@ -136,38 +139,44 @@ export default async function ProjectPage({
           <thead>
             <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--kf-rule)' }}>
               <th style={{ padding: '0.4rem 0.5rem 0.4rem 0' }}>When</th>
-              <th style={{ padding: '0.4rem 0.5rem' }}>Action</th>
-              <th style={{ padding: '0.4rem 0.5rem' }}>Actor</th>
-              <th style={{ padding: '0.4rem 0.5rem' }}>Digest</th>
+              <th style={{ padding: '0.4rem 0.5rem' }}>What happened</th>
+              <th style={{ padding: '0.4rem 0.5rem' }}>Who</th>
             </tr>
           </thead>
           <tbody>
             {history.events.map((e) => (
               <tr key={e.seq} style={{ borderBottom: '1px solid var(--kf-rule)' }}>
-                <td style={{ padding: '0.4rem 0.5rem 0.4rem 0', whiteSpace: 'nowrap' }}>
-                  {formatInstant(e.recorded_at)}
+                <td style={{ padding: '0.4rem 0.5rem 0.4rem 0' }}>
+                  <DateTime iso={e.recorded_at} />
                 </td>
                 <td style={{ padding: '0.4rem 0.5rem' }}>
-                  {formatState(e.action_type)}
+                  {plainLabel('act', e.action_type)}
                   {e.reason === null ? null : <div className="kf-footnote">{e.reason}</div>}
                 </td>
-                <td
-                  style={{
-                    padding: '0.4rem 0.5rem',
-                    fontFamily: 'ui-monospace, monospace',
-                    fontSize: '0.8rem',
-                  }}
-                >
-                  {e.actor_id.slice(0, 8)}
-                </td>
-                <td style={{ padding: '0.4rem 0.5rem', fontSize: '0.8rem' }}>
-                  <DigestDisclosure digest={e.digest} label={`event ${e.seq} digest`} />
+                <td style={{ padding: '0.4rem 0.5rem' }}>
+                  {e.actor_name ?? 'Someone whose name you cannot see'}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {/* Identifiers are shown only on request (SAS §24B): the record's id and each change's
+          digest, which chains it to the one before. */}
+      <details className="kf-technical" style={{ marginTop: '2rem' }}>
+        <summary>Technical details</summary>
+        <p className="kf-note">
+          Record id <code>{project.id}</code>
+        </p>
+        <ol className="kf-note" style={{ paddingLeft: '1.25rem', overflowWrap: 'anywhere' }}>
+          {history.events.map((e) => (
+            <li key={e.seq}>
+              {formatInstant(e.recorded_at)} <code>{e.digest}</code>
+            </li>
+          ))}
+        </ol>
+      </details>
     </main>
   );
 }

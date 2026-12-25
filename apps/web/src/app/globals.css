@@ -773,6 +773,47 @@ pre {
   font-weight: 500;
 }
 
+/* The status page's four answers (status/host-state.ts): a question, then a verdict by form (a
+   glyph and a word in a box) and one sentence. Stacked, so nothing runs off a phone. */
+.kf-host-facts {
+  margin: var(--kf-space) 0;
+  display: grid;
+  gap: calc(var(--kf-space) * 0.6);
+}
+
+.kf-host-fact dt {
+  font-size: var(--kf-size-meta);
+  color: var(--kf-muted);
+}
+
+.kf-host-fact dd {
+  margin: 0.1rem 0 0;
+}
+
+.kf-host-good {
+  border: 1px solid var(--kf-success);
+  color: var(--kf-success);
+}
+
+.kf-host-attention {
+  border: 1px dashed var(--kf-warning);
+  color: var(--kf-warning);
+}
+
+.kf-host-bad {
+  border: 2px solid var(--kf-alert);
+  color: var(--kf-alert);
+}
+
+.kf-host-unknown {
+  border: 1px dotted var(--kf-muted);
+  color: var(--kf-muted);
+}
+
+.kf-status-checks {
+  margin-top: calc(var(--kf-space) * 1.5);
+}
+
 /* ── State chips: verified, unverified, withheld — told apart by form ─────────────────────── */
 
 .kf-chip {
@@ -1222,6 +1263,62 @@ pre {
 .kf-sh-submit .kf-control {
   width: 100%;
   box-sizing: border-box;
+}
+
+/* The evidence picker: the records a person's search found, one chosen by its radio. */
+.kf-sh-choices {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.kf-sh-submit .kf-sh-choice {
+  display: block;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* People: what a role grants, a quiet chip, the owner's command, and details on request. */
+.kf-role-grants {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.kf-chip-quiet {
+  margin-left: 0.5rem;
+  font-weight: normal;
+}
+
+.kf-command {
+  font-size: var(--kf-size-small);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.kf-technical {
+  margin-top: 1rem;
+  font-size: var(--kf-size-small);
+}
+
+.kf-invitation-good {
+  border-style: solid;
+}
+.kf-invitation-waiting {
+  border-style: dashed;
+}
+.kf-invitation-attention {
+  border-style: dotted;
+  border-width: 2px;
+}
+.kf-invitation-ended {
+  border-style: double;
 }
 
 /* Status by form: satisfied solid, open dashed, submitted double, a revised gap dotted with a
@@ -2170,4 +2267,42 @@ pre {
   font-size: var(--kf-size-meta);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Notification settings: one section per way of being told, the steps on request, the choices. */
+.kf-notify-section {
+  margin-top: 1.75rem;
+}
+
+.kf-notify-steps {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.kf-notify-steps ol {
+  padding-left: 1.25rem;
+}
+
+.kf-notify-form {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+}
+
+.kf-notify-choices {
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+/* Install the app: one section per device. */
+.kf-install-section {
+  margin-top: 1.5rem;
+}
+
+.kf-install-section ol {
+  padding-left: 1.25rem;
 }
