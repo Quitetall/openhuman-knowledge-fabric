@@ -360,14 +360,16 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 18 --allow-skip 'live stack walk'
+            --min-pass 19 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live and reader-model-live sign in through
   # Keycloak's own form, google-sign-in-live through a second realm standing in for Google (it
   # makes the stand-in and the provider itself, and removes them), and done-when-live holds every
   # page in the navigation, at desktop width and 390 px, to e2e/house-rule.mjs (the owner's rule).
-  # All six walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the
+  # qualification-live carries a pack from the drafting page through another person's approval to
+  # a person qualified from Start Here, as four of the fixture's people.
+  # All of them walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the
   # multi stack's
   # project and ports), built from this checkout, with every corpus's --sample loaded as its own
   # organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
@@ -475,6 +477,7 @@ jobs:
           KF_ADD_FOLDER_LIVE: '1'
           KF_RECORD_MEDIA_LIVE: '1'
           KF_RECORD_VERIFY_LIVE: '1'
+          KF_QUALIFICATION_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
           KF_VERACIER_ADD_PERSONA: youssef.amrani
         run: |
@@ -490,12 +493,15 @@ jobs:
             e2e/add-folder-live.test.mjs \
             e2e/record-media-live.test.mjs \
             e2e/record-verify-live.test.mjs \
+            e2e/qualification-live.test.mjs \
             || status=$?
           # 10: one each for veracier-live, experience-live, multi-org-live, reader-model-live,
           # capture-pdf-live, add-folder-live, record-media-live and record-verify-live, and
           # done-when-live's two (the walk; people and notifications). 6 for google-sign-in-live:
           # its test and the five steps it names (no code, enrol, link, later, unknown), each counted.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 16
+          # 1 for qualification-live: a pack drafted, approved by another person, assigned, and
+          # qualified from Start Here.
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 17
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

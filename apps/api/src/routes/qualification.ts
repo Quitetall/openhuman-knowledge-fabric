@@ -31,15 +31,32 @@
  *   GET  /invitations/:token                 for the signed-in person the owner invited: which
  *                                            organization, and where to go (Start Here). The same
  *                                            404 for every other token or person.
- *   GET  /qualification/records/:id/gestures which institutional gestures on this record the
- *                                            reader may perform now (`withdraw_qualification`,
+ *   GET  /qualification/records/:id/gestures which gestures on this record the reader may perform
+ *                                            now (`withdraw_qualification`,
  *                                            `supersede_qualification` and the records in force
- *                                            that could supersede it); 404 as for the record
+ *                                            that could supersede it, and `accept_qualification`
+ *                                            for a pack that closes on acceptance); 404 as for
+ *                                            the record
  *   GET  /qualification/packs/drafting       whether the reader may draft a pack, every approved
  *                                            pack revision a draft may name as a part (resolved as
- *                                            the act resolves it) and the role ids an authority
- *                                            may name: what a surface needs to run the pack
- *                                            validator itself before it sends anything
+ *                                            the act resolves it, with its title), the role ids an
+ *                                            authority may name and the acts a requirement may
+ *                                            gate: what a surface needs to run the pack validator
+ *                                            itself before it sends anything
+ *   GET  /qualification/packs                every pack the reader may read, newest first
+ *                                            (`kf-qualification-pack-list-v1`), each with who
+ *                                            drafted and approved its newest revision, and whether
+ *                                            the reader may draft one
+ *   GET  /qualification/packs/references     ?id=<uuid> (repeated, at most 25): each record the
+ *                                            reader may read, with its title, kind, state and the
+ *                                            revision a pack would reference it at
+ *                                            (`kf-qualification-pack-references-v1`)
+ *   GET  /qualification/packs/:id            one pack for its reviewer (`kf-qualification-pack-
+ *                                            review-v1`): every revision, what the newest requires
+ *                                            (resources and scopes by title), and whether the
+ *                                            reader may approve it, or assign a person it, now;
+ *                                            404 for a reader who may not read the pack, whether
+ *                                            or not it exists
  *
  * A gesture is offered only when the reader could perform it: each answer above is the real
  * dispatcher's preflight (`TransactionalActionPreflight`) for that act, as this caller, on the
@@ -59,11 +76,19 @@ import { ActionRejected, type TransactionalActionPreflight } from '@kf/actions';
 import { bindPrincipal, PrincipalRefused, withTransaction, type Pool, type Tx } from '@kf/database';
 import { createFabricTransactionalPreflight } from '@kf/orchestrator';
 import {
+  PACK_LIST_FORMAT,
+  PACK_REFERENCES_FORMAT,
+  PACK_REFERENCES_LIMIT,
+  PACK_REVIEW_FORMAT,
   agentGuideContext,
   draftingContext,
+  gatedActs,
   invitationTokenDigest,
+  listPacks,
   loadRecordEvaluation,
   ownRecords,
+  packReferences,
+  reviewPack,
   startHere,
   type StartHere,
 } from '@kf/qualification';
@@ -235,6 +260,8 @@ export function registerQualificationRoutes(
           state: string;
           withdraw: boolean;
           supersede: boolean;
+          accept: boolean;
+          holds_acceptor: boolean;
         }>(
           `select r.person_id::text as person_id, o.lifecycle_state as state,
                   exists (select 1 from registry.state_transition t
@@ -242,13 +269,33 @@ export function registerQualificationRoutes(
                              and t.action_id = 'withdraw_qualification') as withdraw,
                   exists (select 1 from registry.state_transition t
                            where t.object_type = o.object_type and t.from_state = o.lifecycle_state
-                             and t.action_id = 'supersede_qualification') as supersede
+                             and t.action_id = 'supersede_qualification') as supersede,
+                  (rev.closing = 'on_acceptance'
+                   and exists (select 1 from registry.state_transition t
+                                where t.object_type = o.object_type
+                                  and t.from_state = o.lifecycle_state
+                                  and t.action_id = 'accept_qualification')) as accept,
+                  -- Whether the reader holds the pack's acceptor role: the deferred check
+                  -- accept_qualification meets at commit (KF-QUAL-021), which a preflight, ending
+                  -- before commit, cannot rehearse.
+                  coalesce(rev.acceptor_role is not null
+                           and org.qualification_holds_role($2, r.organization_id,
+                                                            rev.acceptor_role), false)
+                    as holds_acceptor
              from org.qualification_record r
              join core.object o on o.id = r.id
+             join org.qualification_pack_revision rev
+               on rev.pack_id = r.pack_id and rev.revision = r.pack_revision
             where r.id = $1`,
-          [recordId],
+          [recordId, caller.actorId],
         );
         if (record === undefined) return undefined;
+        // Accepting closes the record, so it is offered only once nothing mandatory is missing:
+        // the database refuses it otherwise (KF-QUAL-020), naming what is.
+        const complete =
+          record.accept && record.holds_acceptor
+            ? ((await loadRecordEvaluation(tx, recordId))?.missing.length ?? 1) === 0
+            : false;
         const candidates = await tx.query<{
           id: string;
           title: string;
@@ -267,7 +314,7 @@ export function registerQualificationRoutes(
             order by r.assigned_at, r.id`,
           [record.person_id, recordId],
         );
-        return { record, candidates };
+        return { record, candidates, complete };
       });
       if (read === undefined) return reply.code(404).send({ error: 'not_found' });
       const requestId = String(request.id);
@@ -293,6 +340,10 @@ export function registerQualificationRoutes(
           { superseded_by: first.id },
           REHEARSAL_REASON,
         ));
+      const accept =
+        read.complete &&
+        read.record.person_id !== caller.actorId &&
+        (await rehearse(caller, requestId, 'accept_qualification', [recordId], {}));
       const candidates: SupersedeCandidate[] = supersede
         ? read.candidates.map((c) => ({
             recordId: c.id,
@@ -307,6 +358,7 @@ export function registerQualificationRoutes(
         state: read.record.state,
         withdraw: { available: withdraw },
         supersede: { available: supersede, candidates },
+        accept: { available: accept },
       });
     },
   );
@@ -314,9 +366,22 @@ export function registerQualificationRoutes(
   app.get('/qualification/packs/drafting', async (request, reply) => {
     const caller = await identify(request, reply);
     if (caller === undefined) return reply;
-    const context = await bound(options.pool, caller, (tx) =>
-      draftingContext(tx, caller.organizationId),
-    );
+    const context = await bound(options.pool, caller, async (tx) => {
+      const drafting = await draftingContext(tx, caller.organizationId);
+      // Each part's title, so a surface offers it by name; read as the reader reads the pack.
+      const titles = new Map(
+        (
+          await tx.query<{ pack: string; revision: number; title: string }>(
+            `select p.pack_key as pack, r.revision, r.title
+               from org.qualification_pack p
+               join org.qualification_pack_revision r on r.pack_id = p.id
+              where p.organization_id = $1 and r.approved_at is not null`,
+            [caller.organizationId],
+          )
+        ).map((row) => [`${row.pack}@${String(row.revision)}`, row.title]),
+      );
+      return { ...drafting, titles, gates: await gatedActs(tx) };
+    });
     if (context === undefined) return reply.code(404).send({ error: 'not_found' });
     const available = await rehearse(
       caller,
@@ -328,8 +393,86 @@ export function registerQualificationRoutes(
     return reply.header('cache-control', 'private, no-store').send({
       format: PACK_DRAFTING_FORMAT,
       draft: { available },
-      parts: context.parts,
+      parts: context.parts.map((part) => ({
+        ...part,
+        title: context.titles.get(`${part.key}@${String(part.revision)}`) ?? null,
+      })),
       roles: context.roles,
+      gatedActs: context.gates,
+    });
+  });
+
+  app.get('/qualification/packs', async (request, reply) => {
+    const caller = await identify(request, reply);
+    if (caller === undefined) return reply;
+    const packs = await bound(options.pool, caller, (tx) =>
+      listPacks(tx, caller.organizationId, caller.actorId),
+    );
+    if (packs === undefined) return reply.code(404).send({ error: 'not_found' });
+    const draft = await rehearse(caller, String(request.id), 'draft_qualification_pack', [], {});
+    return reply.header('cache-control', 'private, no-store').send({
+      format: PACK_LIST_FORMAT,
+      draft: { available: draft },
+      packs,
+    });
+  });
+
+  app.get<{ Querystring: { id?: string | string[] } }>(
+    '/qualification/packs/references',
+    async (request, reply) => {
+      const caller = await identify(request, reply);
+      if (caller === undefined) return reply;
+      const raw = request.query.id;
+      const ids = [...new Set(Array.isArray(raw) ? raw : raw === undefined ? [] : [raw])]
+        .map((id) => id.toLowerCase())
+        .filter((id) => UUID.test(id));
+      if (ids.length > PACK_REFERENCES_LIMIT) {
+        return reply.code(400).send({
+          error: 'too_many_references',
+          message: `at most ${String(PACK_REFERENCES_LIMIT)} records at a time`,
+        });
+      }
+      const records = await bound(options.pool, caller, (tx) =>
+        packReferences(tx, caller.organizationId, ids),
+      );
+      if (records === undefined) return reply.code(404).send({ error: 'not_found' });
+      return reply
+        .header('cache-control', 'private, no-store')
+        .send({ format: PACK_REFERENCES_FORMAT, records });
+    },
+  );
+
+  app.get<{ Params: { id: string } }>('/qualification/packs/:id', async (request, reply) => {
+    const caller = await identify(request, reply);
+    if (caller === undefined) return reply;
+    const packId = request.params.id.toLowerCase();
+    if (!UUID.test(packId)) return reply.code(404).send({ error: 'not_found' });
+    const review = await bound(options.pool, caller, (tx) =>
+      reviewPack(tx, caller.organizationId, packId, caller.actorId),
+    );
+    if (review === undefined) return reply.code(404).send({ error: 'not_found' });
+    // Approving is the dispatcher's to decide (authority, the pack's state, the document
+    // validated again); the reason says which of the answers a person can act on applies.
+    const latest = review.revisions.at(-1)!;
+    let reason: 'not_a_draft' | 'agent' | 'drafted_by_reader' | 'not_permitted' | null = null;
+    if (review.state !== 'draft' || latest.approvedAt !== null) reason = 'not_a_draft';
+    else if (caller.agent !== undefined) reason = 'agent';
+    else if (latest.draftedByReader) reason = 'drafted_by_reader';
+    else if (
+      !(await rehearse(caller, String(request.id), 'approve_qualification_pack', [packId], {}))
+    ) {
+      reason = 'not_permitted';
+    }
+    // Assigning a person the pack (`assign_qualification`) needs an approved revision in force.
+    const assign =
+      review.state === 'approved' &&
+      latest.approvedAt !== null &&
+      (await rehearse(caller, String(request.id), 'assign_qualification', [], {}));
+    return reply.header('cache-control', 'private, no-store').send({
+      format: PACK_REVIEW_FORMAT,
+      ...review,
+      approve: { available: reason === null, reason },
+      assign: { available: assign },
     });
   });
 

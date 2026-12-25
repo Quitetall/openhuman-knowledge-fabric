@@ -591,14 +591,22 @@ export const draftQualificationPackEffect: ActionEffect = async (tx, request, ob
 async function latestRevision(
   tx: Tx,
   packId: string,
-): Promise<{ revision: number; approved: boolean; key: string; document: unknown }> {
+): Promise<{
+  revision: number;
+  approved: boolean;
+  key: string;
+  document: unknown;
+  draftedBy: string;
+}> {
   const row = await tx.maybeOne<{
     revision: number;
     approved: boolean;
     pack_key: string;
     document: unknown;
+    drafted_by: string;
   }>(
-    `select r.revision, r.approved_at is not null as approved, p.pack_key, r.document
+    `select r.revision, r.approved_at is not null as approved, p.pack_key, r.document,
+            r.drafted_by::text as drafted_by
        from org.qualification_pack_revision r
        join org.qualification_pack p on p.id = r.pack_id
       where r.pack_id = $1
@@ -611,14 +619,28 @@ async function latestRevision(
     approved: row.approved,
     key: row.pack_key,
     document: row.document,
+    draftedBy: row.drafted_by,
   };
 }
 
-/** `approve_qualification_pack`: the draft revision, validated again against today's record. */
+/**
+ * `approve_qualification_pack`: the draft revision, validated again against today's record, by
+ * someone other than the person who drafted it. Approving judges the draft, so its drafter is
+ * refused (KF-SAS-RQ-047) here, where the dispatcher's preflight also runs it, and again by the
+ * database (`KF-QUAL-005`, 20261224230000).
+ */
 export const approvePackPrecondition: PreconditionCheck = async (tx, request, objects) => {
   const pack = target(objects, 'qualification_pack', 'approve_qualification_pack');
   const latest = await latestRevision(tx, pack.id);
   if (latest.approved) refuse('the latest revision is already approved', { packId: pack.id });
+  if (latest.draftedBy === request.actorId) {
+    throw new ActionRejected(
+      'separation_of_duty',
+      'the person who drafted this pack does not approve it; another person with the authority ' +
+        'to approve packs does (KF-SAS-RQ-047)',
+      { packId: pack.id, revision: latest.revision, rule: 'KF-QUAL-005' },
+    );
+  }
   await validatePackInRecord(tx, request.organizationId, latest.document);
 };
 
@@ -1069,11 +1091,23 @@ export const QUALIFICATION_RECEIPTS: Readonly<Record<string, ActionReceiptReader
     return { packId: row.pack_id, revision: row.revision, documentDigest: row.document_digest };
   },
   assign_qualification: async (tx, actionId) => {
-    const row = await tx.one<{ id: string; pack_revision: number }>(
+    const row = await tx.maybeOne<{ id: string; pack_revision: number }>(
       'select id, pack_revision from org.qualification_record where assigned_by_action = $1',
       [actionId],
     );
-    return { recordId: row.id, packRevision: row.pack_revision };
+    if (row !== undefined) return { recordId: row.id, packRevision: row.pack_revision };
+    // The assigner need not be one of the record's readers — its person, its contact and its
+    // pack's reviewers (decision 12) — and the record stays unread by them. The act itself names
+    // the record it opened, and the pack revision it is pinned to is the approved one in force.
+    const act = await tx.one<{ id: string; pack_revision: number | null }>(
+      `select a.target_ids[1]::text as id,
+              (select max(r.revision) from org.qualification_pack_revision r
+                where r.pack_id = (a.parameters->>'pack_id')::uuid
+                  and r.approved_at is not null) as pack_revision
+         from core.action a where a.id = $1`,
+      [actionId],
+    );
+    return { recordId: act.id, packRevision: act.pack_revision ?? 0 };
   },
   credit_qualification_evidence: async (tx, actionId) => ({
     credits: (await receiptRows(tx, actionId)).map((c) => ({

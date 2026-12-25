@@ -322,8 +322,9 @@ A change that makes one of them automatic is a change to the authority model, no
 
 Some acts must not be performed by whoever performed the act they judge. The dispatcher enforces
 a declared map: issuing an acceptance is separated from the work execution it accepts, accepting
-a work package from the work package, approving an invoice from the invoice. A violation is
-refused as `separation_of_duty`.
+a work package from the work package, approving an invoice from the invoice, approving a
+qualification pack from the drafting of the revision it approves (§24A). A violation is refused as
+`separation_of_duty`.
 
 **KF-SAS-RQ-047.** Where an act judges the product of another act, the system SHALL refuse it to
 the actor who performed the act being judged.
@@ -500,6 +501,28 @@ reviewer is a blocker on the organization and never the person's failure. A waiv
 missing evidence into demonstrated competence. Time on a page, forced watch duration and
 monitoring are not evidence. An assistant may explain, assemble and check that fields are present;
 it never infers competence and never grants anything.
+
+**A pack is approved by someone who did not draft it.** Approving a pack revision judges its
+drafting — whether its requirements are the right ones, their consequences true, their resources
+the authoritative ones — so it is refused to the person who drafted that revision (KF-SAS-RQ-047):
+by the act's precondition and the dispatcher's declared map (`separation_of_duty`) and, beneath
+them, by the database (`KF-QUAL-005`, `20261224230000`). Another person holding the act over the
+organization approves it. A pack that is superseded is still approved by the act that writes its
+new revision, and an organization of one person cannot approve a pack at all; both are recorded
+as the owner's decisions (§100.90).
+
+**The pages.** `/qualification/packs` lists the packs the reader may read, each with its standing
+and who drafted and approved it (`GET /qualification/packs`). `/qualification/packs/<id>` shows one
+pack: every revision with its drafter and approver, what its newest revision requires in words —
+the resources and scope by title — and Approve where the dispatcher's own preflight offers it to the
+reader and they did not draft it; to its drafter it says that someone else approves it. An approved
+pack offers Assign there: the person and their contact found by name and picked
+(`assign_qualification`). `/qualification/packs/new` drafts a pack by choosing: roles in words,
+resources and scope found in the reader's own search and referenced at the revision the API reads
+for them (`GET /qualification/packs/references`), gated acts and what comes first ticked, keys
+derived from the title; the pack validator's problems are said in words, and the document is sent
+but never shown. A record whose pack closes on acceptance offers Accept, on its page, to a holder of
+the pack's acceptor role once nothing mandatory is missing, never to its person.
 
 The person's "Start Here" view is generated from the record, the pack and the evidence, never
 edited separately. As built it is not a projection of §59's closed grammar: it is a generated,

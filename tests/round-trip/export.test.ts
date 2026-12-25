@@ -321,8 +321,10 @@ beforeAll(async () => {
       ]),
     )
   ).v;
+  // Drafted by one colleague and approved by the other: the drafter does not approve it
+  // (KF-SAS-RQ-047, 20261224230000).
   const drafted = await colleagues({
-    ...as('reviewer'),
+    ...as('performer'),
     actionType: 'draft_qualification_pack',
     targetIds: [],
     idempotencyKey: 'export-pack-0001',

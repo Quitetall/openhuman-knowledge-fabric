@@ -10,7 +10,7 @@ import {
 } from '../../../lib/api/qualification';
 import { webCaller } from '../../../lib/session';
 import { StartHereView } from '../../components/start-here';
-import { supersedeQualification, withdrawQualification } from './actions';
+import { acceptQualification, supersedeQualification, withdrawQualification } from './actions';
 import { RecordGesturesView } from './record-gestures';
 
 export const dynamic = 'force-dynamic';
@@ -79,6 +79,7 @@ export default async function QualificationPage({
           gestureId={randomUUID()}
           withdrawAction={withdrawQualification}
           supersedeAction={supersedeQualification}
+          acceptAction={acceptQualification}
         />
       )}
     </main>

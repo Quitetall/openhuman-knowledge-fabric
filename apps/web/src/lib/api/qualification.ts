@@ -9,6 +9,12 @@
  *   POST /qualification/records/:id/credit  a reviewer credits (the last credit closes the record),
  *                                           or the person acknowledges a self-acknowledged item
  *   GET  /invitations/:token                where the signed-in invited person goes next
+ *   GET  /qualification/packs               kf-qualification-pack-list-v1: the packs the reader
+ *                                           may read
+ *   GET  /qualification/packs/:id           kf-qualification-pack-review-v1: one pack, what it
+ *                                           requires, and whether the reader may approve it
+ *   GET  /qualification/packs/references    each record the reader may read, at the revision a
+ *                                           pack would reference it
  *
  * The page renders what these return and decides nothing: every status resolves to a
  * requirement and its evidence, and parsing fails closed (a body off contract is an error, never
@@ -368,6 +374,8 @@ export interface RecordGestures {
   readonly withdraw: boolean;
   readonly supersede: boolean;
   readonly candidates: readonly SupersedeCandidate[];
+  /** Accepting the qualification, for a pack that closes on acceptance and nothing missing. */
+  readonly accept: boolean;
 }
 
 export function parseRecordGestures(value: unknown): RecordGestures {
@@ -396,6 +404,7 @@ export function parseRecordGestures(value: unknown): RecordGestures {
     withdraw: withdraw['available'] === true,
     supersede: supersedeAvailable,
     candidates: supersedeAvailable ? candidates : [],
+    accept: record(v['accept'])?.['available'] === true,
   };
 }
 
@@ -425,17 +434,20 @@ export interface DraftingPart {
 
 export interface PackDrafting {
   readonly available: boolean;
-  readonly parts: readonly DraftingPart[];
+  readonly parts: readonly (DraftingPart & { readonly title: string | null })[];
   readonly roles: readonly string[];
+  /** The acts a requirement may gate: those that declare `requires_qualification`. */
+  readonly gatedActs: readonly string[];
 }
 
 export function parsePackDrafting(value: unknown): PackDrafting {
   const v = record(value) ?? fail('drafting');
   if (v['format'] !== 'kf-qualification-pack-drafting-v1') fail('drafting.format');
   const draft = record(v['draft']) ?? fail('drafting.draft');
-  const parts = list(v['parts'], 'drafting.parts').map((p): DraftingPart => {
+  const parts = list(v['parts'], 'drafting.parts').map((p) => {
     const x = record(p) ?? fail('part');
     return {
+      title: typeof x['title'] === 'string' ? x['title'] : null,
       key: str(x['key'], 'part.key'),
       revision: count(x['revision'], 'part.revision'),
       approved: x['approved'] === true,
@@ -465,9 +477,279 @@ export function parsePackDrafting(value: unknown): PackDrafting {
     available: draft['available'] === true,
     parts,
     roles: strings(v['roles'], 'drafting.roles'),
+    gatedActs: v['gatedActs'] === undefined ? [] : strings(v['gatedActs'], 'drafting.gatedActs'),
   };
 }
 
 export function getPackDrafting(caller: Caller): Promise<PackDrafting> {
   return get('/qualification/packs/drafting', caller, parsePackDrafting);
+}
+
+// ── Packs, for the people who review and approve them (ADR 0038 decisions 3 and 13) ───────────
+
+/** A person as the reader may know them; `name` is null where the reader may not read it. */
+export interface PackPerson {
+  readonly personId: string;
+  readonly name: string | null;
+}
+
+export interface PackSummary {
+  readonly packId: string;
+  readonly title: string;
+  readonly state: string;
+  readonly revision: number;
+  readonly requirements: number;
+  readonly ownerRole: string;
+  readonly closing: 'on_evidence' | 'on_acceptance';
+  readonly acceptorRole: string | null;
+  readonly draftedBy: PackPerson;
+  readonly draftedAt: string;
+  readonly draftedByReader: boolean;
+  readonly approvedBy: PackPerson | null;
+  readonly approvedAt: string | null;
+}
+
+export interface PackList {
+  readonly draftAvailable: boolean;
+  readonly packs: readonly PackSummary[];
+}
+
+function packPerson(value: unknown, what: string): PackPerson {
+  const v = record(value) ?? fail(what);
+  return {
+    personId: str(v['personId'], `${what}.personId`),
+    name: typeof v['name'] === 'string' ? v['name'] : null,
+  };
+}
+
+function nullableIso(value: unknown, what: string): string | null {
+  return value === null ? null : str(value, what);
+}
+
+const CLOSING = ['on_evidence', 'on_acceptance'] as const;
+
+export function parsePackList(value: unknown): PackList {
+  const v = record(value) ?? fail('packs');
+  if (v['format'] !== 'kf-qualification-pack-list-v1') fail('packs.format');
+  return {
+    draftAvailable: record(v['draft'])?.['available'] === true,
+    packs: list(v['packs'], 'packs.packs').map((p): PackSummary => {
+      const x = record(p) ?? fail('pack');
+      return {
+        packId: str(x['packId'], 'pack.packId'),
+        title: str(x['title'], 'pack.title'),
+        state: str(x['state'], 'pack.state'),
+        revision: count(x['revision'], 'pack.revision'),
+        requirements: count(x['requirements'], 'pack.requirements'),
+        ownerRole: str(x['ownerRole'], 'pack.ownerRole'),
+        closing: oneOf(x['closing'], CLOSING, 'pack.closing'),
+        acceptorRole: x['acceptorRole'] === null ? null : str(x['acceptorRole'], 'pack.acceptor'),
+        draftedBy: packPerson(x['draftedBy'], 'pack.draftedBy'),
+        draftedAt: str(x['draftedAt'], 'pack.draftedAt'),
+        draftedByReader: x['draftedByReader'] === true,
+        approvedBy:
+          x['approvedBy'] === null ? null : packPerson(x['approvedBy'], 'pack.approvedBy'),
+        approvedAt: nullableIso(x['approvedAt'], 'pack.approvedAt'),
+      };
+    }),
+  };
+}
+
+export function getPackList(caller: Caller): Promise<PackList> {
+  return get('/qualification/packs', caller, parsePackList);
+}
+
+export interface PackRevision {
+  readonly revision: number;
+  readonly title: string;
+  readonly ownerRole: string;
+  readonly closing: 'on_evidence' | 'on_acceptance';
+  readonly acceptorRole: string | null;
+  readonly draftedBy: PackPerson;
+  readonly draftedAt: string;
+  readonly draftedByReader: boolean;
+  readonly approvedBy: PackPerson | null;
+  readonly approvedAt: string | null;
+  readonly approvedByItsDrafter: boolean;
+  readonly digest: string;
+}
+
+export interface PackRequirement {
+  readonly key: string;
+  readonly revision: number;
+  readonly part: 'common' | 'role' | 'scope';
+  readonly stage: StageId;
+  readonly outcome: string;
+  readonly mode: StartHereItem['mode'];
+  readonly acceptedBy: string;
+  readonly mandatory: boolean;
+  readonly consequence: { readonly kind: string; readonly statement: string } | null;
+  readonly resources: readonly {
+    readonly id: string;
+    readonly revision: string;
+    readonly authorityClass: string;
+    readonly label: string | null;
+    readonly title: string | null;
+  }[];
+  readonly scope: { readonly objectId: string; readonly title: string | null } | null;
+  readonly gates: readonly string[];
+  readonly prerequisites: readonly string[];
+  readonly equivalentTo: readonly string[];
+  readonly formats: readonly string[];
+  readonly via: { readonly key: string; readonly title: string | null } | null;
+}
+
+/** Why approving is not offered, in the API's words: one a page can say plainly. */
+export type ApproveWithheld = 'not_a_draft' | 'agent' | 'drafted_by_reader' | 'not_permitted';
+
+export interface PackReview {
+  readonly packId: string;
+  readonly key: string;
+  readonly title: string;
+  readonly state: string;
+  readonly revisions: readonly PackRevision[];
+  readonly parts: readonly {
+    readonly key: string;
+    readonly revision: number;
+    readonly title: string | null;
+  }[];
+  readonly requirements: readonly PackRequirement[];
+  readonly approve: { readonly available: boolean; readonly reason: ApproveWithheld | null };
+  /** Whether the reader may assign a person this pack now (`assign_qualification`). */
+  readonly assign: boolean;
+}
+
+const MODES = ['acknowledge', 'locate', 'demonstrate'] as const;
+const WITHHELD = ['not_a_draft', 'agent', 'drafted_by_reader', 'not_permitted'] as const;
+
+function packRevision(value: unknown): PackRevision {
+  const x = record(value) ?? fail('revision');
+  return {
+    revision: count(x['revision'], 'revision.revision'),
+    title: str(x['title'], 'revision.title'),
+    ownerRole: str(x['ownerRole'], 'revision.ownerRole'),
+    closing: oneOf(x['closing'], CLOSING, 'revision.closing'),
+    acceptorRole: x['acceptorRole'] === null ? null : str(x['acceptorRole'], 'revision.acceptor'),
+    draftedBy: packPerson(x['draftedBy'], 'revision.draftedBy'),
+    draftedAt: str(x['draftedAt'], 'revision.draftedAt'),
+    draftedByReader: x['draftedByReader'] === true,
+    approvedBy:
+      x['approvedBy'] === null ? null : packPerson(x['approvedBy'], 'revision.approvedBy'),
+    approvedAt: nullableIso(x['approvedAt'], 'revision.approvedAt'),
+    approvedByItsDrafter: x['approvedByItsDrafter'] === true,
+    digest: str(x['digest'], 'revision.digest'),
+  };
+}
+
+function packRequirement(value: unknown): PackRequirement {
+  const x = record(value) ?? fail('requirement');
+  const consequence = record(x['consequence']);
+  const scope = record(x['scope']);
+  const via = record(x['via']);
+  const title = (v: unknown) => (typeof v === 'string' ? v : null);
+  return {
+    key: str(x['key'], 'requirement.key'),
+    revision: count(x['revision'], 'requirement.revision'),
+    part: oneOf(x['part'], ['common', 'role', 'scope'] as const, 'requirement.part'),
+    stage: oneOf(x['stage'], STAGE_IDS, 'requirement.stage'),
+    outcome: str(x['outcome'], 'requirement.outcome'),
+    mode: oneOf(x['mode'], MODES, 'requirement.mode'),
+    acceptedBy: str(x['acceptedBy'], 'requirement.acceptedBy'),
+    mandatory: x['mandatory'] === true,
+    consequence:
+      consequence === undefined
+        ? null
+        : {
+            kind: str(consequence['kind'], 'consequence.kind'),
+            statement: str(consequence['statement'], 'consequence.statement'),
+          },
+    resources: list(x['resources'], 'requirement.resources').map((r) => {
+      const y = record(r) ?? fail('resource');
+      return {
+        id: str(y['id'], 'resource.id'),
+        revision: str(y['revision'], 'resource.revision'),
+        authorityClass: str(y['authorityClass'], 'resource.authorityClass'),
+        label: title(y['label']),
+        title: title(y['title']),
+      };
+    }),
+    scope:
+      scope === undefined
+        ? null
+        : { objectId: str(scope['objectId'], 'scope.objectId'), title: title(scope['title']) },
+    gates: strings(x['gates'], 'requirement.gates'),
+    prerequisites: strings(x['prerequisites'], 'requirement.prerequisites'),
+    equivalentTo: strings(x['equivalentTo'], 'requirement.equivalentTo'),
+    formats: strings(x['formats'], 'requirement.formats'),
+    via: via === undefined ? null : { key: str(via['key'], 'via.key'), title: title(via['title']) },
+  };
+}
+
+export function parsePackReview(value: unknown): PackReview {
+  const v = record(value) ?? fail('review');
+  if (v['format'] !== 'kf-qualification-pack-review-v1') fail('review.format');
+  const revisions = list(v['revisions'], 'review.revisions').map(packRevision);
+  if (revisions.length === 0) fail('review.revisions');
+  const approve = record(v['approve']) ?? fail('review.approve');
+  return {
+    packId: str(v['packId'], 'review.packId'),
+    key: str(v['key'], 'review.key'),
+    title: str(v['title'], 'review.title'),
+    state: str(v['state'], 'review.state'),
+    revisions,
+    parts: list(v['parts'], 'review.parts').map((p) => {
+      const x = record(p) ?? fail('part');
+      return {
+        key: str(x['key'], 'part.key'),
+        revision: count(x['revision'], 'part.revision'),
+        title: typeof x['title'] === 'string' ? x['title'] : null,
+      };
+    }),
+    requirements: list(v['requirements'], 'review.requirements').map(packRequirement),
+    approve: {
+      // Only `true` offers the gesture; anything else offers nothing.
+      available: approve['available'] === true,
+      reason:
+        approve['reason'] === null || approve['reason'] === undefined
+          ? null
+          : oneOf(approve['reason'], WITHHELD, 'review.approve.reason'),
+    },
+    assign: record(v['assign'])?.['available'] === true,
+  };
+}
+
+export function getPackReview(caller: Caller, packId: string): Promise<PackReview> {
+  return get(`/qualification/packs/${encodeURIComponent(packId)}`, caller, parsePackReview);
+}
+
+/** A record a pack may reference, at the revision the pack validator reads it at. */
+export interface PackReference {
+  readonly id: string;
+  readonly title: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly revision: string;
+}
+
+export function parsePackReferences(value: unknown): readonly PackReference[] {
+  const v = record(value) ?? fail('references');
+  if (v['format'] !== 'kf-qualification-pack-references-v1') fail('references.format');
+  return list(v['records'], 'references.records').map((r) => {
+    const x = record(r) ?? fail('reference');
+    return {
+      id: str(x['id'], 'reference.id'),
+      title: str(x['title'], 'reference.title'),
+      kind: str(x['kind'], 'reference.kind'),
+      state: str(x['state'], 'reference.state'),
+      revision: str(x['revision'], 'reference.revision'),
+    };
+  });
+}
+
+export function getPackReferences(
+  caller: Caller,
+  ids: readonly string[],
+): Promise<readonly PackReference[]> {
+  const query = new URLSearchParams(ids.map((id) => ['id', id]));
+  return get(`/qualification/packs/references?${query.toString()}`, caller, parsePackReferences);
 }

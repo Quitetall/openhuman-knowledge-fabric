@@ -4,13 +4,15 @@
 // A production build of the web application against a fixture OIDC provider and a fixture API
 // that records every write it is sent. At desktop width and at phone width (390 × 844):
 //
-//   (a) a pack is drafted field by field: Check runs the pack validator and an incomplete form is
-//       refused by it, naming each missing thing, with nothing sent; a complete one is drafted as
-//       one `draft_qualification_pack` act carrying the closed `kf-qualification-pack-v1`
-//       document the form spells;
-//   (b) a qualification record shows withdraw and supersede where the API offers them, and
-//       withdrawing dispatches `withdraw_qualification` with the reason; a record whose answer
-//       offers nothing shows no gesture at all;
+//   (a) a pack is drafted by choosing: Check runs the pack validator and an incomplete form is
+//       refused by it, naming each missing thing in words, with nothing sent; resources and scope
+//       are found by search and picked, roles and gated acts chosen from the API's lists, keys
+//       derived; a complete one is drafted as one `draft_qualification_pack` act carrying the
+//       closed `kf-qualification-pack-v1` document the form spells, never shown;
+//   (b) a qualification record shows accept, withdraw and supersede where the API offers them;
+//       accepting dispatches `accept_qualification` with no reason asked, and withdrawing
+//       dispatches `withdraw_qualification` with the reason; a record whose answer offers nothing
+//       shows no gesture at all;
 //   (c) a note is captured with a photo (the file input a phone camera fills) and a voice note
 //       recorded in the page (the browser's fake microphone): each goes to `POST /ingest` as
 //       evidence, and the observation names both;
@@ -34,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { houseRuleProblems } from './house-rule.mjs';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLIENT_ID = 'knowledge-fabric-web';
@@ -48,6 +51,7 @@ const CONTACT_ID = '01900000-0000-7000-8000-0000000000c7';
 const PACK_ID = '01900000-0000-7000-8000-0000000000c8';
 const OBSERVATION_ID = '01900000-0000-7000-8000-0000000000c9';
 const RESOURCE_ID = '01900000-0000-7000-8000-0000000000ca';
+const SCOPE_ID = '01900000-0000-7000-8000-0000000000cb';
 // The smallest JPEG a camera would never produce, and enough for a file input and a media type.
 const JPEG = Buffer.from(
   'ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffda0008010100003f00d2cf20ffd9',
@@ -105,6 +109,8 @@ function gestures(recordId, offered) {
           ],
         }
       : { available: false, candidates: [] },
+    // Accepting is offered where the pack closes on acceptance and nothing is missing.
+    accept: { available: offered },
   };
 }
 
@@ -113,7 +119,55 @@ const DRAFTING = {
   draft: { available: true },
   parts: [],
   roles: ['performer', 'quality_lead', 'technical_authority'],
+  gatedActs: ['raise_nonconformity'],
 };
+
+/** The reader's own search, as the picker runs it: the records its words find. */
+function searchAnswer(text) {
+  const hit = (objectId, title, objectType) => ({
+    objectId,
+    objectType,
+    title,
+    lifecycleState: 'active',
+    classification: 'internal',
+    rank: 1,
+    matchedBy: 'full_text',
+    verification: { verified: false, label: 'UNVERIFIED — nobody has checked this record' },
+  });
+  const hits = /procedures/i.test(text)
+    ? [hit(RESOURCE_ID, 'Group procedures index', 'controlled_document')]
+    : /AV-3000/i.test(text)
+      ? [hit(SCOPE_ID, 'AV-3000 programme', 'project')]
+      : [];
+  return {
+    ranked: {
+      ranking: 'kf.fused.rrf.v2(k=60)',
+      hits: hits.map((h, i) => ({
+        ...h,
+        rank: i + 1,
+        score: 1 / (61 + i),
+        lexical: { rank: i + 1, matchedBy: 'full_text' },
+      })),
+    },
+    lexical: { ranking: 'kf.lexical', total: hits.length, complete: true, hits },
+    withheld: [],
+    withheldCount: 0,
+  };
+}
+
+/** Each record a pack may reference, at the revision the pack would reference it at. */
+function referencesAnswer(ids) {
+  const known = {
+    [RESOURCE_ID]: { title: 'Group procedures index', kind: 'controlled_document', revision: '3' },
+    [SCOPE_ID]: { title: 'AV-3000 programme', kind: 'project', revision: '7' },
+  };
+  return {
+    format: 'kf-qualification-pack-references-v1',
+    records: ids
+      .filter((id) => known[id] !== undefined)
+      .map((id) => ({ id, state: 'active', ...known[id] })),
+  };
+}
 
 function json(response, status, body) {
   const data = JSON.stringify(body);
@@ -189,13 +243,17 @@ async function noSidewaysScroll(page, what) {
   );
 }
 
-/** (a) Draft a pack, first refused by the validator, then drafted. */
+/** (a) Draft a pack by choosing, first refused by the validator, then drafted. */
 async function draftPack(page, origin, width) {
   const before = writesTo('/api/actions/draft_qualification_pack').length;
   await page.goto(`${origin}/qualification/packs/new`);
   await page.getByRole('heading', { name: 'Draft a qualification pack' }).waitFor();
   await noSidewaysScroll(page, `/qualification/packs/new at ${width}`);
-  // Incomplete: the validator names what is missing, and nothing is sent.
+  // No identifier, revision or document to type: nothing on the page is a textarea of ids or a
+  // JSON document, and the keys wait under Technical details.
+  assert.equal(await page.locator('textarea[name="resources"], details pre').count(), 0);
+  assert.equal(await page.locator('[data-technical]').getAttribute('open'), null);
+  // Incomplete: the validator names what is missing, in words, and nothing is sent.
   await page.getByRole('button', { name: 'Check' }).click();
   const problems = page.locator('[data-problem]');
   await problems.first().waitFor();
@@ -203,33 +261,55 @@ async function draftPack(page, origin, width) {
   for (const code of ['missing_field', 'missing_owner', 'mandatory_without_consequence']) {
     assert.ok(codes.includes(code), `the validator names ${code}: ${codes.join(', ')}`);
   }
-  assert.match(await page.locator('#kf-pack-outcome').innerText(), /Nothing was sent/);
+  const outcome = await page.locator('#kf-pack-outcome').innerText();
+  assert.match(outcome, /Nothing was sent/);
+  assert.match(outcome, /Requirement 1: what must be true is missing\./);
+  assert.doesNotMatch(outcome, /\$\.|missing_field/, 'problems are said in words');
   await shoot(page, `pack-problems-${width}`);
-  await page.getByRole('button', { name: 'Draft pack' }).click();
+  await page.getByRole('button', { name: 'Draft the pack' }).click();
   await page.locator('#kf-pack-outcome [data-problem]').first().waitFor();
   assert.equal(writesTo('/api/actions/draft_qualification_pack').length, before);
 
-  // Complete: one acknowledgement and one demonstration, accepted by a role.
+  // Complete: one acknowledgement and one demonstration, accepted by a role, every record picked.
   const fields = page.locator('[data-pack-fields]');
-  await fields.getByLabel('Key', { exact: true }).fill(`aero-engineer-${width}`);
-  await fields.getByLabel('Title', { exact: true }).fill('Aero engineer');
-  await fields.getByLabel('Maintained by (role)', { exact: true }).fill('quality_lead');
+  await fields.getByLabel('Title', { exact: true }).fill(`Aero engineer ${width}`);
+  await fields.getByLabel('Maintained by', { exact: true }).selectOption({ label: 'Quality lead' });
   const first = page.locator('[data-requirement="1"]');
   await first.getByLabel('What must be true').fill('Has read the group procedures index');
-  await first.getByLabel('Key', { exact: true }).fill('read-procedures');
   await first.getByLabel('Because').fill('Work would not follow the procedures');
-  await first.getByLabel('Resources').fill(`${RESOURCE_ID} 3 normative Group procedures index`);
+  await first.getByLabel('Find a resource for requirement 1').fill('procedures');
+  await first.locator('[data-resources]').getByRole('button', { name: 'Search' }).click();
+  await first
+    .locator('[data-resources]')
+    .getByRole('button', { name: 'Add: Group procedures index' })
+    .click();
+  await first.locator('[data-resource]').waitFor();
+  assert.match(
+    await first.locator('[data-resource]').innerText(),
+    /Group procedures index\s+revision 3/,
+  );
   await page.getByRole('button', { name: 'Add a requirement' }).click();
   const second = page.locator('[data-requirement="2"]');
   await second.getByLabel('What must be true').fill('Raised one nonconformance that was accepted');
-  await second.getByLabel('Key', { exact: true }).fill('first-ncr');
   await second.getByLabel('Stage').selectOption('first_contribution');
   await second.getByLabel('Evidence that counts').selectOption('demonstrate');
   await second.getByLabel('Accepted by', { exact: true }).selectOption('role');
-  await second.getByLabel('Accepting role').fill('quality_lead');
+  await second.getByLabel('Which role accepts it').selectOption({ label: 'Quality lead' });
   await second.getByLabel('Because').fill('Defects would go unrecorded');
+  await second
+    .locator('[data-prerequisites]')
+    .getByLabel(/^Requirement 1/)
+    .check();
+  await second.locator('[data-gates]').getByLabel('Raise nonconformity').check();
+  await second.getByLabel('Find what requirement 2 applies to').fill('AV-3000');
+  await second.locator('[data-scope]').getByRole('button', { name: 'Search' }).click();
+  await second
+    .locator('[data-scope]')
+    .getByRole('button', { name: 'Choose: AV-3000 programme' })
+    .click();
+  await second.locator('[data-scope-chosen="record"]').waitFor();
   await page.getByRole('button', { name: 'Check' }).click();
-  await page.getByText('The validator finds nothing to refuse.').waitFor();
+  await page.getByText('Nothing to fix.').waitFor();
   await shoot(page, `pack-checked-${width}`);
   // Checking leaves the form as the person filled it: no select falls back to its first option.
   assert.equal(await second.getByLabel('Stage').inputValue(), 'first_contribution');
@@ -237,34 +317,38 @@ async function draftPack(page, origin, width) {
   assert.equal(await second.getByLabel('Accepted by', { exact: true }).inputValue(), 'role');
   assert.equal(writesTo('/api/actions/draft_qualification_pack').length, before);
   await noSidewaysScroll(page, `/qualification/packs/new, filled, at ${width}`);
+  assert.deepEqual(await houseRuleProblems(page), [], `/qualification/packs/new at ${width}`);
 
-  await page.getByRole('button', { name: 'Draft pack' }).click();
+  await page.getByRole('button', { name: 'Draft the pack' }).click();
   await page.locator(`#kf-pack-outcome[data-pack="${PACK_ID}"]`).waitFor();
-  assert.match(await page.locator('#kf-pack-outcome').innerText(), /is a draft/);
+  assert.match(await page.locator('#kf-pack-outcome').innerText(), /another person/);
+  assert.equal(
+    await page.getByRole('link', { name: 'Review the pack' }).getAttribute('href'),
+    `/qualification/packs/${PACK_ID}`,
+  );
   const sent = writesTo('/api/actions/draft_qualification_pack');
   assert.equal(sent.length, before + 1, 'one gesture, one act');
   const { body } = sent.at(-1);
   assert.deepEqual(body.targetIds, []);
   assert.match(body.idempotencyKey, /^web-draft-pack-/);
   const document_ = body.payload.document;
+  const key = `aero-engineer-${String(width)}`;
   assert.equal(document_.format, 'kf-qualification-pack-v1');
-  assert.equal(document_.key, `aero-engineer-${width}`);
+  assert.equal(document_.key, key);
   assert.equal(document_.owner, 'role:quality_lead');
   assert.deepEqual(
     document_.requirements.map((r) => [r.key, r.evidence_mode, r.accepted_by, r.stage]),
     [
-      ['read-procedures', 'acknowledge', 'self', 'read_in'],
-      ['first-ncr', 'demonstrate', 'role:quality_lead', 'first_contribution'],
+      [`${key}.1`, 'acknowledge', 'self', 'read_in'],
+      [`${key}.2`, 'demonstrate', 'role:quality_lead', 'first_contribution'],
     ],
   );
   assert.deepEqual(document_.requirements[0].resources, [
-    {
-      id: RESOURCE_ID,
-      revision: '3',
-      authority_class: 'normative',
-      label: 'Group procedures index',
-    },
+    { id: RESOURCE_ID, revision: '3', authority_class: 'normative' },
   ]);
+  assert.deepEqual(document_.requirements[1].prerequisites, [`${key}.1`]);
+  assert.deepEqual(document_.requirements[1].gates, ['raise_nonconformity']);
+  assert.deepEqual(document_.requirements[1].scope, { object: SCOPE_ID });
 }
 
 /** (b) Withdraw where offered; nothing where not. */
@@ -272,7 +356,7 @@ async function recordGestures(page, origin, width) {
   await page.goto(`${origin}/qualification/${RECORD_NOT_OFFERED}`);
   await page.getByRole('heading', { name: 'Qualification', exact: true }).waitFor();
   assert.equal(await page.locator('[data-gesture]').count(), 0, 'no gesture the API withheld');
-  assert.equal(await page.getByRole('button', { name: /Withdraw|Supersede/ }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /Withdraw|Supersede|Accept/ }).count(), 0);
 
   await page.goto(`${origin}/qualification/${RECORD_OFFERED}`);
   const withdraw = page.locator('[data-gesture="withdraw"]');
@@ -284,9 +368,21 @@ async function recordGestures(page, origin, width) {
   );
   await noSidewaysScroll(page, `/qualification/<id> at ${width}`);
   await shoot(page, `record-gestures-${width}`);
+  const accepts = writesTo('/api/actions/accept_qualification').length;
+  await page
+    .locator('[data-gesture="accept"]')
+    .getByRole('button', { name: 'Accept as qualified' })
+    .click();
+  await page.getByText('Accepted. The person is qualified.').waitFor();
+  const accepted = writesTo('/api/actions/accept_qualification');
+  assert.equal(accepted.length, accepts + 1, 'one gesture, one act');
+  assert.deepEqual(accepted.at(-1).body.targetIds, [RECORD_OFFERED]);
+  assert.equal(accepted.at(-1).body.reason, undefined, 'accepting asks for no reason');
+  const withdraw_ = page.locator('[data-gesture="withdraw"]');
+  await withdraw_.waitFor();
   const before = writesTo('/api/actions/withdraw_qualification').length;
-  await withdraw.getByLabel('Why it is withdrawn').fill(`Assigned in error (${width})`);
-  await withdraw.getByRole('button', { name: 'Withdraw this qualification' }).click();
+  await withdraw_.getByLabel('Why it is withdrawn').fill(`Assigned in error (${width})`);
+  await withdraw_.getByRole('button', { name: 'Withdraw this qualification' }).click();
   await page.getByText('Withdrawn. The reason is recorded with the act.').waitFor();
   const sent = writesTo('/api/actions/withdraw_qualification');
   assert.equal(sent.length, before + 1);
@@ -480,6 +576,12 @@ test(
         if (url.pathname === '/api/documents') return json(response, 200, { documents: [] });
         if (url.pathname === '/api/qualification/packs/drafting')
           return json(response, 200, DRAFTING);
+        if (url.pathname === '/api/search') {
+          return json(response, 200, searchAnswer(url.searchParams.get('q') ?? ''));
+        }
+        if (url.pathname === '/api/qualification/packs/references') {
+          return json(response, 200, referencesAnswer(url.searchParams.getAll('id')));
+        }
         for (const [id, offered] of [
           [RECORD_OFFERED, true],
           [RECORD_NOT_OFFERED, false],

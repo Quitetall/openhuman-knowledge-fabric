@@ -3,10 +3,12 @@
 import { redirect } from 'next/navigation';
 import { act, ApiError } from '../../../lib/api';
 import { webCaller } from '../../../lib/session';
+import { inWords } from '../../start-here/refusal';
 
 /**
- * The institutional gestures on a qualification record (ADR 0038; SAS §24A, §100.62): withdraw
- * it, or record that a newer record supersedes it. Each is one act through
+ * The gestures on a qualification record (ADR 0038; SAS §24A, §100.62): withdraw it, record that
+ * a newer record supersedes it, or — for a pack that closes on acceptance — accept the person as
+ * qualified once nothing is missing. Each is one act through
  * `POST /actions/:actionType`, as the signed-in person; the dispatcher and the database decide it
  * — act-grant coverage, the state machine, the reason — and a refusal comes back to the page as
  * the API's message. The page offers these only where the API said this reader may perform them;
@@ -27,7 +29,7 @@ function back(recordId: string, outcome: { done: string } | { refused: string })
 
 async function perform(
   form: FormData,
-  actionType: 'withdraw_qualification' | 'supersede_qualification',
+  actionType: 'withdraw_qualification' | 'supersede_qualification' | 'accept_qualification',
   done: string,
 ): Promise<never> {
   const recordId = text(form, 'recordId').toLowerCase();
@@ -48,13 +50,15 @@ async function perform(
         ...(actionType === 'supersede_qualification'
           ? { payload: { superseded_by: supersededBy } }
           : {}),
-        reason,
+        ...(reason === '' ? {} : { reason }),
         idempotencyKey: `web-${actionType}-${gesture}`,
       },
       caller,
     );
   } catch (error: unknown) {
-    if (error instanceof ApiError && error.isRefusal) back(recordId, { refused: error.message });
+    if (error instanceof ApiError && error.isRefusal) {
+      back(recordId, { refused: inWords(error.message) });
+    }
     throw error;
   }
   back(recordId, { done });
@@ -70,4 +74,8 @@ export async function supersedeQualification(form: FormData): Promise<void> {
     'supersede_qualification',
     'Superseded. The newer record is the one in force.',
   );
+}
+
+export async function acceptQualification(form: FormData): Promise<void> {
+  await perform(form, 'accept_qualification', 'Accepted. The person is qualified.');
 }
