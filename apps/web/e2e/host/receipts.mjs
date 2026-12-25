@@ -1,43 +1,74 @@
 #!/usr/bin/env node
 /**
  * Receipts from a deployed Knowledge Fabric host: a real browser drives the real host as the
- * host's own receipts member, one step per feature, and keeps what each step showed (a screenshot
- * and a line in receipt.json) as evidence that the feature works there, not only in CI.
+ * host's own receipts members, one step per feature, and keeps what each step showed (screenshots,
+ * the pages it visited and the facts it asserted, in receipt.json) as evidence that the feature
+ * works there, not only in CI.
  *
- *   secrets run --only KF_RECEIPTS_USERNAME,KF_RECEIPTS_PASSWORD,KF_RECEIPTS_TOTP_SECRET -- \
+ *   secrets run --only KF_RECEIPTS_USERNAME,KF_RECEIPTS_PASSWORD,KF_RECEIPTS_TOTP_SECRET,\
+ *       KF_RECEIPTS_REVIEWER_USERNAME,KF_RECEIPTS_REVIEWER_PASSWORD,KF_RECEIPTS_REVIEWER_TOTP_SECRET -- \
+ *     env KF_RECEIPTS_READER_MODEL_PORT=1234 \
  *     node apps/web/e2e/host/receipts.mjs --web https://kf-vps-1.taildf1017.ts.net \
- *       --out <dir> --release <release id> [--only step,step] [--list]
+ *       --out <dir> --release <release id> [--only step,step] [--list] [--enrol]
  *
- * The receipts member is an ordinary invited member (`kf invite`), signing in the way a person
- * does: password, one-time code, Remember me. It works only on real content (KF's own documents),
- * so a run adds nothing a person would call test data. Its secrets come from the environment,
- * which the secrets store fills, and are never printed, written or put in a receipt; no screenshot
- * is taken while a sign-in page is open. `--enrol` is the first sign-in: it sets up the one-time
- * code Keycloak asks for and hands the new secret to `secrets set KF_RECEIPTS_TOTP_SECRET` on
- * stdin.
+ * Two members, both ordinary invited members (`kf invite`) signing in the way a person does
+ * (password, one-time code, Remember me):
+ *   "KF receipts"           adds, captures, files and asks; the author of what it adds
+ *   "KF receipts reviewer"  acts with technical authority and verifies what the author added
+ *                           (separation of duty: nobody verifies their own record). Optional: the
+ *                           steps that need it are skipped without its secrets.
+ * They work only on real content (KF's own documents, content.mjs), so a run adds nothing a person
+ * would call test data, and a rerun adds nothing at all (steps.mjs, RERUNS). Their secrets come
+ * from the environment, which the secrets store fills, and are never printed, written or put in a
+ * receipt (rules.mjs); no screenshot is taken while a sign-in page is open. `--enrol` is a first
+ * sign-in: it sets up the one-time code Keycloak asks for and hands the new key to
+ * `secrets set KF_RECEIPTS_TOTP_SECRET` (or `..._REVIEWER_TOTP_SECRET`) on stdin.
  *
- * Exit 0 when every selected step passed, 1 when any failed (each failure is in the receipt), 2
- * when the run could not start.
+ * Optional settings, read from the environment:
+ *   KF_RECEIPTS_READER_MODEL_PORT   the port of an OpenAI-compatible model server on 127.0.0.1
+ *                                   (LM Studio 1234, Ollama 11434); Ask is skipped without one
+ *   KF_RECEIPTS_READER_MODEL        the model to use there (default: the first chat model listed)
+ *   KF_RECEIPTS_NTFY_URL            a real ntfy topic address for a test push (secret: scrubbed)
+ *
+ * `--web` is the host's https origin; plain http is accepted only for a fixture stack on
+ * localhost, which is also the only place the one-time code may be absent.
+ *
+ * Exit 0 when every selected step passed, 1 when any failed, 3 when none failed but some were
+ * skipped (each skip and its reason is in the receipt), 2 when the run could not start.
  */
 
+/* global setTimeout */
+
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { STEPS } from './steps.mjs';
+import { phoneCapture, speak, toneWav } from './content.mjs';
+import {
+  ACCOUNTS,
+  accountFromEnv,
+  exitCode,
+  makeScrub,
+  outcomeOf,
+  releaseId,
+  secretsFromEnv,
+  skip,
+  webOrigin,
+} from './rules.mjs';
+import { PENDING, STEPS } from './steps.mjs';
 import { freshCode } from './totp.mjs';
 
 const STEP_TIMEOUT = 45_000;
 const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 900 };
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
+/** Every secret this run holds; a key Keycloak shows during --enrol is added as it is read. */
+const SECRETS = secretsFromEnv(process.env);
 /** Any message this run writes passes through here: a secret never reaches a log or a receipt. */
-function scrub(text) {
-  let out = String(text).split('\n')[0];
-  for (const secret of [process.env.KF_RECEIPTS_PASSWORD, process.env.KF_RECEIPTS_TOTP_SECRET]) {
-    if (secret !== undefined && secret !== '') out = out.split(secret).join('[secret]');
-  }
-  return out;
-}
+const scrub = makeScrub(SECRETS);
 
 function refuse(message) {
   process.stderr.write(`receipts: ${scrub(message)}\n`);
@@ -57,23 +88,41 @@ const { values } = parseArgs({
 
 if (values.list) {
   for (const step of STEPS) process.stdout.write(`${step.id}\t${step.feature}\t${step.title}\n`);
+  for (const gap of PENDING) process.stdout.write(`(${gap.id})\t${gap.feature}\t${gap.reason}\n`);
   process.exit(0);
 }
 
-const WEB = (values.web ?? '').replace(/\/$/, '');
-if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(WEB)) refuse('--web must be the host https origin');
+let WEB;
+let LOOPBACK;
+try {
+  ({ web: WEB, loopback: LOOPBACK } = webOrigin(values.web));
+} catch (error) {
+  refuse(error.message);
+}
 if (values.out === undefined) refuse('--out names the receipts directory');
-if (values.release === undefined) refuse('--release names the release the host runs');
-const USERNAME = process.env.KF_RECEIPTS_USERNAME ?? '';
-const PASSWORD = process.env.KF_RECEIPTS_PASSWORD ?? '';
-const TOTP_SECRET = process.env.KF_RECEIPTS_TOTP_SECRET ?? '';
-if (USERNAME === '' || PASSWORD === '')
+let RELEASE;
+try {
+  RELEASE = releaseId(values.release);
+} catch (error) {
+  refuse(
+    values.release === undefined ? '--release names the release the host runs' : error.message,
+  );
+}
+const AUTHOR = accountFromEnv(process.env, 'author');
+const REVIEWER = accountFromEnv(process.env, 'reviewer');
+if (AUTHOR.username === '' || AUTHOR.password === '')
   refuse('KF_RECEIPTS_USERNAME and _PASSWORD come from the store');
-if (TOTP_SECRET === '' && !values.enrol)
+if (AUTHOR.totpSecret === '' && !values.enrol && !LOOPBACK)
   refuse('KF_RECEIPTS_TOTP_SECRET is missing (first run: --enrol)');
+if ((REVIEWER.username === '') !== (REVIEWER.password === ''))
+  refuse('KF_RECEIPTS_REVIEWER_USERNAME and _PASSWORD come together from the store');
+if (REVIEWER.username !== '' && REVIEWER.username === AUTHOR.username)
+  refuse('the reviewer must be another member than the author (separation of duty)');
 
 const only = values.only === undefined ? undefined : new Set(values.only.split(','));
 if (only !== undefined) {
+  const pending = [...only].filter((id) => PENDING.some((gap) => gap.id === id));
+  if (pending.length > 0) refuse(`no step for ${pending.join(', ')}: not in this release`);
   const unknown = [...only].filter((id) => !STEPS.some((step) => step.id === id));
   if (unknown.length > 0) refuse(`unknown step: ${unknown.join(', ')}`);
 }
@@ -81,13 +130,20 @@ const selected = STEPS.filter((step) => only === undefined || only.has(step.id))
 const OUT = resolve(values.out);
 mkdirSync(OUT, { recursive: true });
 
-const lastCode = { step: -1 };
+const ENV = {
+  readerModelPort: /^\d{2,5}$/.test(process.env.KF_RECEIPTS_READER_MODEL_PORT ?? '')
+    ? process.env.KF_RECEIPTS_READER_MODEL_PORT
+    : undefined,
+  readerModel: process.env.KF_RECEIPTS_READER_MODEL || undefined,
+  ntfyUrl: process.env.KF_RECEIPTS_NTFY_URL || undefined,
+};
 
-/** Keycloak's TOTP setup, on the first sign-in: read the key it shows, keep it, answer with it. */
-async function enrol(page) {
+/** Keycloak's TOTP setup, on a first sign-in: read the key it shows, keep it, answer with it. */
+async function enrol(page, which, lastCode) {
   await page.locator('#mode-manual, a:has-text("Unable to scan")').first().click();
   const shown = (await page.locator('#kc-totp-secret-key').innerText()).trim();
-  const kept = spawnSync('secrets', ['set', 'KF_RECEIPTS_TOTP_SECRET'], {
+  SECRETS.unshift(shown, shown.replace(/\s/g, ''));
+  const kept = spawnSync('secrets', ['set', ACCOUNTS[which].totp], {
     input: `${shown.replace(/\s/g, '')}\n`,
     stdio: ['pipe', 'ignore', 'ignore'],
     timeout: 60_000,
@@ -101,28 +157,32 @@ async function enrol(page) {
   await page.locator('#saveTOTPBtn, input[type="submit"], button[type="submit"]').first().click();
 }
 
-/** Sign in the way a person does: password, Remember me, then the code; take the first context. */
-async function signIn(browser) {
-  const context = await browser.newContext();
+/**
+ * Sign `which` member in the way a person does: password, Remember me, then the code; take the
+ * context the picker preselects (or the first). Each member has its own browser context.
+ */
+async function signIn(browser, which, account) {
+  const lastCode = { step: -1 };
+  const context = await browser.newContext({ viewport: DESKTOP });
   context.setDefaultTimeout(STEP_TIMEOUT);
   context.setDefaultNavigationTimeout(STEP_TIMEOUT);
   const page = await context.newPage();
   await page.goto(`${WEB}/`);
   if (!page.url().startsWith(WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
-    await page.locator('#username').fill(USERNAME);
-    await page.locator('#password').fill(PASSWORD);
+    await page.locator('#username').fill(account.username);
+    await page.locator('#password').fill(account.password);
     const remember = page.locator('#rememberMe');
     if ((await remember.count()) > 0) await remember.check();
     await page.locator('#kc-login').click();
     await page.waitForLoadState('domcontentloaded');
     if ((await page.locator('#kc-totp-secret-key').count()) > 0) {
       if (!values.enrol)
-        throw new Error('Keycloak asks to set up a one-time code: run with --enrol');
-      await enrol(page);
+        throw new Error(`Keycloak asks the ${which} to set up a one-time code: run with --enrol`);
+      await enrol(page, which, lastCode);
     } else if ((await page.locator('#otp').count()) > 0) {
-      if (TOTP_SECRET === '')
-        throw new Error('Keycloak asks for a code and no key is in the store');
-      await page.locator('#otp').fill(await freshCode(TOTP_SECRET, lastCode));
+      if (account.totpSecret === '')
+        throw new Error(`Keycloak asks the ${which} for a code and no key is in the store`);
+      await page.locator('#otp').fill(await freshCode(account.totpSecret, lastCode));
       await page.locator('#kc-login').click();
     }
   }
@@ -151,19 +211,53 @@ async function shot(page, name) {
   return file;
 }
 
+/** The spoken note the phone capture records, made before the browser starts (its microphone). */
+function voiceNote(tmp) {
+  if (!selected.some((step) => step.id === 'capture-phone')) return undefined;
+  const path = join(tmp, 'voice-note.wav');
+  const spoken = speak(phoneCapture(RELEASE).speech, path);
+  if (spoken !== undefined) return { path, ...spoken };
+  writeFileSync(path, toneWav(4));
+  return { path, what: 'a 440 Hz tone, not speech (no speech synthesizer here)', seconds: 4 };
+}
+
 async function main() {
   const playwright = await import(process.env.KF_PLAYWRIGHT_CORE_PATH ?? 'playwright-core');
-  const launchOptions = { headless: true };
+  const tmp = mkdtempSync(join(tmpdir(), 'kf-receipts-'));
+  const voice = voiceNote(tmp);
+  const launchOptions = {
+    headless: true,
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      '--autoplay-policy=no-user-gesture-required',
+      ...(voice === undefined ? [] : [`--use-file-for-fake-audio-capture=${voice.path}`]),
+    ],
+  };
   if (process.env.KF_BROWSER_EXECUTABLE)
     launchOptions.executablePath = process.env.KF_BROWSER_EXECUTABLE;
   const browser = await playwright.chromium.launch(launchOptions);
   const started = new Date().toISOString();
   const results = [];
+  /** The pages the running step visits, as paths on the host (never a sign-in page). */
+  let visited = new Set();
+  const track = (page) => {
+    page.on('framenavigated', (frame) => {
+      if (frame !== page.mainFrame()) return;
+      const url = frame.url();
+      if (!url.startsWith(WEB)) return;
+      const { pathname, search } = new URL(url);
+      if (pathname.startsWith('/auth/')) return;
+      visited.add(scrub(`${pathname}${search}`));
+    });
+    return page;
+  };
   try {
-    const { context, page } = await signIn(browser);
+    const { context, page } = await signIn(browser, 'author', AUTHOR);
+    track(page);
     const state = await context.storageState();
-    const phones = [];
-    const phone = async () => {
+    const extra = [];
+    const phone = async ({ microphone = false } = {}) => {
       const phoneContext = await browser.newContext({
         viewport: PHONE,
         isMobile: true,
@@ -171,82 +265,128 @@ async function main() {
         storageState: state,
       });
       phoneContext.setDefaultTimeout(STEP_TIMEOUT);
-      phones.push(phoneContext);
-      return phoneContext.newPage();
+      phoneContext.setDefaultNavigationTimeout(STEP_TIMEOUT);
+      if (microphone) await phoneContext.grantPermissions(['microphone'], { origin: WEB });
+      extra.push(phoneContext);
+      return track(await phoneContext.newPage());
     };
+    let reviewerSession;
+    const reviewer = async () => {
+      if (REVIEWER.username === '') {
+        skip('no reviewer member (KF_RECEIPTS_REVIEWER_USERNAME and _PASSWORD)');
+      }
+      if (reviewerSession === undefined) {
+        reviewerSession = await signIn(browser, 'reviewer', REVIEWER);
+        extra.push(reviewerSession.context);
+        track(reviewerSession.page);
+      }
+      return { page: reviewerSession.page };
+    };
+    const shared = {};
     for (const step of selected) {
       const notes = [];
       const shots = [];
+      visited = new Set();
       const begun = Date.now();
-      let outcome = 'passed';
-      let problem;
+      let error;
       try {
         await step.run({
           web: WEB,
+          release: RELEASE,
+          repo: REPO,
           page,
           phone,
+          reviewer,
           note: (text) => notes.push(scrub(text)),
           shot: async (target, name = step.id) => shots.push(await shot(target, name)),
+          skip,
+          state: shared,
+          voice,
+          env: ENV,
+          tmp,
         });
         if (shots.length === 0) shots.push(await shot(page, step.id));
-      } catch (error) {
-        outcome = 'failed';
-        problem = scrub(error instanceof Error ? error.message : error);
-        try {
-          shots.push(await shot(page, `${step.id}-failed`));
-        } catch {
-          // a failure outside the application leaves no picture, by design
+      } catch (thrown) {
+        error = thrown ?? new Error('the step failed without saying why');
+        if (outcomeOf(error) === 'failed') {
+          try {
+            shots.push(await shot(page, `${step.id}-failed`));
+          } catch {
+            // a failure outside the application leaves no picture, by design
+          }
         }
       }
+      const outcome = outcomeOf(error);
+      const said =
+        error === undefined ? undefined : scrub(error instanceof Error ? error.message : error);
       results.push({
         step: step.id,
         feature: step.feature,
         title: step.title,
         outcome,
-        ...(problem === undefined ? {} : { problem }),
+        ...(outcome === 'failed' ? { problem: said } : {}),
+        ...(outcome === 'skipped' ? { reason: said } : {}),
+        ...(step.creates === undefined ? {} : { creates: step.creates }),
         notes,
         screenshots: shots,
-        url: page.url(),
+        visited: [...visited],
         durationMs: Date.now() - begun,
       });
-      process.stdout.write(`${outcome === 'passed' ? 'ok  ' : 'FAIL'} ${step.id}\n`);
+      const mark = { passed: 'ok  ', failed: 'FAIL', skipped: 'skip' }[outcome];
+      process.stdout.write(`${mark} ${step.id}${outcome === 'passed' ? '' : `: ${said}`}\n`);
     }
-    for (const phoneContext of phones) await phoneContext.close();
+    for (const other of extra) await other.close();
     await context.close();
   } finally {
     await browser.close();
+    rmSync(tmp, { recursive: true, force: true });
   }
+  const count = (outcome) => results.filter((r) => r.outcome === outcome).length;
   const receipt = {
     kind: 'kf-host-receipts-v1',
     host: WEB,
-    release: values.release,
+    release: RELEASE,
     started,
     finished: new Date().toISOString(),
     browser: `chromium ${browser.version()}`,
-    passed: results.filter((r) => r.outcome === 'passed').length,
-    failed: results.filter((r) => r.outcome === 'failed').length,
+    passed: count('passed'),
+    failed: count('failed'),
+    skipped: count('skipped'),
     steps: results,
+    notShown: PENDING.map(({ id, feature, outcome, reason }) => ({ id, feature, outcome, reason })),
   };
   writeFileSync(join(OUT, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
+  const cell = (text) => String(text).replace(/\|/g, '\\|');
   const rows = results.map(
     (r) =>
-      `| ${r.feature} | ${r.title} | ${r.outcome} | ${[...r.notes, r.problem ?? ''].filter(Boolean).join('; ')} | ${r.screenshots.map((s) => `[${s}](${s})`).join(' ')} |`,
+      `| ${cell(r.feature)} | ${cell(r.title)} | ${r.outcome} | ${cell(
+        [...r.notes, r.problem ?? '', r.reason ?? ''].filter(Boolean).join('; '),
+      )} | ${r.screenshots.map((s) => `[${s}](${s})`).join(' ')} |`,
   );
   writeFileSync(
     join(OUT, 'README.md'),
     [
-      `# Receipts: ${WEB}, release ${values.release}`,
+      `# Receipts: ${WEB}, release ${RELEASE}`,
       '',
-      `Run ${started} → ${receipt.finished}, ${receipt.browser}: ${receipt.passed} passed, ${receipt.failed} failed.`,
+      `Run ${started} → ${receipt.finished}, ${receipt.browser}: ${receipt.passed} passed, ` +
+        `${receipt.failed} failed, ${receipt.skipped} skipped. A skipped step was not shown; ` +
+        'its reason is beside it.',
       '',
       '| Feature | Step | Outcome | Notes | Screenshots |',
       '|---|---|---|---|---|',
       ...rows,
       '',
+      'Not shown by these receipts:',
+      '',
+      ...PENDING.map((gap) => `- ${gap.feature}: ${gap.reason}.`),
+      '',
     ].join('\n'),
   );
-  process.exit(receipt.failed === 0 ? 0 : 1);
+  process.exit(exitCode(results));
 }
+
+// A run that hangs past every step's own timeouts is stopped rather than left holding a browser.
+setTimeout(() => refuse('the run took longer than two hours'), 2 * 60 * 60 * 1000).unref();
 
 main().catch((error) => {
   refuse(error instanceof Error ? error.message : error);

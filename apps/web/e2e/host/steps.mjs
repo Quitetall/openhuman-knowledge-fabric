@@ -1,15 +1,50 @@
-/* global document, window */
+/* global document, window, setTimeout, clearTimeout, fetch, AbortSignal */
 /**
  * The receipts runner's steps, one per v1.0 feature it shows on a deployed host (receipts.mjs).
- * Each step works only on real content and asserts what a person would check by eye; a step that
- * cannot find what it expects throws, and the receipt records the failure with a screenshot.
+ * Each step works only on real content (content.mjs: KF's own documents) and asserts what a person
+ * would check by eye; a step that cannot find what it expects throws, and the receipt records the
+ * failure with a screenshot. A step that cannot run on this host calls `skip(reason)`: the receipt
+ * says `skipped` and why, and a skip is never counted as a pass (rules.mjs).
  *
- * A step is { id, feature, title, run({ web, page, phone, note, shot }) }: `page` is the signed-in
- * desktop page, `phone()` opens a 390 px page in the same session, `note()` adds a line to the
- * receipt, `shot(page, name)` keeps a screenshot (one of `page` is kept when a step takes none).
+ * A step is { id, feature, title, creates?, run(ctx) }. `ctx` holds:
+ *   web, release, repo      the host's origin, the release id, this checkout (for KF's documents)
+ *   page                    the receipts member's signed-in desktop page
+ *   phone({ microphone })   a 390 × 844 page in the same session; the fake microphone plays the
+ *                           spoken note (ctx.voice) when one was made
+ *   reviewer()              the reviewer member's own signed-in page; skips without its secrets
+ *   note(text)              a fact the step asserted, a line in the receipt
+ *   shot(page, name)        a screenshot kept as evidence (one of `page` when a step takes none)
+ *   skip(reason)            end the step as `skipped`
+ *   state                   what earlier steps of this run found (the PDF's record, say)
+ *   voice, env, tmp         the spoken note, the optional settings, a scratch directory
+ *
+ * RERUNS. Nothing piles up on a host when the runner runs again; how, per step, is its `creates`:
+ *   - the runbook PDF has the same bytes for the same release, so /add answers "already here";
+ *   - the runbook folder has the same bytes as long as the runbooks are unchanged, likewise;
+ *   - the phone capture is looked up by its photo's title (it names the release) and reused;
+ *   - the checklist list and items are looked up by key and title and only what is missing filed;
+ *   - verify checks this release's PDF, which an earlier run of the release may have verified.
+ *
+ * PENDING lists the v1.0 features with no step: not in this release, or not something a robot
+ * member can show. A feature's step replaces its PENDING entry when it lands.
+ *
+ * What the steps cannot see: whether a sentence on a page is true, or whether the content they
+ * find from an earlier run is unchanged since; they check what the page shows now.
  */
 
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  CHECKLIST,
+  diagramSvg,
+  phoneCapture,
+  RUNBOOK,
+  RUNBOOK_FOLDER,
+  runbookFolderFiles,
+  runbookPdf,
+} from './content.mjs';
+import { askVerdict, meaningVerdict } from './rules.mjs';
 
 /** What no page may show a person: the owner's done-when rule 2, checked on every page visited. */
 export function offenders(text) {
@@ -22,8 +57,227 @@ export function offenders(text) {
   return found;
 }
 
+/** The worker indexes and embeds what an act touched shortly after it commits. */
+const INDEX_WAIT = 120_000;
+const DESKTOP = { width: 1280, height: 900 };
+
 async function noSidewaysScroll(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+}
+
+/** Open a path on the host and wait until its main region is there. */
+async function open(page, web, path) {
+  const response = await page.goto(`${web}${path}`);
+  await page.locator('main').first().waitFor();
+  return response;
+}
+
+/** Wait for what a page should show; when it doesn't, say what the page showed instead. */
+async function shows(page, locator, what, timeout = 60_000) {
+  try {
+    await locator.first().waitFor({ timeout });
+  } catch (error) {
+    const path = new URL(page.url()).pathname;
+    const text = (
+      await page
+        .locator('main')
+        .first()
+        .innerText()
+        .catch(() => '')
+    ).replace(/\s+/g, ' ');
+    throw new Error(`${what} did not appear on ${path}; the page said: ${text.slice(0, 300)}`, {
+      cause: error,
+    });
+  }
+}
+
+/**
+ * What a person reads on the page (main, as rendered: a closed disclosure's contents are not),
+ * without a file's own text: a record's text is what its author wrote, not the page speaking.
+ */
+async function pageText(page) {
+  return page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (main === null) return '';
+    const kept = [];
+    for (const box of main.querySelectorAll('[data-artifact-text] pre')) {
+      kept.push([box, box.style.display]);
+      box.style.display = 'none';
+    }
+    const text = main.innerText;
+    for (const [box, display] of kept) box.style.display = display;
+    return text;
+  });
+}
+
+/** The signed-in person's name, as the masthead shows it. */
+async function personName(page) {
+  return (await page.locator('.kf-identity-person').first().innerText()).trim();
+}
+
+/** Poll `check` until it answers something other than undefined, reloading `path` between tries. */
+async function until(page, web, path, check, timeout = INDEX_WAIT) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    await open(page, web, path);
+    const answer = await check();
+    if (answer !== undefined || Date.now() > deadline) return answer;
+    await page.waitForTimeout(4_000);
+  }
+}
+
+/** The /add rows once every one has its outcome. */
+async function settledRows(page, count) {
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelectorAll('[data-add-path]').length === expected &&
+      [...document.querySelectorAll('[data-add-path]')].every((row) =>
+        ['added', 'existing', 'refused'].includes(row.getAttribute('data-add-status')),
+      ),
+    count,
+    { timeout: 180_000 },
+  );
+  return page.locator('[data-add-path]').evaluateAll((rows) =>
+    rows.map((row) => ({
+      path: row.getAttribute('data-add-path'),
+      status: row.getAttribute('data-add-status'),
+      href: row.querySelector('a[href^="/objects/"]')?.getAttribute('href') ?? null,
+      text: row.innerText.replace(/\s+/g, ' ').trim(),
+    })),
+  );
+}
+
+/**
+ * This release's runbook PDF on the host: added through /add, or answered "already here" when an
+ * earlier run added it (same bytes). Public: the runbook is published with KF's source, and the
+ * reviewer must be able to read what it verifies. Found once per run.
+ */
+async function ensurePdf(ctx) {
+  if (ctx.state.pdf !== undefined) return ctx.state.pdf;
+  const { page, web } = ctx;
+  const pdf = runbookPdf(ctx.repo, ctx.release);
+  await open(page, web, '/add');
+  await page.getByRole('heading', { name: 'Add files' }).waitFor();
+  await page.locator('select[name="classification"]').selectOption('public');
+  await page
+    .getByLabel('Choose files')
+    .setInputFiles([{ name: pdf.name, mimeType: 'application/pdf', buffer: pdf.buffer }]);
+  await page.getByRole('button', { name: 'Add 1 file', exact: true }).click();
+  const [row] = await settledRows(page, 1);
+  assert.notEqual(row.status, 'refused', `the PDF was not added: ${row.text}`);
+  assert.match(row.href ?? '', /^\/objects\//, 'the added PDF links to its record');
+  ctx.state.pdf = {
+    href: row.href,
+    title: pdf.title,
+    status: row.status,
+    bytes: pdf.buffer.length,
+  };
+  return ctx.state.pdf;
+}
+
+/** Where one record stands on a search page: in which lists, and what the page said. */
+async function placesOf(page, href) {
+  return page.evaluate((target) => {
+    const inList = (name) =>
+      document.querySelectorAll(`[data-list="${name}"] a[href="${target}"]`).length > 0;
+    const semantic = [...document.querySelectorAll('[data-list="semantic"] article')];
+    const index = semantic.findIndex((a) => a.querySelector(`a[href="${target}"]`) !== null);
+    return {
+      lexical: inList('lexical'),
+      ranked: inList('ranked'),
+      semantic: index >= 0,
+      rank: index >= 0 ? index + 1 : undefined,
+      unavailable:
+        document.querySelectorAll('[data-withholding="semantic_ranking_unavailable"]').length > 0,
+      lexicalTotal: document.querySelector('[data-list="lexical"]')?.getAttribute('data-total'),
+    };
+  }, href);
+}
+
+/** A record page's relationship links: title and href. */
+async function relationships(page) {
+  return page
+    .locator('section[aria-labelledby="record-relationships"] a[href^="/objects/"]')
+    .evaluateAll((links) =>
+      links.map((link) => ({ title: link.textContent.trim(), href: link.getAttribute('href') })),
+    );
+}
+
+/**
+ * The phone capture this release made on an earlier run: its photo is found by words of its title
+ * (without the release, which a search parser may split) and picked by its whole title, which names
+ * the release; its observation and voice note are reached through the records' relationships.
+ */
+async function earlierCapture(page, web, capture) {
+  const words = 'Knowledge Fabric layers diagram';
+  await open(page, web, `/search?q=${encodeURIComponent(words)}&meaning=off&limit=200`);
+  const photo = await page
+    .locator('[data-list="lexical"] article a[href^="/objects/"]')
+    .evaluateAll(
+      (links, title) =>
+        links.find((link) => link.textContent.trim() === title)?.getAttribute('href') ?? null,
+      `Photo: ${capture.photoName}`,
+    );
+  if (photo === null) return undefined;
+  await open(page, web, photo);
+  for (const link of await relationships(page)) {
+    await open(page, web, link.href);
+    const voice = (await relationships(page)).find((l) => l.title.startsWith('Voice note:'));
+    if (voice !== undefined) return { photoHref: photo, voiceHref: voice.href };
+  }
+  return undefined;
+}
+
+/** The phone capture's photo, KF's layers diagram, drawn by the browser as a PNG. */
+async function diagramPng(page, repo) {
+  const svg = diagramSvg(repo);
+  const scratch = await page.context().newPage();
+  try {
+    await scratch.setViewportSize({ width: 1120, height: 640 });
+    await scratch.setContent(`<!doctype html><body style="margin:0">${svg}</body>`);
+    return await scratch.screenshot({
+      type: 'png',
+      clip: { x: 0, y: 0, width: 1120, height: 640 },
+    });
+  } finally {
+    await scratch.close();
+  }
+}
+
+/** Whether `<audio>` plays: its clock moves. */
+async function plays(audio) {
+  return audio.evaluate(
+    (element) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`the voice note did not play (readyState ${element.readyState})`)),
+          20_000,
+        );
+        element.addEventListener('timeupdate', () => {
+          if (element.currentTime > 0) {
+            clearTimeout(timer);
+            resolve({ at: element.currentTime, duration: element.duration });
+          }
+        });
+        element.play().catch(reject);
+      }),
+  );
+}
+
+/** The links the primary navigation offers (the "More" menu included), in order, once each. */
+async function navigationPaths(page) {
+  const hrefs = await page
+    .locator('nav[aria-label="Primary"] a[href]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  return [...new Set(hrefs.filter((href) => href !== null && href.startsWith('/')))];
+}
+
+/** A page this release does not have is a skip ("not in this release"); any other failure fails. */
+function inRelease(ctx, path, response) {
+  if (response !== null && response.status() === 404) {
+    ctx.skip(`not in this release: this host has no ${path}`);
+  }
+  assert.equal(response?.status(), 200, `${path} answered ${response?.status()}`);
 }
 
 export const STEPS = [
@@ -43,7 +297,7 @@ export const STEPS = [
   },
   {
     id: 'home-phone',
-    feature: 'Installs as an app on Windows and iPhone',
+    feature: 'Install on Windows and iPhone',
     title: 'Home at phone width scrolls no sideways and offers the manifest',
     async run({ web, phone, note, shot }) {
       const page = await phone();
@@ -58,5 +312,627 @@ export const STEPS = [
       note(`manifest "${body.name}", display ${body.display}, ${body.icons?.length ?? 0} icons`);
       await shot(page, 'home-phone');
     },
+  },
+  {
+    id: 'capture-upload',
+    feature: 'Capture',
+    title: 'A PDF of the private-host runbook is added on /add and its record shows its text',
+    creates:
+      '"Receipt <release>: private-host runbook.pdf", public; the same bytes for the same ' +
+      'release, so a rerun is answered "already here" and adds nothing',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      const pdf = await ensurePdf(ctx);
+      note(
+        pdf.status === 'added'
+          ? `added "${pdf.title}" (${pdf.bytes} bytes)`
+          : `"${pdf.title}" was already here from an earlier run of this release; nothing was added`,
+      );
+      await shot(page, 'capture-upload-added');
+      await open(page, web, pdf.href);
+      assert.equal(
+        (await page.locator('h1').first().innerText()).trim(),
+        pdf.title,
+        'the record is titled as the file',
+      );
+      const text = page.locator('[data-artifact-text] pre');
+      await shows(page, text, 'the text read from the PDF');
+      assert.ok(
+        (await text.first().innerText()).replace(/\s+/g, ' ').includes(RUNBOOK.phrase),
+        'the record shows the runbook’s own text',
+      );
+      note(`the record shows the runbook’s text: “${RUNBOOK.phrase}”`);
+      await shot(page, 'capture-upload-record');
+    },
+  },
+  {
+    id: 'capture-folder',
+    feature: 'Capture',
+    title: 'A folder of KF runbooks is imported once on /add; choosing it again adds nothing',
+    creates:
+      `"${RUNBOOK_FOLDER.name}": ${RUNBOOK_FOLDER.files.length} runbooks as they are in this ` +
+      'checkout, public; unchanged files are answered "already here" on every later run',
+    async run({ page, web, note, shot, tmp, repo }) {
+      const folder = join(tmp, RUNBOOK_FOLDER.name);
+      mkdirSync(folder, { recursive: true });
+      const files = runbookFolderFiles(repo);
+      for (const file of files) writeFileSync(join(folder, file.name), file.bytes);
+      const button = `Add ${files.length} files`;
+
+      await open(page, web, '/add');
+      await page.getByRole('heading', { name: 'Add files' }).waitFor();
+      await page.locator('select[name="classification"]').selectOption('public');
+      await page.locator('input[name="folder"]').setInputFiles(folder);
+      await page.getByRole('button', { name: button, exact: true }).click();
+      const first = await settledRows(page, files.length);
+      const refused = first.filter((row) => row.status === 'refused');
+      assert.deepEqual(
+        refused.map((row) => row.text),
+        [],
+        'nothing refused',
+      );
+      const added = first.filter((row) => row.status === 'added').length;
+      note(
+        `${files.length} runbooks chosen as a folder: ${added} added, ` +
+          `${files.length - added} already here from an earlier run`,
+      );
+      await shot(page, 'capture-folder-first');
+
+      await page.getByRole('button', { name: 'Clear the list' }).click();
+      await page.locator('input[name="folder"]').setInputFiles(folder);
+      await page.getByRole('button', { name: button, exact: true }).click();
+      const again = await settledRows(page, files.length);
+      assert.deepEqual(
+        again.map((row) => row.status),
+        files.map(() => 'existing'),
+        'choosing the folder again adds nothing',
+      );
+      note(`chosen again: all ${files.length} already here, nothing added`);
+      await shot(page, 'capture-folder-again');
+
+      const href = again[0].href;
+      assert.match(href ?? '', /^\/objects\//);
+      await open(page, web, href);
+      const title = (await page.locator('h1').first().innerText()).trim();
+      note(`each file opens as its record, e.g. “${title}”`);
+    },
+  },
+  {
+    id: 'capture-phone',
+    feature: 'Capture',
+    title:
+      'At phone size, a photo and a spoken voice note from /capture show and play on their records',
+    creates:
+      'one observation "Receipt <release>: a phone capture of the Knowledge Fabric layers ' +
+      'diagram…" with its photo and voice note, public; a rerun of the release finds it by the ' +
+      'photo’s title and reuses it',
+    async run(ctx) {
+      const { web, release, note, shot, voice } = ctx;
+      if (voice === undefined) ctx.skip('no voice note could be made on this workstation');
+      const capture = phoneCapture(release);
+      const page = await ctx.phone({ microphone: true });
+      let found = await earlierCapture(page, web, capture);
+      if (found !== undefined) {
+        note('this release’s phone capture was made on an earlier run; it is reused, not repeated');
+      } else {
+        await open(page, web, '/capture');
+        await page.getByRole('heading', { name: 'Quick note' }).waitFor();
+        await page.getByLabel('What happened').fill(capture.body);
+        await page.getByLabel('Photo', { exact: true }).setInputFiles({
+          name: capture.photoName,
+          mimeType: 'image/png',
+          buffer: await diagramPng(ctx.page, ctx.repo),
+        });
+        await page.locator('select[name="classification"]').selectOption('public');
+        await page.getByRole('button', { name: 'Record a voice note' }).click();
+        // Record the whole spoken note once: its length, and a second more.
+        const seconds = Math.ceil(voice.seconds) + 1;
+        await page.waitForFunction(
+          (enough) =>
+            [...document.querySelectorAll('[role="status"]')].some((status) => {
+              const clock = /Recording (\d+):(\d\d)/.exec(status.textContent ?? '');
+              return clock !== null && Number(clock[1]) * 60 + Number(clock[2]) >= enough;
+            }),
+          seconds,
+          { timeout: (seconds + 30) * 1000 },
+        );
+        await page.getByRole('button', { name: 'Stop recording' }).click();
+        await page.locator('audio').first().waitFor();
+        await shot(page, 'capture-phone-form');
+        await page.getByRole('button', { name: 'Record observation' }).click();
+        await shows(page, page.locator('[data-observation]'), 'the recorded observation', 120_000);
+        found = {
+          photoHref: await page.locator('[data-attached="photo"] a').getAttribute('href'),
+          voiceHref: await page.locator('[data-attached="voice"] a').getAttribute('href'),
+        };
+        note(
+          `recorded at 390 px: the layers diagram as a photo, and a voice note of ${voice.what}`,
+        );
+        await shot(page, 'capture-phone-recorded');
+      }
+      assert.match(found.photoHref ?? '', /^\/objects\//);
+      assert.match(found.voiceHref ?? '', /^\/objects\//);
+
+      await open(page, web, found.photoHref);
+      const img = page.locator('[data-media-preview="photo"] img');
+      await shows(page, img, 'the photo');
+      await page.waitForFunction(
+        () => document.querySelector('[data-media-preview="photo"] img')?.complete === true,
+      );
+      const shown = await img.evaluate((element) => ({
+        natural: element.naturalWidth,
+        width: element.getBoundingClientRect().width,
+        viewport: document.documentElement.clientWidth,
+      }));
+      assert.ok(shown.natural > 0, 'the stored photo decodes');
+      assert.ok(shown.width > 0 && shown.width <= shown.viewport, 'the photo fits a phone screen');
+      assert.ok(await noSidewaysScroll(page), 'the photo record scrolls sideways at 390 px');
+      note(
+        `the photo shows on its record (${shown.natural} px wide, ` +
+          `fitted to ${Math.round(shown.width)} px)`,
+      );
+      await shot(page, 'capture-phone-photo');
+
+      await open(page, web, found.voiceHref);
+      const audio = page.locator('[data-media-preview="voice"] audio');
+      await shows(page, audio, 'the voice note’s player');
+      const played = await plays(audio);
+      assert.ok(played.at > 0, 'the voice note plays on its record');
+      assert.ok(await noSidewaysScroll(page), 'the voice record scrolls sideways at 390 px');
+      note(
+        'the voice note plays on its record' +
+          (Number.isFinite(played.duration) ? ` (${played.duration.toFixed(1)} s)` : ''),
+      );
+      await shot(page, 'capture-phone-voice');
+    },
+  },
+  {
+    id: 'read-record',
+    feature: 'Read',
+    title: 'The PDF’s record names who added it in words, shows its verification, and no raw ids',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      const pdf = await ensurePdf(ctx);
+      await open(page, web, pdf.href);
+      const who = await personName(page);
+      const history = page.locator('[data-history] li');
+      await shows(page, history, 'the record’s history');
+      const lines = await history.evaluateAll((items) => items.map((li) => li.innerText.trim()));
+      const named = lines.find((line) => line.includes(who));
+      assert.ok(named, `the history names ${who}: ${lines.join(' | ')}`);
+      note(`history: “${named}”`);
+      const state = await page
+        .locator('[data-record-header] [data-state]')
+        .first()
+        .getAttribute('data-state');
+      assert.ok(['verified', 'unverified'].includes(state ?? ''), 'the verification state shows');
+      const verification = (await page.locator('[data-record-verify]').innerText())
+        .replace(/\s+/g, ' ')
+        .replace(/^Verification /, '');
+      note(`verification: ${state}; the page says “${verification.slice(0, 160)}”`);
+      const found = offenders(await pageText(page));
+      assert.deepEqual(found, [], `the record page shows ${found.join(', ')}`);
+      note('no raw id, digest, raw error or data dump on the page');
+      await shot(page, 'read-record');
+    },
+  },
+  {
+    id: 'search-words',
+    feature: 'Search by words and by meaning',
+    title: 'Search with "by meaning" off finds the PDF by a word from inside it',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      const pdf = await ensurePdf(ctx);
+      const path = `/search?q=${encodeURIComponent(RUNBOOK.word)}&meaning=off`;
+      const places = await until(page, web, path, async () => {
+        const at = await placesOf(page, pdf.href);
+        return at.lexical ? at : undefined;
+      });
+      assert.ok(
+        places?.lexical,
+        `“${RUNBOOK.word}” did not find the PDF in ${INDEX_WAIT / 1000} s`,
+      );
+      note(
+        `“${RUNBOOK.word}”, a word only the runbook uses, finds the PDF among ` +
+          `${places.lexicalTotal ?? 'its'} word match(es)`,
+      );
+      await shot(page, 'search-words');
+    },
+  },
+  {
+    id: 'search-meaning',
+    feature: 'Search by words and by meaning',
+    title: 'Search by meaning finds the PDF from a paraphrase; a words-only host is not a pass',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      const pdf = await ensurePdf(ctx);
+      const path = `/search?q=${encodeURIComponent(RUNBOOK.paraphrase)}`;
+      // Embedding follows indexing: wait for the answer to settle one way or the other.
+      const places =
+        (await until(page, web, path, async () => {
+          const at = await placesOf(page, pdf.href);
+          return at.semantic || at.unavailable ? at : undefined;
+        })) ?? (await placesOf(page, pdf.href));
+      assert.equal(
+        await page.locator('.kf-results').first().getAttribute('data-meaning'),
+        'on',
+        'search by meaning was on',
+      );
+      const verdict = meaningVerdict({
+        unavailable: places.unavailable,
+        inMeaningList: places.semantic,
+        inWordList: places.lexical,
+        rank: places.rank,
+      });
+      note(`asked “${RUNBOOK.paraphrase}” with search by meaning on`);
+      await shot(page, 'search-meaning');
+      if (verdict.outcome === 'skipped') ctx.skip(verdict.note);
+      assert.equal(verdict.outcome, 'passed', verdict.note);
+      note(verdict.note);
+    },
+  },
+  {
+    id: 'ask-reader-model',
+    feature: 'Ask with citations on an allowed model',
+    title: 'Ask is answered by a model on this computer (127.0.0.1) and cites a record',
+    async run(ctx) {
+      const { page, web, note, shot, env } = ctx;
+      if (env.readerModelPort === undefined) {
+        ctx.skip('no reader model port given (KF_RECEIPTS_READER_MODEL_PORT)');
+      }
+      const origin = `http://127.0.0.1:${env.readerModelPort}`;
+      let listed = [];
+      try {
+        const response = await fetch(`${origin}/v1/models`, {
+          signal: AbortSignal.timeout(5_000),
+        });
+        listed = ((await response.json())?.data ?? []).map((m) => m.id);
+      } catch {
+        ctx.skip(`no model server answers on ${origin}`);
+      }
+      const model =
+        env.readerModel ?? listed.find((id) => typeof id === 'string' && !/embed/i.test(id));
+      if (model === undefined) ctx.skip(`the model server on ${origin} lists no chat model`);
+      note(`the reader's model: ${model} on ${origin}`);
+      await ensurePdf(ctx);
+
+      // As a person would: the browser is allowed to reach apps on this computer, the model is
+      // saved and tested from Your model, then Ask is asked.
+      await page
+        .context()
+        .grantPermissions(['local-network-access'], { origin: web })
+        .catch(() => undefined);
+      await open(page, web, '/your-model');
+      await page.getByText('Another address').click();
+      await page.getByLabel('Address').fill(origin);
+      await page.getByLabel('Model name (leave empty to list them)').fill(model);
+      await page.getByRole('button', { name: 'Save' }).click();
+      const tested = page.locator('[data-reader-test]');
+      await tested.waitFor({ timeout: 300_000 });
+      if ((await tested.getAttribute('data-reader-test')) !== 'ok') {
+        throw new Error(`Your model: ${(await tested.innerText()).replace(/\s+/g, ' ')}`);
+      }
+      note((await tested.innerText()).trim());
+      await shot(page, 'ask-reader-model-settings');
+
+      await open(page, web, '/agent');
+      await page.getByTestId('reader-model-in-use').waitFor();
+      const answers = page.locator('article.kf-agent-answer:not([data-reader-phase])');
+      const before = await answers.count();
+      await page.getByLabel(/Ask, or say/u).fill(RUNBOOK.question);
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      const answer = answers.nth(before);
+      await answer.waitFor({ timeout: 600_000 });
+      const backend =
+        (await answer.locator('[data-backend]').getAttribute('data-backend')) ?? 'none';
+      const cited = await answer
+        .locator('ul[aria-label="Sources"] a[href^="/objects/"]')
+        .evaluateAll((links) => links.map((link) => link.textContent.trim()));
+      const wordsOnly = /Search by meaning wasn’t available/.test(
+        (await answer.textContent()) ?? '',
+      );
+      note(`asked “${RUNBOOK.question}”`);
+      await shot(page, 'ask-reader-model');
+      const verdict = askVerdict({ backend, citations: cited.length, wordsOnly });
+      if (verdict.outcome === 'skipped') ctx.skip(verdict.note);
+      assert.equal(verdict.outcome, 'passed', verdict.note);
+      note(`${verdict.note}: ${cited.join('; ')}`);
+    },
+  },
+  {
+    id: 'work-items',
+    feature: 'Work items, Needs you, one-click verify',
+    title: 'The v1.0 checklist is a work list, its items are listed, and they wait in Needs you',
+    creates:
+      `the work list ${CHECKLIST.key} "${CHECKLIST.title}" and its ${CHECKLIST.items.length} ` +
+      'items, assigned to the receipts member; looked up by key and title, so a rerun files only ' +
+      'what is missing',
+    async run({ page, web, note, shot }) {
+      const { key, title, items } = CHECKLIST;
+      await open(page, web, '/work');
+      if ((await page.locator(`[data-list="${key}"]`).count()) === 0) {
+        await page.getByLabel('Key', { exact: true }).fill(key);
+        await page.getByLabel('Title', { exact: true }).fill(title);
+        await page.getByRole('button', { name: 'Create list' }).click();
+        await page.waitForURL(`${web}/work/${key}**`);
+        note(`created the work list ${key}, “${title}”`);
+      } else {
+        note(`the work list ${key} is here from an earlier run`);
+      }
+      await open(page, web, `/work/${key}`);
+      const listed = async () =>
+        new Set(
+          await page
+            .locator('[data-work-rows] .kf-work-title')
+            .evaluateAll((links) => links.map((link) => link.textContent.trim())),
+        );
+      const present = await listed();
+      const toFile = items.filter((item) => !present.has(item));
+      if (toFile.length > 0) {
+        await page
+          .getByLabel('File or update items, one per line')
+          .fill(toFile.map((item) => `${item} @me`).join('\n'));
+        await page.getByRole('button', { name: 'Post', exact: true }).click();
+        const results = page.locator('[data-post-results]');
+        await shows(page, results, 'the post’s results');
+        const refused = await results
+          .locator('li[data-ok="false"]')
+          .evaluateAll((lines) => lines.map((line) => line.innerText.trim()));
+        assert.deepEqual(refused, [], 'every checklist line was filed');
+        await open(page, web, `/work/${key}`);
+      }
+      note(`filed ${toFile.length} item(s); ${items.length - toFile.length} were here already`);
+      const after = await listed();
+      const absent = items.filter((item) => !after.has(item));
+      assert.deepEqual(absent, [], 'every checklist item is listed');
+      note(`all ${items.length} checklist items are listed on ${key}`);
+      await shot(page, 'work-items-list');
+
+      await open(page, web, '/needs-you');
+      const assigned = page.locator('[data-work-waiting="assigned"]');
+      await shows(page, assigned, 'Assigned to you on Needs you');
+      const waiting = await assigned
+        .locator('.kf-work-title')
+        .evaluateAll((links) => links.map((link) => link.textContent.trim()));
+      const ours = waiting.filter((item) => items.includes(item));
+      assert.ok(ours.length > 0, 'the checklist’s open items wait in Needs you');
+      note(
+        `Needs you: “${(await assigned.locator('h2, h3').first().innerText()).trim()}”, ` +
+          `${ours.length} of them from the checklist`,
+      );
+      await shot(page, 'work-items-needs-you');
+    },
+  },
+  {
+    id: 'verify',
+    feature: 'Work items, Needs you, one-click verify',
+    title:
+      'A technical authority verifies the receipts member’s PDF with one click; its author cannot',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      const reviewer = await ctx.reviewer();
+      const pdf = await ensurePdf(ctx);
+
+      await open(page, web, pdf.href);
+      await shows(page, page.locator('[data-record-verify]'), 'the Verification section');
+      if ((await page.locator('[data-verify="verified"]').count()) === 0) {
+        assert.equal(
+          await page.getByRole('button', { name: 'Verify', exact: true }).count(),
+          0,
+          'the author is offered no Verify button on their own record',
+        );
+        const why = (await page.locator('[data-record-verify] [data-verify]').innerText()).trim();
+        note(`the author sees no Verify button: “${why}”`);
+      }
+
+      const other = reviewer.page;
+      await open(other, web, pdf.href);
+      await shows(other, other.locator('[data-record-verify]'), 'the Verification section');
+      const done = other.locator('[data-verify="verified"]');
+      if ((await done.count()) > 0) {
+        note(
+          `verified on an earlier run of this release: “${(await done.innerText()).trim()}”; ` +
+            'the click is not repeated',
+        );
+      } else {
+        const offered = other.getByRole('button', { name: 'Verify', exact: true });
+        if ((await offered.count()) === 0) {
+          const why = await other.locator('[data-record-verify]').innerText();
+          throw new Error(`the reviewer is offered no Verify button: ${why.replace(/\s+/g, ' ')}`);
+        }
+        await shot(other, 'verify-offered');
+        await offered.click();
+        await other.waitForURL(/[?&]verify=/, { timeout: 60_000 });
+        assert.equal(
+          new URL(other.url()).searchParams.get('verify'),
+          'done',
+          'the verification was accepted',
+        );
+        await shows(other, done, 'who checked it');
+        note(`one click by the reviewer: “${(await done.innerText()).trim()}”`);
+      }
+      assert.match((await done.innerText()).trim(), /^Checked by .+ on /);
+      assert.equal(
+        await other.locator('[data-record-header] [data-state]').first().getAttribute('data-state'),
+        'verified',
+      );
+      await shot(other, 'verify-done');
+    },
+  },
+  {
+    id: 'notifications',
+    feature: 'Notifications (push, email digest)',
+    title: 'Notification settings say plainly what reaches the member; a test push given a topic',
+    async run(ctx) {
+      const { page, web, note, shot, env } = ctx;
+      const response = await page.goto(`${web}/settings/notifications`);
+      inRelease(ctx, '/settings/notifications', response);
+      await page.locator('main').first().waitFor();
+      const email = page.locator('[data-email]');
+      await shows(page, email, 'the email state');
+      note(
+        `email: ${await email.getAttribute('data-email')}, “${(await email.innerText()).trim()}”`,
+      );
+      const phone = page.locator('[data-phone]');
+      const phoneState = await phone.getAttribute('data-phone');
+      note(`phone: ${phoneState}, “${(await phone.innerText()).trim()}”`);
+      assert.deepEqual(offenders(await pageText(page)), []);
+      await shot(page, 'notifications');
+      if (env.ntfyUrl === undefined) {
+        note('test push: not sent, no ntfy topic was given (KF_RECEIPTS_NTFY_URL)');
+        return;
+      }
+      if (phoneState !== 'none') {
+        note(`test push: not sent, the phone is ${phoneState} and is left as it is`);
+        return;
+      }
+      const steps = page.locator('details.kf-notify-steps');
+      if ((await steps.getAttribute('open')) === null) await steps.locator('summary').click();
+      await page.getByLabel('Your ntfy address').fill(env.ntfyUrl);
+      await page.getByRole('button', { name: 'Send a test and connect' }).click();
+      await page.waitForURL(
+        (url) =>
+          url.searchParams.has('refused') ||
+          (url.searchParams.get('done') ?? '').startsWith('Your phone is connected'),
+      );
+      const refused = new URL(page.url()).searchParams.get('refused');
+      assert.equal(refused, null, `the test push was refused: ${refused}`);
+      note('test push: sent to the given ntfy topic, and the server accepted it');
+      await shot(page, 'notifications-sent');
+      await page.getByRole('button', { name: 'Disconnect my phone' }).click();
+      await page.waitForURL(/disconnected/);
+      note('the topic was disconnected again, leaving the member’s settings as they were');
+    },
+  },
+  {
+    id: 'install-windows',
+    feature: 'Install on Windows and iPhone',
+    title: 'At desktop size: the manifest, its icons and the Windows steps on /help/install',
+    async run(ctx) {
+      const { page, web, note, shot } = ctx;
+      await page.setViewportSize(DESKTOP);
+      await open(page, web, '/');
+      const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+      assert.ok(href, 'no web app manifest is linked');
+      const manifest = await (await page.request.get(new URL(href, web).href)).json();
+      assert.ok(manifest.name && manifest.start_url, 'the manifest names the app and its start');
+      assert.ok(['standalone', 'minimal-ui', 'fullscreen'].includes(manifest.display));
+      const sizes = [];
+      for (const icon of manifest.icons ?? []) {
+        const got = await page.request.get(new URL(icon.src, web).href);
+        assert.equal(got.status(), 200, `icon ${icon.src} answered ${got.status()}`);
+        assert.match(got.headers()['content-type'] ?? '', /^image\//);
+        sizes.push(icon.sizes);
+      }
+      assert.ok(sizes.includes('192x192') && sizes.includes('512x512'), 'icons of 192 and 512 px');
+      note(`manifest “${manifest.name}”, ${manifest.display}, icons ${sizes.join(', ')}, served`);
+      const response = await page.goto(`${web}/help/install`);
+      inRelease(ctx, '/help/install', response);
+      const windows = page.locator('[data-install="windows"]');
+      await shows(page, windows, 'the Windows install steps');
+      note(`/help/install: “${(await windows.locator('h2').innerText()).trim()}”`);
+      assert.deepEqual(offenders(await pageText(page)), []);
+      await shot(page, 'install-windows');
+    },
+  },
+  {
+    id: 'install-iphone',
+    feature: 'Install on Windows and iPhone',
+    title: 'At phone size: the Home Screen icon, the web-app tags and the iPhone install steps',
+    async run(ctx) {
+      const { web, note, shot } = ctx;
+      const page = await ctx.phone();
+      await open(page, web, '/');
+      const touch = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
+      assert.ok(touch, 'no apple-touch-icon is linked');
+      const icon = await page.request.get(new URL(touch, web).href);
+      assert.equal(icon.status(), 200);
+      assert.equal(icon.headers()['content-type'], 'image/png');
+      note(`apple-touch-icon ${touch} is served as a PNG`);
+      const meta = await page.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll('meta[name]')]
+            .filter((m) => /web-app/.test(m.getAttribute('name')))
+            .map((m) => [m.getAttribute('name'), m.getAttribute('content')]),
+        ),
+      );
+      const response = await page.goto(`${web}/help/install`);
+      inRelease(ctx, '/help/install', response);
+      const capable = meta['apple-mobile-web-app-capable'] ?? meta['mobile-web-app-capable'];
+      assert.equal(capable, 'yes', 'the page says it opens as a web app');
+      assert.ok(meta['apple-mobile-web-app-title'], 'the Home Screen title is set');
+      note(
+        `web-app tags: capable ${capable}, title “${meta['apple-mobile-web-app-title']}”, ` +
+          `status bar ${meta['apple-mobile-web-app-status-bar-style'] ?? 'default'}`,
+      );
+      const iphone = page.locator('[data-install="iphone"]');
+      await shows(page, iphone, 'the iPhone install steps');
+      assert.ok(await noSidewaysScroll(page), '/help/install scrolls sideways at 390 px');
+      note(`/help/install at 390 px: “${(await iphone.locator('h2').innerText()).trim()}”`);
+      await shot(page, 'install-iphone');
+    },
+  },
+  {
+    id: 'nav-walk',
+    feature: 'Read',
+    title:
+      'Every page in the navigation, at 1280 and 390 px, shows no raw id, digest, error or dump',
+    async run(ctx) {
+      const { web, note, shot } = ctx;
+      const failures = [];
+      const walk = async (page, width) => {
+        await open(page, web, '/');
+        const paths = await navigationPaths(page);
+        assert.ok(paths.length >= 6, `the navigation offers its pages: ${paths.join(' ')}`);
+        for (const path of paths) {
+          await open(page, web, path);
+          const found = offenders(await page.locator('main').first().innerText());
+          if (width === 390 && !(await noSidewaysScroll(page))) found.push('sideways scrolling');
+          for (const offence of found) failures.push(`${path} at ${width} px: ${offence}`);
+          await shot(page, `nav-walk-${width}${path === '/' ? '-home' : path.replace(/\//g, '-')}`);
+        }
+        note(`${width} px: ${paths.join(' ')}`);
+      };
+      await ctx.page.setViewportSize(DESKTOP);
+      await walk(ctx.page, 1280);
+      await walk(await ctx.phone(), 390);
+      assert.deepEqual(failures, [], `pages that break the rule: ${failures.join('; ')}`);
+      note(
+        'no page showed a raw id, digest, raw error or data dump; none scrolled sideways at 390 px',
+      );
+    },
+  },
+];
+
+/**
+ * v1.0 features with no step, each with why. When a feature lands in main its step is added to
+ * STEPS and its entry here removed; the receipt lists these, so a gap is never silent.
+ */
+export const PENDING = [
+  {
+    id: 'master-document',
+    feature: 'Master document',
+    outcome: 'not-in-release',
+    reason: 'not in this release: by subject and part, every record cited, export',
+  },
+  {
+    id: 'hosted-mcp',
+    feature: 'Agents over MCP with an in-app token',
+    outcome: 'not-in-release',
+    reason: 'not in this release: hosted MCP with a token made in the app',
+  },
+  {
+    id: 'people',
+    feature: 'People (invite, Start Here, qualification, role presets)',
+    outcome: 'not-in-release',
+    reason: 'not in this release: invitations, Start Here, qualification packs, role presets',
+  },
+  {
+    id: 'sign-in-passkey-google',
+    feature: 'Sign-in',
+    outcome: 'not-receipted',
+    reason:
+      'passkeys and Google sign-in need a person’s own authenticator or Google account; the ' +
+      'receipts member signs in with a password, a one-time code and Remember me',
   },
 ];
