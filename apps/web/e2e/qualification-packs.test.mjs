@@ -340,7 +340,9 @@ test(
         assert.deepEqual(await houseRuleProblems(page), [], `assigning at ${at}`);
         const beforeAssign = writes.length;
         await assign.getByRole('button', { name: 'Assign this pack' }).click();
-        await page.locator('[data-outcome="done"]', { hasText: 'Assigned' }).waitFor();
+        // Not `hasText: 'Assigned'`: that is a case-blind substring, and the approval's own notice
+        // ("People can now be assigned this pack") already holds it.
+        await page.locator('[data-outcome="done"]', { hasText: /^Assigned\./ }).waitFor();
         const sent = writes.slice(beforeAssign);
         assert.equal(sent.length, 1);
         assert.equal(sent[0].path, '/api/actions/assign_qualification');
