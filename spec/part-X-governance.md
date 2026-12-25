@@ -1139,6 +1139,24 @@ the `master_document` member budget the outline is refused and the document is r
 claim is immutable, so the placement could be kept with it once compiled. Bears on KF-SAS-RQ-201
 and RQ-267.
 
+**100.87 "Since you last read" misses writes that leave a record's row alone, and stays on one
+browser.** Opened 2026-12-24 (ADR 0045). A record is marked changed when its `updated_at` moved after
+the reader's cursor, or when the latest claim holds other content for it than the claim at the
+cursor; an act that writes only a side table (a verification, a relation) and is not yet compiled
+is not marked until a refresh compiles it. The cursor is a cookie, so another browser or device
+starts its own, and clearing cookies starts it again. "Left your view" counts what the claim at
+the cursor held that the reader cannot read now, which includes a record that was already
+unreadable at the cursor but still in that claim. Bears on KF-SAS-RQ-267.
+
+**100.88 A PDF of the master document is made in the API's own process tree.** Opened 2026-12-24
+(ADR 0045). pandoc and pdflatex run under `prlimit` (3 GiB address space, processor time to the
+deadline, 64 MiB per file), pandoc's heap is capped at 512 MiB, and the group is killed whole at
+60 s, at most one per person and two per API process; the unit's MemoryMax and TasksMax bound
+the rest. The address space is not the memory used: GHC's runtime reserves two-thirds of the
+limit for its heap at start, and under 1 GiB a render had 25 MiB left and failed now and then.
+A larger organization's document may need more than that heap or 60 s, and is then refused, not
+cut short; the Markdown download has no such limit. Bears on KF-SAS-RQ-267.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 

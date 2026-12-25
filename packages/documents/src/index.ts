@@ -70,6 +70,20 @@ export {
   type SubjectLink,
 } from './master-document-subjects.js';
 export {
+  isExportLinkBase,
+  markdownText,
+  MASTER_DOCUMENT_EXPORT_FORMATS,
+  MasterDocumentPdfRefused,
+  PdfRenderSlots,
+  pdfSafeMarkdown,
+  renderMasterDocumentMarkdown,
+  renderMasterDocumentPdf,
+  type MasterDocumentExportFormat,
+  type MasterDocumentExportOptions,
+  type MasterDocumentPdfFailure,
+  type MasterDocumentPdfOptions,
+} from './master-document-export.js';
+export {
   MASTER_DOCUMENT_FORMAT,
   type CatalogueSection,
   type CitationChange,

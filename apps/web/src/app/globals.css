@@ -908,6 +908,17 @@ pre {
   border-bottom: 1px solid var(--kf-rule);
 }
 
+.kf-md-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem var(--kf-space);
+}
+
+.kf-md-downloads {
+  margin: 0;
+}
+
 .kf-md-cite {
   padding: calc(var(--kf-space) * 0.5) 0;
   border-bottom: 1px solid var(--kf-rule);

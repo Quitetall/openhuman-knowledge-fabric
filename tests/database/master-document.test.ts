@@ -35,6 +35,10 @@ import {
  *   5. Above its member budget the outline is refused and the catalogue by kind is read instead.
  *   6. The permitted set's subtractions hold live: a record excluded from the reader, or under a
  *      retention hold, after compiling is not shown and is counted.
+ *   7. Since a cursor, a record created after it reads as new, one written after it as changed,
+ *      one granted after it as added, and one no longer readable only counts as left.
+ *   8. The whole document exports as Markdown and as PDF, the same reading as the page; above the
+ *      budget the export is refused (413), never cut short.
  */
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -62,6 +66,7 @@ interface Citation {
   updatedAt: string;
   checked: { verified: boolean };
   text: { label: string; value: string }[];
+  change: 'new' | 'changed' | 'added' | null;
 }
 interface Body {
   format: string;
@@ -69,6 +74,7 @@ interface Body {
   claim: { status: string };
   scope: { covers: number; readable: number; noLongerInScope: number; withheld: number };
   open: number;
+  since: { cursor: string; changed: number; added: number; left: number } | null;
   outline:
     | {
         status: 'ready';
@@ -526,6 +532,179 @@ describe('the permitted set’s subtractions, after compiling', () => {
     expect(catalogue.body.outline).toMatchObject({ status: 'over_budget' });
     expect(catalogue.raw).not.toContain(ids['requirement']);
     expect(catalogue.raw).not.toContain(ids['drawing']);
+  });
+});
+
+/** The database's own clock: the instants `created_at` and `updated_at` are written in. */
+async function now(): Promise<string> {
+  const row = await withTransaction(h.adminPool, (tx) =>
+    tx.one<{ at: Date }>('select clock_timestamp() as at'),
+  );
+  return new Date(row.at).toISOString();
+}
+
+function shown(body: Body): Citation[] {
+  return outlineOf(body).flatMap((s) => s.parts.flatMap((p) => p.items));
+}
+
+describe('since the reader last read', () => {
+  it('marks new, changed and added in place, and counts what left as one number', async () => {
+    await act('compile_master_record', [narrow.id], {}, narrow);
+    const cursor = await now();
+    const quiet = await read(narrow, `/master-document?since=${encodeURIComponent(cursor)}`);
+    expect(quiet.status).toBe(200);
+    expect(quiet.body.since).toEqual({ cursor, changed: 0, added: 0, left: 0 });
+    expect(shown(quiet.body).every((c) => c.change === null)).toBe(true);
+    expect(placeOf(quiet.body, ids['ncr']!)).toBeDefined();
+
+    // Written after the cursor: the work package's own row moves.
+    await withTransaction(h.adminPool, async (tx) => {
+      await bindContext(tx, f, f.reviewerId);
+      await tx.query(
+        `update core.object set title = title || ' (revised)', row_version = row_version + 1,
+                updated_at = clock_timestamp() where id = $1`,
+        [ids['package']],
+      );
+    });
+    // Granted after the cursor: a record older than it, new to this reader.
+    await act('grant_role_scope', [f.organizationId, ids['risk']!], {
+      role_id: 'x_md_narrow',
+      capability: 'read',
+    });
+    // Created after the cursor, and granted.
+    const fresh = await create('requirement', 'define_requirement', {
+      title: 'Seat hardness',
+      statement: 'The seat SHALL measure at least 40 HRC.',
+      requirement_kind: 'system',
+    });
+    await act('grant_role_scope', [f.organizationId, fresh], {
+      role_id: 'x_md_narrow',
+      capability: 'read',
+    });
+    // No longer readable: the nonconformity's grant is revoked.
+    const grants = await withTransaction(h.adminPool, (tx) =>
+      tx.query<{ id: string }>(
+        `select id from org.role_preset_grant where scope_object_id = $1 and retired_at is null`,
+        [ids['ncr']],
+      ),
+    );
+    await act('revoke_role_scope', [f.organizationId], { preset_grant_id: grants[0]!.id });
+    await act('compile_master_record', [narrow.id], {}, narrow);
+
+    const after = await read(narrow, `/master-document?since=${encodeURIComponent(cursor)}`);
+    expect(after.status).toBe(200);
+    const change = (id: string) => shown(after.body).find((c) => c.objectId === id)?.change;
+    expect(change(fresh)).toBe('new');
+    expect(change(ids['package']!)).toBe('changed');
+    expect(change(ids['risk']!)).toBe('added');
+    expect(change(ids['project']!)).toBeNull();
+    expect(after.body.since).toEqual({ cursor, changed: 2, added: 1, left: 1 });
+    expect(placeOf(after.body, ids['ncr']!)).toBeUndefined();
+    expect(after.raw).not.toContain(ids['ncr']);
+    // Without a cursor nothing is marked, and the same records are shown.
+    const plain = await read(narrow);
+    expect(plain.body.since).toBeNull();
+    expect(shown(plain.body).every((c) => c.change === null)).toBe(true);
+    expect(
+      shown(plain.body)
+        .map((c) => c.objectId)
+        .sort(),
+    ).toEqual(
+      shown(after.body)
+        .map((c) => c.objectId)
+        .sort(),
+    );
+  });
+
+  it('refuses a cursor that is not an instant, or is in the future', async () => {
+    const ahead = new Date(Date.now() + 60 * 60_000).toISOString();
+    for (const since of ['yesterday', '2026-12-20', '1999-01-01T00:00:00Z', ahead]) {
+      const response = await read(narrow, `/master-document?since=${encodeURIComponent(since)}`);
+      expect(response.status, since).toBe(400);
+    }
+  });
+});
+
+describe('the export', () => {
+  async function download(as: Person, url: string, projections?: ProjectionDefinitionSet) {
+    const server = await app(as, projections ?? loadProjectionDefinitions(ARTIFACT));
+    try {
+      const response = await server.inject({ method: 'GET', url });
+      return {
+        status: response.statusCode,
+        type: String(response.headers['content-type']),
+        disposition: String(response.headers['content-disposition']),
+        bytes: response.rawPayload,
+      };
+    } finally {
+      await server.close();
+    }
+  }
+
+  it('is the whole document as Markdown, every citation an absolute link, nothing unseen', async () => {
+    const page = await read(narrow);
+    const md = await download(
+      narrow,
+      '/master-document/export?format=markdown&base=https://kf.example',
+    );
+    expect(md.status).toBe(200);
+    expect(md.type).toBe('text/markdown; charset=utf-8');
+    expect(md.disposition).toMatch(
+      /^attachment; filename="master-document-\d{4}-\d{2}-\d{2}\.md"$/,
+    );
+    const text = md.bytes.toString('utf8');
+    expect(text.startsWith('# Master document — ')).toBe(true);
+    for (const citation of shown(page.body)) {
+      expect(text).toContain(`(https://kf.example/objects/${citation.objectId})`);
+    }
+    // The product this reader cannot read is named nowhere, nor the record no longer theirs.
+    expect(text).not.toContain('Servo valve SV-9');
+    expect(text).not.toContain(ids['product']);
+    expect(text).not.toContain(ids['ncr']);
+    // No id outside a link target. The harness names each fixture organization with its own id,
+    // to keep them apart (harness.ts), so that one name is the fixture's and is taken out first.
+    const words = text
+      .replace(/\]\([^)]*\)/g, ']')
+      .replaceAll(/OpenHuman Technologies LLC \([0-9a-f-]{36}\)/g, 'OpenHuman Technologies LLC');
+    expect(words).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+  });
+
+  it('is the same document as PDF', async () => {
+    const pdf = await download(
+      narrow,
+      '/master-document/export?format=pdf&base=https://kf.example',
+    );
+    expect(pdf.status).toBe(200);
+    expect(pdf.type).toBe('application/pdf');
+    expect(pdf.bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  }, 120_000);
+
+  it('refuses a claim above the budget, a link base that is not an origin, and other formats', async () => {
+    const set = loadProjectionDefinitions(ARTIFACT);
+    const small: ProjectionDefinitionSet = {
+      ...set,
+      byId: (id) => {
+        const d = set.byId(id);
+        return id === 'master_document' && d !== undefined
+          ? { ...d, budgets: { ...d.budgets, maxMembers: 2 } }
+          : d;
+      },
+    };
+    const base = 'base=https://kf.example';
+    expect(
+      (await download(wide, `/master-document/export?format=markdown&${base}`, small)).status,
+    ).toBe(413);
+    expect((await download(wide, `/master-document/export?format=pdf&${base}`, small)).status).toBe(
+      413,
+    );
+    for (const url of [
+      '/master-document/export?format=docx&base=https://kf.example',
+      '/master-document/export?format=markdown',
+      '/master-document/export?format=markdown&base=javascript:alert(1)',
+      '/master-document/export?format=markdown&base=https://kf.example/objects',
+    ]) {
+      expect((await download(wide, url)).status, url).toBe(400);
+    }
   });
 });
 

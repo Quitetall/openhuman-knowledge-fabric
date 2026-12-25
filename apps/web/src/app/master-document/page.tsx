@@ -17,6 +17,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 import {
   getMasterDocument,
@@ -29,11 +30,13 @@ import {
 } from '../../lib/api/master-document';
 import type { OverviewReading } from '../../lib/api/experience';
 import type { Verification } from '../../lib/api/verification';
+import { parseReadCursor, readCursorCookie } from '../../lib/read-cursor';
 import { webCaller } from '../../lib/session';
 import { formatDate, OverviewBody } from '../components/dashboard/panels';
 import { PendingButton } from '../components/pending-button';
-import { compileNow } from './actions';
+import { compileNow, markRead } from './actions';
 import { AutoCompile } from './auto-compile';
+import { StartReading } from './start-reading';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Master document' };
@@ -47,6 +50,16 @@ const OUTCOME: Readonly<Record<string, string>> = {
   compiled: 'Up to date: this is everything you can see, as it stands now.',
   unchanged: 'Nothing had changed since it was last put together.',
   refused: 'It couldn’t be put together just now. Sign in again and press Refresh.',
+};
+
+const EXPORTED: Readonly<Record<string, string>> = {
+  busy: 'A PDF of your master document is already being made. Try again shortly.',
+  too_large:
+    'This document is larger than can be exported whole. It is refused rather than cut short.',
+  not_compiled: 'There is nothing to download until the document has been put together.',
+  pdf_failed: 'The PDF could not be made. The Markdown download holds the same document.',
+  failed: 'The download could not be made. Try again shortly.',
+  format: 'That download format is not offered.',
 };
 
 const NEEDS: Readonly<Record<NonNullable<Citation['needs']>, string>> = {
@@ -443,6 +456,27 @@ function TitleBlock({ document }: { readonly document: MasterDocument }) {
           </div>
         </>
       ) : null}
+      {claim.status === 'compiled' ? (
+        <div>
+          <dt>Since you last read</dt>
+          {document.since === null ? (
+            <dd data-since="">First reading here: changes from now on will be marked</dd>
+          ) : (
+            <dd
+              data-since={document.since.cursor}
+              data-since-changed={document.since.changed}
+              data-since-added={document.since.added}
+              data-since-left={document.since.left}
+            >
+              <time dateTime={document.since.cursor}>{instant(document.since.cursor)}</time>:{' '}
+              {document.since.changed} changed, {document.since.added} added to your view
+              {document.since.left > 0
+                ? `, ${String(document.since.left)} no longer in it — counted, never named`
+                : ''}
+            </dd>
+          )}
+        </div>
+      ) : null}
       <div>
         <dt>Withheld</dt>
         <dd data-withheld={scope.withheld}>
@@ -490,7 +524,11 @@ export default async function MasterDocumentPage({
   const from = type === undefined ? undefined : one('from', /^\d{1,9}$/);
   const compiled = typeof query['compiled'] === 'string' ? OUTCOME[query['compiled']] : undefined;
   const caller = await webCaller('/master-document');
+  const cursor = parseReadCursor((await cookies()).get(readCursorCookie(caller))?.value);
+  const exported = typeof query['export'] === 'string' ? EXPORTED[query['export']] : undefined;
+  const read = query['read'] === '1';
   const document = await getMasterDocument(caller, {
+    ...(cursor === undefined ? {} : { since: cursor }),
     ...(paging ? { subject: subjectKey, part } : {}),
     ...(type === undefined ? {} : { type }),
     ...(after === undefined ? {} : { after }),
@@ -512,15 +550,54 @@ export default async function MasterDocumentPage({
             {compiled}
           </p>
         )}
+        {exported === undefined ? null : (
+          <p role="status" className="kf-notice" data-export-refused="">
+            {exported}
+          </p>
+        )}
+        {read ? (
+          <p role="status" className="kf-notice" data-marked-read="">
+            Marked as read. What changes from now on will be marked.
+          </p>
+        ) : null}
         {autoCompile ? (
           <AutoCompile idempotencyKey={key} />
         ) : (
           <>
             <TitleBlock document={document} />
-            <form action={compileNow} className="kf-inline-form kf-md-actions">
-              <input type="hidden" name="idempotencyKey" value={key} />
-              <PendingButton pendingLabel="Refreshing…">Refresh</PendingButton>
-            </form>
+            <div className="kf-md-actions">
+              <form action={compileNow} className="kf-inline-form">
+                <input type="hidden" name="idempotencyKey" value={key} />
+                <PendingButton pendingLabel="Refreshing…">Refresh</PendingButton>
+              </form>
+              {document.claim.status === 'compiled' ? (
+                <>
+                  <form action={markRead} className="kf-inline-form">
+                    <input type="hidden" name="asOf" value={document.asOf} />
+                    <PendingButton pendingLabel="Marking…">Mark as read</PendingButton>
+                  </form>
+                  {outline?.status === 'ready' ? (
+                    <p className="kf-md-downloads">
+                      Download:{' '}
+                      <a href="/master-document/export?format=pdf" data-download="pdf" download>
+                        PDF
+                      </a>{' '}
+                      ·{' '}
+                      <a
+                        href="/master-document/export?format=markdown"
+                        data-download="markdown"
+                        download
+                      >
+                        Markdown
+                      </a>
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+            {cursor === undefined && document.claim.status === 'compiled' ? (
+              <StartReading asOf={document.asOf} />
+            ) : null}
           </>
         )}
       </header>

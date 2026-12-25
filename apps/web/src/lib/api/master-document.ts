@@ -294,6 +294,8 @@ export interface MasterDocumentPage {
   readonly type?: string;
   readonly from?: string;
   readonly after?: string;
+  /** The reader's cursor: marks what changed since it (KF-ADR-0045 decision 6). */
+  readonly since?: string;
 }
 
 export function getMasterDocument(
@@ -311,6 +313,7 @@ export function getMasterDocument(
     query.set('limit', '50');
     if (page.from !== undefined) query.set('from', page.from);
   }
+  if (page.since !== undefined) query.set('since', page.since);
   const suffix = query.size === 0 ? '' : `?${query.toString()}`;
   return get(`/master-document${suffix}`, caller, parseMasterDocument);
 }
