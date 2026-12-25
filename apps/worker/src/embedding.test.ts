@@ -7,7 +7,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool } from '@kf/database';
 import type { RetrievalClient } from '@kf/retrieval';
-import { failureOf, startEmbeddingPump, type EmbeddingDrainResult } from './embedding.js';
+import {
+  checkEngineAtStartup,
+  failureOf,
+  startEmbeddingPump,
+  type EmbeddingDrainResult,
+} from './embedding.js';
 import { embeddingConcurrency } from './config.js';
 
 const result = (stoppedBy: EmbeddingDrainResult['stoppedBy']): EmbeddingDrainResult => ({
@@ -80,5 +85,33 @@ describe('the embedding pump schedule', () => {
         /KF_EMBEDDING_CONCURRENCY/,
       );
     }
+  });
+});
+
+describe('the worker’s startup check of the retrieval engine', () => {
+  const probing = (answer: unknown): RetrievalClient =>
+    ({ probe: () => Promise.resolve(answer) }) as unknown as RetrievalClient;
+
+  it('starts on an engine that answers with the vectors-only path', async () => {
+    expect(await checkEngineAtStartup(probing({ ok: true, hello: {} }))).toBe('ready');
+  });
+
+  it('starts, and waits, when the engine is not reachable yet (kf-vps-1 boot, 2026-12-25)', async () => {
+    const absent = {
+      status: 'unavailable',
+      reason: 'socket failed: connect ENOENT /run/lamu-retrieval/retrieval.sock',
+      rebuildBands: false,
+      reached: false,
+    };
+    expect(await checkEngineAtStartup(probing(absent))).toBe('not_reached');
+  });
+
+  it('refuses to start on an engine that answered and was refused', async () => {
+    const refused = {
+      status: 'unavailable',
+      reason: 'engine does not declare vectors_only_write',
+      rebuildBands: false,
+    };
+    await expect(checkEngineAtStartup(probing(refused))).rejects.toThrow(/vectors_only_write/);
   });
 });
