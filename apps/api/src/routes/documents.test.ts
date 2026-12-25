@@ -47,6 +47,8 @@ function databaseBoundary(
         const ids = (params?.[0] ?? []) as readonly string[];
         return { rows: ids.map((id) => ({ id, classification: 'internal' })) };
       }
+      // The read gate's subtractions (exclusions, holds): none here.
+      if (sql.includes('/* read-grant.subtractions */')) return { rows: [] };
       if (sql.includes('/* access-grants.coverage */')) {
         return {
           rows: [

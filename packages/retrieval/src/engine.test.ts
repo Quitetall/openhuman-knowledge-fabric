@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AccessCoverage, AccessGrantRef } from '@kf/authorization';
+import type { AccessGrantRef, ReadCoverage } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 import { RetrievalClient, type RetrievalOutcome } from './client.js';
 import { engineScope, SemanticRetrieval, type TransactionRunner } from './engine.js';
@@ -40,7 +40,12 @@ function visibleAt(clearance: string, objects: Record<string, string>): Tx {
 const coverage = (
   organizationWide: AccessGrantRef[],
   byObject: [string, AccessGrantRef[]][] = [],
-): AccessCoverage => ({ organizationWide, byObject: new Map(byObject) });
+  subtracted: string[] = [],
+): ReadCoverage => ({
+  organizationWide,
+  byObject: new Map(byObject),
+  subtracted: new Set(subtracted),
+});
 
 describe('the engine scope is the grant-capped ceiling plus the object grants', () => {
   it('caps the ceiling at the organization-wide grant, below the clearance', async () => {
@@ -49,7 +54,7 @@ describe('the engine scope is the grant-capped ceiling plus the object grants', 
       'restricted',
       coverage([grant('org', 'internal')]),
     );
-    expect(scope).toEqual({ ceiling: 'internal', allow: [] });
+    expect(scope).toEqual({ ceiling: 'internal', allow: [], deny: [] });
   });
 
   it('caps the ceiling at the clearance, below an unbounded grant', async () => {
@@ -80,7 +85,7 @@ describe('the engine scope is the grant-capped ceiling plus the object grants', 
         ],
       ),
     );
-    expect(scope).toEqual({ ceiling: 'none', allow: ['a', 'c'] });
+    expect(scope).toEqual({ ceiling: 'none', allow: ['a', 'c'], deny: [] });
   });
 
   it('does not allow an object whose grant ceiling is below its classification', async () => {
@@ -91,6 +96,26 @@ describe('the engine scope is the grant-capped ceiling plus the object grants', 
       coverage([], [['a', [grant('a', 'internal')]]]),
     );
     expect(scope.allow).toEqual([]);
+  });
+
+  it('denies what the one rule subtracts, and never allows it, whatever the grants say', async () => {
+    // `a` is granted on its own and `b` through the organization; both are subtracted (an
+    // exclusion of this reader, a hold). Neither may be scored: `a` leaves the allow list, and
+    // both are named in the deny list the engine applies on top of the band mask.
+    const tx = visibleAt('restricted', { a: 'internal', b: 'internal', c: 'internal' });
+    const scope = await engineScope(
+      tx,
+      'restricted',
+      coverage(
+        [grant('org', null)],
+        [
+          ['a', [grant('a', null)]],
+          ['c', [grant('c', null)]],
+        ],
+        ['b', 'a'],
+      ),
+    );
+    expect(scope).toEqual({ ceiling: 'restricted', allow: ['c'], deny: ['a', 'b'] });
   });
 });
 

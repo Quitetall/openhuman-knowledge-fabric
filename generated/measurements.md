@@ -12,13 +12,13 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 
 | Measure | Count | Derived from |
 | --- | ---: | --- |
-| migrations | 171 | files under `database/migrations/` |
+| migrations | 172 | files under `database/migrations/` |
 | forward-only migrations | 30 | migrations declaring `-- kf:forward-only <reason>` in their down-section |
 | schemas | 14 | distinct `create schema` names in migration up-sections |
 | tables created | 216 | in migration up-sections |
 | row-security policies | 566 | in migration up-sections |
 | triggers created | 246 | literal `create trigger` statements in migration up-sections |
-| security definer declarations | 248 | in migration up-sections; a function redefined is declared again |
+| security definer declarations | 249 | in migration up-sections; a function redefined is declared again |
 | views | 13 | distinct view names in migration up-sections |
 | indexes created | 127 | explicit `create index` statements in migration up-sections |
 | foreign-key references | 597 | `references` clauses in migration up-sections |
@@ -32,7 +32,7 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 | relation types | 42 | declared in `ontology/relation-types.yaml` |
 | decision records | 48 | atoms under `docs/decisions/atoms/` — 35 accepted, 11 proposed, 2 superseded |
 | architecture requirements | 210 | `REQ-` records in `SPEC.md` and `spec/` |
-| test files | 442 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
+| test files | 443 | `*.test.ts` under `tests/`, `apps/` and `packages/` |
 
 ## Runtime measurements, cited rather than derived
 
