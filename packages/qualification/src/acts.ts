@@ -627,7 +627,7 @@ async function latestRevision(
  * `approve_qualification_pack`: the draft revision, validated again against today's record, by
  * someone other than the person who drafted it. Approving judges the draft, so its drafter is
  * refused (KF-SAS-RQ-047) here, where the dispatcher's preflight also runs it, and again by the
- * database (`KF-QUAL-005`, 20261225013200).
+ * database (`KF-QUAL-005`, 20261225022923).
  */
 export const approvePackPrecondition: PreconditionCheck = async (tx, request, objects) => {
   const pack = target(objects, 'qualification_pack', 'approve_qualification_pack');

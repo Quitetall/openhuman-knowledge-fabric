@@ -972,7 +972,7 @@ records found in the reader's own search and referenced at the revision
 checks it with `@kf/qualification`'s own `validatePackDocument` against
 `GET /qualification/packs/drafting` before sending `draft_qualification_pack`, which the API
 validates again. `/qualification/packs` (in the navigation) lists the packs; a pack's page offers
-`approve_qualification_pack` to another person than its drafter (§24A, §100.94) and, once approved,
+`approve_qualification_pack` to another person than its drafter (§24A, §100.95) and, once approved,
 `assign_qualification`. `/qualification/<id>` offers `withdraw_qualification`,
 `supersede_qualification` and, for a pack that closes on acceptance, `accept_qualification`, each
 only where `GET /qualification/records/:id/gestures` offers it, which is the dispatcher's own
@@ -1225,8 +1225,19 @@ bearer, which is what Claude Code sends; Claude Desktop reaches the server throu
 (pinned `0.18.4`), which no test starts, and the Windows steps in `docs/agents/mcp.md` were
 checked against primary sources, not walked on a Windows PC.
 
-**100.94 A pack's approval is another person's; two consequences are the owner's.** Opened in
-`0.1.0-draft.9` (2026-12-24, `20261225013200`). ADR 0038 decision 3 makes approving a pack an
+**100.94 Three reads are not yet held to the one read rule.** Opened 2026-12-24. Since §18 every
+read surface subtracts a reader's exclusions and every hold, but three were left as they were. A
+pending proposal in Needs you still lists its target ids and payload after the person is excluded
+from a target or a target is held; the digest and push built from it already apply the rule, so
+the page and the e-mail disagree. The machine-learning run routes and the qualification pages
+read under row security alone, by their own models (ADR 0038 for qualification), and were not
+reviewed against the grant or the subtractions. And whether the retrieval engine honours the
+`deny` list is not proven against the engine itself: the API's re-check refuses a whole ranking
+that holds a subtracted id, so the failure is a search without its semantic half, never a
+disclosure. Bears on KF-SAS-RQ-039 and RQ-042.
+
+**100.95 A pack's approval is another person's; two consequences are the owner's.** Opened in
+`0.1.0-draft.9` (2026-12-24, `20261225022923`). ADR 0038 decision 3 makes approving a pack an
 institutional act, and decision 13 names the technical authority its approver "until the
 organization appoints otherwise".
 This specification reads KF-SAS-RQ-047 as covering it, as §100.56 read it for verifying one's own
@@ -1281,7 +1292,7 @@ answerable in one place. The dispatcher's thirteen codes are in §28. Beyond the
 | `KF-CHAT-001` to `KF-CHAT-004` | the in-app agent, on an answer: no answer from the model (`-001`); a citation of a record the turn was not given (`-002`); for an answer written on the reader's computer, a turn token forged, altered, expired, or prepared for another reader or context (`-003`), or already finished (`-004`) (ADR 0046, §24B) |
 | `KF-NOTIFY-001` to `KF-NOTIFY-004` | the database, on a notification preference or push destination: set by an agent for its person (`-001`), a preference written other than by `set_notification_preference` (`-002`), a destination written other than by `set_push_destination` (`-003`), or a destination that is not a sealed envelope, in every session (`-004`) (§100.57) |
 | `KF-QUAL-001` | the database, at the moment of an act whose type declares `requires_qualification`, after act-grant coverage, naming the requirement the actor lacks a current credit for (§24A) |
-| `KF-QUAL-002` to `KF-QUAL-050` | qualification's other rules (`20261007400000`, `@kf/qualification`): pack and record rows written only by their acts, gaps answered only for the bound actor, a requirement revision defined once, and pack rows retired or approved only by their acts (`-002` to `-004`); a pack revision approved by the person who drafted it (`-005`, `20261225013200`); a credit written only by its act, never by an agent, which also never accepts a record, on a record the creditor may read, against a requirement of the record's pack in force, by the authority it names, never of the creditor's own work or record, on evidence the creditor can see that is accepted work (`-010` to `-017`); a record closed while mandatory requirements lack current evidence, or accepted by someone who may not (`-020`, `-021`); a record assigned an unapproved pack or a non-member, and evidence submitted by anyone but the record's own person or their agent (`-030`, `-031`); an invitation written other than by the owner credential (`-040`); a pack document that does not validate (`-050`) |
+| `KF-QUAL-002` to `KF-QUAL-050` | qualification's other rules (`20261007400000`, `@kf/qualification`): pack and record rows written only by their acts, gaps answered only for the bound actor, a requirement revision defined once, and pack rows retired or approved only by their acts (`-002` to `-004`); a pack revision approved by the person who drafted it (`-005`, `20261225022923`); a credit written only by its act, never by an agent, which also never accepts a record, on a record the creditor may read, against a requirement of the record's pack in force, by the authority it names, never of the creditor's own work or record, on evidence the creditor can see that is accepted work (`-010` to `-017`); a record closed while mandatory requirements lack current evidence, or accepted by someone who may not (`-020`, `-021`); a record assigned an unapproved pack or a non-member, and evidence submitted by anyone but the record's own person or their agent (`-030`, `-031`); an invitation written other than by the owner credential (`-040`); a pack document that does not validate (`-050`) |
 
 ## 102. Digest and canonicalization conventions
 

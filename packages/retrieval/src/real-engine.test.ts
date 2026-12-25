@@ -282,6 +282,7 @@ describe.runIf(ENGINE_BIN !== '')('the retrieval client against the real engine'
             },
           ],
           byObject: new Map(),
+          subtracted: new Set(),
         },
         query: QUERY,
         k: 100,

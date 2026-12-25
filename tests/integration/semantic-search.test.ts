@@ -14,7 +14,7 @@ import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { coveringGrants, type AccessCoverage, type AccessGrantRef } from '@kf/authorization';
+import { reaches, type AccessGrantRef, type ReadCoverage } from '@kf/authorization';
 import { withTransaction, type Tx } from '@kf/database';
 import {
   RetrievalClient,
@@ -93,8 +93,12 @@ function objectGrant(id: string): AccessGrantRef {
 }
 
 /** The caller's grants: object grants on `ids`, nothing organization-wide. */
-function coverageOf(ids: readonly string[]): AccessCoverage {
-  return { organizationWide: [], byObject: new Map(ids.map((id) => [id, [objectGrant(id)]])) };
+function coverageOf(ids: readonly string[]): ReadCoverage {
+  return {
+    organizationWide: [],
+    byObject: new Map(ids.map((id) => [id, [objectGrant(id)]])),
+    subtracted: new Set(),
+  };
 }
 
 const run = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> =>
@@ -180,15 +184,14 @@ function stubEngine(ranked: (k: number) => string[]): Stub {
   return { path, searches };
 }
 
-function ranker(path: string, coverage: AccessCoverage): SemanticRanker {
+function ranker(path: string, coverage: ReadCoverage): SemanticRanker {
   const engine = new SemanticRetrieval(new RetrievalClient({ socketPath: path, timeoutMs: 1_000 }));
   return { rank: (runner, request) => engine.rank(runner, { ...request, coverage }) };
 }
 
-function grantsOf(coverage: AccessCoverage) {
+function grantsOf(coverage: ReadCoverage) {
   return {
-    reaches: (id: string, classification: string) =>
-      coveringGrants(coverage, id, classification).length > 0,
+    reaches: (id: string, classification: string) => reaches(coverage, { id, classification }),
   };
 }
 

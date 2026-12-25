@@ -75,6 +75,21 @@ answers, because the worker refuses to start against an engine it cannot reach. 
 also what gives both their new membership of `kf-retrieval`: a running process keeps the groups
 it started with.
 
+Records captured before the worker had an engine are indexed lexically and never queued for
+embedding: only an act committed while the engine is configured queues its records. Queue the
+ones that exist once, after the restart; the worker embeds them in the background, and the backlog
+shows when it is done (all zeros):
+
+```sh
+# sudo -u postgres psql -d kf -c 'select retrieval.enqueue_embedding(array(select id from core.object))'
+# sudo -u postgres psql -d kf -c 'select * from retrieval.embedding_backlog()'
+```
+
+On kf-vps-1 (2026-12-25) the five records then on the host were embedded within two minutes.
+Because the engine's key arrived before `kf-retrieval-credentials.path` was enabled, the engine
+was started once by hand (`systemctl start lamu-retrieval`); from the next boot the path unit
+starts it when the key arrives.
+
 `tests/deployment/provision-host.test.ts` ("--only retrieval") runs both modes on two fake hosts
 that already run the Fabric, with the same stand-ins: every retrieval path the full run makes,
 `--only retrieval` makes with the same type, mode and bytes; no other path appears, changes or

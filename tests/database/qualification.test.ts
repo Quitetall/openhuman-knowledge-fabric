@@ -169,7 +169,7 @@ async function draftAndApprove(document: PackDocument): Promise<string> {
     document: document as unknown as JsonValue,
   });
   const packId = String(drafted.receipt?.['packId']);
-  // Someone other than its drafter approves it (KF-SAS-RQ-047, 20261225013200).
+  // Someone other than its drafter approves it (KF-SAS-RQ-047, 20261225022923).
   await act(P.approver, 'approve_qualification_pack', [packId]);
   packIds[document.key] = packId;
   return packId;

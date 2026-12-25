@@ -208,7 +208,7 @@ beforeAll(async () => {
     document: pack(packKey) as unknown as JsonValue,
   });
   const packId = String(drafted.receipt?.['packId']);
-  // Approved by someone other than its drafter (KF-SAS-RQ-047, 20261225013200).
+  // Approved by someone other than its drafter (KF-SAS-RQ-047, 20261225022923).
   const approver = await enrol('Ada Approver', 'technical_authority');
   await act(approver, 'approve_qualification_pack', [packId], {});
   const assign = async (contactId: string, scope?: string) =>
