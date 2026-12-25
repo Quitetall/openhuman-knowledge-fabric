@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   FORMAT,
   MANIFEST,
@@ -40,7 +40,20 @@ export function verifyRuntime(root, expected) {
   return join(root, manifest.python);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Run as a program, also through the /opt/kf release link: node loads the entry module from its
+// real path, so import.meta.url names the release directory while argv[1] names the link.
+function invokedAsProgram() {
+  try {
+    return (
+      process.argv[1] !== undefined &&
+      realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (invokedAsProgram()) {
   try {
     if (process.argv.length !== 4) throw new Error('runtime_usage_invalid');
     verifyRuntime(...process.argv.slice(2));

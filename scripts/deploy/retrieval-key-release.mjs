@@ -273,7 +273,20 @@ export async function releaseConnection({
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === SELF) {
+// Run as a program, also through the /opt/kf release link: node loads the entry module from its
+// real path, so import.meta.url names the release directory while argv[1] names the link.
+function invokedAsProgram() {
+  try {
+    return (
+      process.argv[1] !== undefined &&
+      realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (invokedAsProgram()) {
   try {
     if (process.argv.length !== 3) refuse();
     await releaseConnection({
