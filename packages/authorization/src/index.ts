@@ -121,7 +121,10 @@ export {
   readCoverage,
   readGranted,
   readGrantedSubset,
+  readPermittedSubtractions,
+  notSubtractedSql,
   type Classified,
+  type ReadCoverage,
   type ReadIdentity,
 } from './read-grant.js';
 export {

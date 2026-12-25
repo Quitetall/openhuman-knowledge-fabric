@@ -1217,7 +1217,18 @@ bearer, which is what Claude Code sends; Claude Desktop reaches the server throu
 (pinned `0.18.4`), which no test starts, and the Windows steps in `docs/agents/mcp.md` were
 checked against primary sources, not walked on a Windows PC.
 
-**100.94 What the author's read grant does not cover.** Opened 2026-12-24 (REQ-280, REQ-281).
+**100.94 Three reads are not yet held to the one read rule.** Opened 2026-12-24. Since §18 every
+read surface subtracts a reader's exclusions and every hold, but three were left as they were. A
+pending proposal in Needs you still lists its target ids and payload after the person is excluded
+from a target or a target is held; the digest and push built from it already apply the rule, so
+the page and the e-mail disagree. The machine-learning run routes and the qualification pages
+read under row security alone, by their own models (ADR 0038 for qualification), and were not
+reviewed against the grant or the subtractions. And whether the retrieval engine honours the
+`deny` list is not proven against the engine itself: the API's re-check refuses a whole ranking
+that holds a subtracted id, so the failure is a search without its semantic half, never a
+disclosure. Bears on KF-SAS-RQ-039 and RQ-042.
+
+**100.95 What the author's read grant does not cover.** Opened 2026-12-24 (REQ-280, REQ-281).
 It is made only on observations and artifacts. Every other record a person adds is read by them
 through their reach or `grant_access`, as before: most are made by acts that need act authority on
 the work, whose holders usually read it already, and some gather other records (a composition, a

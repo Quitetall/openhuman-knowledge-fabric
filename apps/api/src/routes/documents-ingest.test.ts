@@ -504,6 +504,8 @@ function lookupPool(found: { granted: boolean } | undefined): { pool: Pool; aske
     if (sql.includes('read-grant.classifications')) {
       return { rows: [{ id: EXISTING, classification: 'internal' }] };
     }
+    // The read gate's subtractions (exclusions, holds): none here.
+    if (sql.includes('read-grant.subtractions')) return { rows: [] };
     if (sql.includes('access-grants.coverage')) {
       return {
         rows:

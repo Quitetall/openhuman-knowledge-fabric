@@ -19,7 +19,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { coveringGrants, type AccessCoverage } from '@kf/authorization';
+import { reaches, type ReadCoverage } from '@kf/authorization';
 import type { Tx } from '@kf/database';
 
 /** The four bands, lowest first. The order is the rank order and is relied upon. */
@@ -192,8 +192,9 @@ export async function buildBandBitmaps(
  * The mask for one caller, over one index.
  *
  * A slot is scorable when the caller's ceiling reaches its band AND a live grant reaches the
- * record. The ceiling alone is not sufficient: access is a grant on every read (ADR 0016,
- * ADR 0027), and a person cleared to a level still reads only what a grant reaches.
+ * record AND the record is not subtracted from the caller (an exclusion, a hold). The ceiling
+ * alone is not sufficient: access is a grant on every read (ADR 0016, ADR 0027), and a person
+ * cleared to a level still reads only what the one rule admits (`reaches`).
  *
  * The returned mask is exactly `slotCount` long. It is never longer — a mask longer than the
  * index is refused by the engine, correctly, because it cannot be a stale bitmap and can only be
@@ -201,7 +202,7 @@ export async function buildBandBitmaps(
  */
 export function maskFor(
   bitmaps: BandBitmaps,
-  coverage: AccessCoverage,
+  coverage: ReadCoverage,
   ceiling: Band,
   slots: SlotMap,
 ): Uint8Array {
@@ -221,7 +222,7 @@ export function maskFor(
     if (band === undefined) continue; // Above the ceiling, or in no band this build knows.
     const objectId = slots.objectIds[slot];
     if (objectId === undefined) continue;
-    if (coveringGrants(coverage, objectId, band).length > 0) mask[slot] = 1;
+    if (reaches(coverage, { id: objectId, classification: band })) mask[slot] = 1;
   }
 
   return mask;

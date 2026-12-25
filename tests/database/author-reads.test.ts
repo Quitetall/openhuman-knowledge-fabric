@@ -46,7 +46,14 @@ import type { Caller } from '../../apps/api/src/routes/actions/contracts.js';
 import { registerCaptureRoutes } from '../../apps/api/src/routes/capture.js';
 import { registerExperienceRoutes } from '../../apps/api/src/routes/experience.js';
 import { registerSearchRoutes } from '../../apps/api/src/routes/search.js';
-import { bindReader, seedFixtures, startHarness, type Fixtures, type Harness } from './harness.js';
+import {
+  bindContext,
+  bindReader,
+  seedFixtures,
+  startHarness,
+  type Fixtures,
+  type Harness,
+} from './harness.js';
 import { enrolPerson } from './people.js';
 
 const PROJECTIONS = join(
@@ -454,6 +461,85 @@ describe('the grant is revocable like any grant', () => {
     expect(audited.events!.map((event) => event.digest)).toContain(
       await auditDigestOf(revoked.actionId),
     );
+  });
+});
+
+describe('the author’s grant is subtracted like any other grant (§18, the one read rule)', () => {
+  const REASON = 'author-reads suite: a subtraction applies to the author grant too';
+
+  /** What the author reads of `id` through each surface the gap was about. */
+  async function readsThroughEverySurface(id: string, word: string) {
+    return {
+      gate: await reads(author, id),
+      history: (await history(author, id)).status,
+      search: (await search(author, word)).ids.includes(id),
+      master: (await masterDocumentObservations(author)).includes(id),
+    };
+  }
+
+  it('an exclusion of the author, or a hold on the record, takes their read away until released', async () => {
+    const excludedWord = 'bobinehuitexclue';
+    const heldWord = 'bobineneufretenue';
+    const excluded = (await capture(author, `Poste 4 ${excludedWord}: écart de sertissage`)).body[
+      'observationId'
+    ] as string;
+    const held = (await capture(author, `Poste 5 ${heldWord}: écart de sertissage`)).body[
+      'observationId'
+    ] as string;
+    for (const id of [excluded, held]) {
+      await indexed(id);
+      expect(await grantsOn(id)).toHaveLength(1);
+    }
+    const readable = { gate: true, history: 200, search: true, master: true };
+    expect(await readsThroughEverySurface(excluded, excludedWord)).toEqual(readable);
+    expect(await readsThroughEverySurface(held, heldWord)).toEqual(readable);
+
+    await withTransaction(h.adminPool, async (tx) => {
+      await bindContext(tx, f, f.reviewerId);
+      await tx.query(
+        `insert into content.person_entitlement_exclusion
+           (subject_id, organization_id, object_id, reason_class, reason, authorizer,
+            created_by_action)
+         values ($1, $2, $3, 'exclusion', $4, $5, $6)`,
+        [author.personId, f.organizationId, excluded, REASON, f.reviewerId, f.clearanceActionId],
+      );
+      await tx.query(
+        `insert into core.retention_hold (object_id, reason, placed_by) values ($1, $2, $3)`,
+        [held, REASON, f.reviewerId],
+      );
+    });
+    // The grant is still there and live: the one rule subtracts it, not a rule of its own.
+    for (const id of [excluded, held]) {
+      expect((await grantsOn(id)).map((g) => [g.valid_to, g.revoked_at])).toEqual([[null, null]]);
+    }
+    const unreadable = { gate: false, history: 404, search: false, master: false };
+    expect(await readsThroughEverySurface(excluded, excludedWord)).toEqual(unreadable);
+    expect(await readsThroughEverySurface(held, heldWord)).toEqual(unreadable);
+    const explained = await withTransaction(h.pool, async (tx) => {
+      await bindReader(tx, f, f.reviewerId);
+      return explainAccess(tx, {
+        personId: author.personId,
+        organizationId: f.organizationId,
+        objectId: excluded,
+      });
+    });
+    expect(explained.decision).not.toBe('visible');
+
+    await withTransaction(h.adminPool, async (tx) => {
+      await bindContext(tx, f, f.reviewerId);
+      await tx.query(
+        `update content.person_entitlement_exclusion
+            set released_at = now(), released_by_action = $2
+          where object_id = $1 and released_at is null`,
+        [excluded, f.clearanceActionId],
+      );
+      await tx.query(
+        'update core.retention_hold set released_at = now() where object_id = $1 and released_at is null',
+        [held],
+      );
+    });
+    expect(await readsThroughEverySurface(excluded, excludedWord)).toEqual(readable);
+    expect(await readsThroughEverySurface(held, heldWord)).toEqual(readable);
   });
 });
 

@@ -62,6 +62,8 @@ function fakeTx(classifications: Record<string, string>, ceiling: string | null)
           },
         ];
       }
+      // The one read rule's subtractions (§18): nothing excludes this author or holds a record.
+      if (sql.includes('read-grant.subtractions')) return [];
       throw new Error(`unexpected query(): ${sql}`);
     },
     async one(sql: string, params: unknown[]) {

@@ -181,6 +181,25 @@ security admits it *and* a live grant reaches it. The consequence is deliberate 
 for: a person with a valid clearance and no role has an **empty** corpus. Clearance says how
 high; a grant says over what.
 
+**Every read surface applies one rule, subtractions included.** From the permitted set ADR 0016
+subtracts two things whatever the grants say: the person's own unreleased entitlement exclusions
+(`content.person_entitlement_exclusion`) and every unreleased retention hold (`core.retention_hold`).
+A held record is withheld from reading everywhere, not only from the master record and exports:
+the explanation walks both steps (§19), and a surface that read a held record would disagree with
+it. Row-level security applies neither, so the application applies both, from one definition
+(`@kf/authorization`'s `readPermittedSubtractions`, carried in the coverage `readCoverage` returns
+and asked by `reaches`, `readGranted` and `readGrantedSubset`). Every surface that returns a
+record's content, title, identifier, a count of records or a citation asks it: the record and its
+history, search (lexical, semantic and the agent's re-check, whose engine is also sent the
+subtracted ids to deny), the dashboard's lists and totals, work lists and their counts, Needs you
+and the digest and push built from it (`core.notification_person_reads`), the master document's
+live re-read, the identifier receipt, the context source and the in-app agent's tools. A query that
+filters in SQL subtracts in the query and checks each row again. Where a surface counts what it
+withholds (search's `withheldCount`, the master document's no-longer-in-scope count), a subtracted
+record is counted there as withheld, never named, and nothing says which subtraction applied. Until
+2026-12-24 only the master record and the master document, the overview and the explanation
+subtracted; §100.94 records what is still open.
+
 The three legacy tables could not become views. `org.role_assignment` is itself a `core.object`
 and a foreign-key target from `ml.*`, so it stays a table and projects into the view.
 
@@ -215,13 +234,15 @@ classification. The grant goes
 to the act's actor and nobody else; it is `read` and never `act`; it is capped at the record's
 classification and open-ended; and its reason says the author reads what they added. It is a row in
 `org.access_grant` granted by the creating act, so it is on the audit chain with that act, the
-record's history shows the act, and `revoke_access` revokes it like any grant. Every reader sees it
-through `org.effective_access_grant` as it sees any direct grant: the read gate, search and its
-withheld count, the master document, Ask, the dashboard and the explanation, with no rule of their
-own. The dispatcher writes it once, for every act, over the records the act's materializer created
+record's history shows the act, and `revoke_access` revokes it like any grant. It is an input to
+the one read rule above, not a second path beside it: every reader sees it through
+`org.effective_access_grant` as it sees any direct grant (the read gate, search and its withheld
+count, the master document, Ask, the dashboard and the explanation), and the rule's subtractions
+apply to it as to any grant, so an unreleased exclusion of the author from the record, or a hold on
+it, withholds it from its author too until it is released. The dispatcher writes it once, for every act, over the records the act's materializer created
 (`createdRecords`, composed in `@kf/orchestrator`), so a create path added later is covered without
 being wired. `tests/conformance/create-act-coverage.test.ts` names the two acts whose records their
-effect creates, which it does not cover (§100.94).
+effect creates, which it does not cover (§100.95).
 
 The grant is made only on what holds nothing but its author's own content: a note, a photo, a file
 (`AUTHOR_READ_TYPES`). A record that gathers other records — a document composition renders its
@@ -246,7 +267,7 @@ in words, before anything is recorded: `classification_not_granted` (403), "A re
 internal is above what you may read (public), so it was not added." The record is refused rather
 than classified down, for the reason above.
 
-The database checks the shape of every grant an act records (`20261224233000`). `grant_access`
+The database checks the shape of every grant an act records (`20261225022040`). `grant_access`
 makes any grant on its targets, its authority decided on the ledger row (§20). `create_work_list`
 makes its creator's read and act on the list it created (KF-ADR-0044). Any other act makes only its
 actor's read on an observation or artifact it created, capped at that record's classification.

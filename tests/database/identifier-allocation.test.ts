@@ -30,7 +30,8 @@ import {
  *   5. Concurrency: two transactions allocating at once get two distinct identifiers.
  *   6. A type whose namespace this instance has not allocated is refused by name.
  *   7. `GET /identifiers/:id` serves the receipt and answers _not found_ for an identifier
- *      of the right shape that was never allocated.
+ *      of the right shape that was never allocated — and for one whose record its caller may
+ *      not read by the one rule (SAS §19): excluded from them, or under a hold.
  */
 
 let harness: Harness;
@@ -338,6 +339,66 @@ describe('R6 allocation', () => {
       expect(never.statusCode).toBe(404);
       const malformed = await app.inject({ method: 'GET', url: '/identifiers/not-an-id' });
       expect(malformed.statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers not found for a record its caller is excluded from, or that is held', async () => {
+    const excluded = await newDocument('Receipt of an excluded record');
+    const held = await newDocument('Receipt of a held record');
+    const readable = await newDocument('Receipt of a readable record');
+    const idOf = async (document: string) =>
+      ((await allocate(document)).receipt as Record<string, unknown>)['enterprise_id'] as string;
+    const [excludedId, heldId, readableId] = [
+      await idOf(excluded),
+      await idOf(held),
+      await idOf(readable),
+    ];
+    const app = Fastify({ logger: false });
+    // The performer: an organization-wide grant through their role, cleared to restricted.
+    await registerIdentifierRoutes(app, {
+      pool: harness.pool,
+      identify: async () => ({
+        actorId: fixtures.performerId,
+        actingRoleId: fixtures.performerRoleId,
+        organizationId: fixtures.organizationId,
+        maxClassification: 'restricted',
+        authentication: { authenticatedAt: undefined, assuranceLevel: undefined, methods: [] },
+      }),
+    });
+    await app.ready();
+    const status = async (id: string) =>
+      (await app.inject({ method: 'GET', url: `/identifiers/${id}` })).statusCode;
+    try {
+      for (const id of [excludedId, heldId, readableId]) expect(await status(id), id).toBe(200);
+      await withTransaction(harness.adminPool, async (tx) => {
+        await bindContext(tx, fixtures, fixtures.reviewerId);
+        await tx.query(
+          `insert into content.person_entitlement_exclusion
+             (subject_id, organization_id, object_id, reason_class, reason, authorizer,
+              created_by_action)
+           values ($1, $2, $3, 'exclusion', 'identifier suite', $4, $5)`,
+          [
+            fixtures.performerId,
+            fixtures.organizationId,
+            excluded,
+            fixtures.reviewerId,
+            fixtures.clearanceActionId,
+          ],
+        );
+        await tx.query(
+          `insert into core.retention_hold (object_id, reason, placed_by)
+           values ($1, 'identifier suite', $2)`,
+          [held, fixtures.reviewerId],
+        );
+      });
+      // The same answer as an identifier never allocated: the record's existence is not said.
+      const excludedAnswer = await app.inject({ method: 'GET', url: `/identifiers/${excludedId}` });
+      expect(excludedAnswer.statusCode).toBe(404);
+      expect(excludedAnswer.body).not.toContain(excluded);
+      expect(await status(heldId)).toBe(404);
+      expect(await status(readableId)).toBe(200);
     } finally {
       await app.close();
     }
