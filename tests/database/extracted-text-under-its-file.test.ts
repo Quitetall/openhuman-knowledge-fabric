@@ -32,7 +32,9 @@ import { bindReader, seedFixtures, startHarness, type Fixtures, type Harness } f
  *   2. search: a text matching without its PDF is labelled "Text of <the PDF's title>";
  *   3. Home (Recent record) lists the PDF and not its text;
  *   4. the master document's section lists the PDF and not its text, and does not count the text
- *      as no longer in scope.
+ *      as no longer in scope;
+ *   5. the Roles page names a role's scope as search names it: a PDF without its path, a text
+ *      after its PDF.
  *
  * Not covered here: a text whose source the reader may not read (titled from its own title; the
  * pure case is in apps/api/src/routes/record-titles.test.ts), and the web's rendering.
@@ -273,5 +275,41 @@ describe('an extracted text is shown under its file, and titles are words', () =
     expect(ids).not.toContain(textB);
     expect(body.scope.noLongerInScope).toBe(0);
     expect(items.find((item) => item.objectId === pdfB)?.extractedText?.objectId).toBe(textB);
+  });
+
+  // Last: it gives a role a preset, which nothing above reads.
+  it('Roles: a role’s scope is named as search names it, so a record picked by title is listed by it', async () => {
+    for (const scope of [pdfB, textA]) {
+      const granted = await dispatcher()({
+        actionType: 'grant_role_scope',
+        actorId: f.reviewerId,
+        actingRoleId: f.reviewerRoleId,
+        targetIds: [f.organizationId, scope],
+        organizationId: f.organizationId,
+        maxClassification: 'restricted',
+        idempotencyKey: `grant-${randomUUID()}`,
+        reason: 'extracted-text suite: a role reads one record',
+        payload: { role_id: 'reviewer', capability: 'read' },
+      });
+      expect(granted.status).toBe('applied');
+    }
+    const response = await experience.inject({ method: 'GET', url: '/roles' });
+    expect(response.statusCode).toBe(200);
+    const roles = (
+      response.json() as {
+        roles: {
+          roleId: string;
+          templates: { scopeObjectId: string; scopeTitle: string | null }[];
+        }[];
+      }
+    ).roles;
+    const titles = new Map(
+      roles
+        .find((role) => role.roleId === 'reviewer')!
+        .templates.map((template) => [template.scopeObjectId, template.scopeTitle]),
+    );
+    // The PDF without its path, and the text after its PDF: what search showed for each.
+    expect(titles.get(pdfB)).toBe('Certificat matière — US');
+    expect(titles.get(textA)).toBe('Text of Electropulse carbon trust — UK');
   });
 });

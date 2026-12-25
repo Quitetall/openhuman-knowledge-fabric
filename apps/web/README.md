@@ -193,8 +193,10 @@ they need nothing running: `browser` (sign-in, context, documents, ML, Ask), `ex
 `gestures-capture`, `joining` (Start Here, its evidence picked from a search), `master-document`,
 `notifications` (the settings page, its test push and its words), `pages` (the pages held to the
 owner's rule, and Install the app with the Home Screen metadata), `people` (roles and invitations
-in words), `qualification-packs` (the pack list and review, approve and assign), `reader-model` (Ask on the reader's own computer, against a stand-in model on
-`127.0.0.1`) and `work-items`. `house-rule` needs no build: it plants every offence
+in words), `qualification-packs` (the pack list and review, approve and assign), `reader-model`
+(Ask on the reader's own computer, against a stand-in model on `127.0.0.1`), `role-presets`
+(changing what a role grants, offered only where the API's preflight allows it) and `work-items`.
+`house-rule` needs no build: it plants every offence
 `e2e/house-rule.mjs` refuses (a raw id, a digest, a snake_case code, an error, JSON, sideways
 scroll) and requires each to be reported. Build the workspace packages they import once, then run
 them all or one:
@@ -227,6 +229,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `done-when-live`       | `KF_DONE_WHEN_LIVE=1`       | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                               |
 | `master-document-live` | `KF_MASTER_DOCUMENT_LIVE=1` | the Véracier sample loaded; it files one work list and item as the CEO                                         |
 | `qualification-live`   | `KF_QUALIFICATION_LIVE=1`   | the Véracier sample loaded: a pack drafted, approved by another person, assigned and qualified from Start Here |
+| `role-presets-live`    | `KF_ROLE_PRESETS_LIVE=1`    | the Véracier sample loaded; as the CEO it gives one role a record and takes it away again                      |
 
 `done-when-live` also connects a phone on the notification settings page, and the test push it sends
 must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`
@@ -290,8 +293,8 @@ set, and `browser · live stack` brings up the multi stack on the runner, fetche
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
 `experience-live`, `multi-org-live`, `hosted-mcp-live` (the stack under `KF_STACK_MCP=1`),
 `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `reader-model-live`, `capture-pdf-live`,
-`add-folder-live`, `record-media-live` and `record-verify-live`, then `master-document-live` in a
-run of its own, since it writes; on failure it uploads the stack's logs as the
+`add-folder-live`, `record-media-live` and `record-verify-live`, then `master-document-live` and
+`role-presets-live` in a run of their own, since they write; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does

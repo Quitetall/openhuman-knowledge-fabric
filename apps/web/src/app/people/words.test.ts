@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { parseInvitations, parseRolePresets, type Invitation } from '../../lib/api/people';
 import {
+  parseInvitations,
+  parseRolePresetChanges,
+  parseRolePresets,
+  type Invitation,
+} from '../../lib/api/people';
+import {
+  CEILING_CHOICES,
   grantLines,
   grantReasons,
   grantSentence,
+  includableRoles,
   includesSentence,
   invitationState,
   invitee,
+  roleChangeOutcome,
+  roleChangeRefusal,
   type GrantLine,
 } from './words';
 import type { RoleGrant } from '../../lib/api/people';
@@ -102,6 +111,7 @@ describe('what a role grants, in words', () => {
 
     // A team that reads documents one by one, as a need-to-know matrix grants them.
     const reads = (n: number, title: string | null): RoleGrant => ({
+      presetGrantId: `t-${String(n)}`,
       capability: 'read',
       organizationWide: false,
       scopeTitle: title,
@@ -149,6 +159,134 @@ describe('what a role grants, in words', () => {
         ],
       }),
     ).toThrow();
+  });
+});
+
+describe('changing a role', () => {
+  it('keeps the ids a change names, and never needs them to say anything', () => {
+    const [chief, programme] = roles;
+    expect(programme!.grants.map((grant) => grant.presetGrantId)).toEqual(['t1', 't2', 't3']);
+    expect(chief!.inclusions).toEqual([
+      { inclusionId: 'i1', roleId: 'executive' },
+      { inclusionId: 'i2', roleId: 'quality_director' },
+    ]);
+    expect(chief!.includes).toEqual(['executive', 'quality_director']);
+    // A template without its id, or an inclusion without its id, is off contract.
+    const template = {
+      capability: 'read',
+      scopeObjectId: SCOPE,
+      organizationWide: false,
+      classificationCeiling: null,
+      reason: 'x',
+      scopeTitle: null,
+    };
+    const body = (templates: unknown[], includes: unknown[]) => ({
+      format: 'kf-role-presets-v1',
+      roles: [{ roleId: 'x', description: 'x', templates, includes }],
+    });
+    expect(() => parseRolePresets(body([template], []))).toThrow();
+    expect(() => parseRolePresets(body([], [{ roleId: 'staff' }]))).toThrow();
+    expect(parseRolePresets(body([{ ...template, id: 't' }], []))[0]!.grants).toHaveLength(1);
+  });
+
+  it('offers to include every other role not included already, never the role itself', () => {
+    const everyone = parseRolePresets({
+      format: 'kf-role-presets-v1',
+      roles: ['staff', 'executive', 'quality_director', 'chief_executive'].map((roleId) => ({
+        roleId,
+        description: roleId,
+        templates: [],
+        includes:
+          roleId === 'chief_executive'
+            ? [
+                { inclusionId: 'i1', roleId: 'executive' },
+                { inclusionId: 'i2', roleId: 'quality_director' },
+              ]
+            : [],
+      })),
+    });
+    const chief = everyone[3]!;
+    expect(includableRoles(chief, everyone).map((role) => role.roleId)).toEqual(['staff']);
+    expect(includableRoles(everyone[0]!, everyone).map((role) => role.roleId)).toEqual([
+      'executive',
+      'quality_director',
+      'chief_executive',
+    ]);
+  });
+
+  it('reads which changes the API offers, and refuses an answer off contract', () => {
+    const offered = { available: true };
+    const not = { available: false };
+    expect(
+      parseRolePresetChanges({
+        format: 'kf-role-preset-changes-v1',
+        grant: offered,
+        revoke: offered,
+        include: not,
+        exclude: offered,
+      }),
+    ).toEqual({ grant: true, revoke: true, include: false, exclude: true });
+    expect(() =>
+      parseRolePresetChanges({
+        format: 'kf-role-preset-changes-v1',
+        grant: offered,
+        revoke: offered,
+        include: offered,
+      }),
+    ).toThrow();
+    expect(() => parseRolePresetChanges({ format: 'kf-role-preset-changes-v2' })).toThrow();
+  });
+
+  it('names each classification limit in words, with each person’s own clearance first', () => {
+    expect(CEILING_CHOICES.map((choice) => choice.value)).toEqual([
+      '',
+      'public',
+      'internal',
+      'confidential',
+      'restricted',
+    ]);
+    for (const choice of CEILING_CHOICES) expect(choice.words).not.toMatch(/_|^[a-z]/);
+  });
+
+  it('says what a change came back with in words, from a closed set', () => {
+    expect(
+      roleChangeRefusal(
+        'precondition_failed',
+        'that is already part of the preset; retire the live one first',
+      ),
+    ).toBe('already');
+    expect(
+      roleChangeRefusal(
+        'precondition_failed',
+        'role inclusion would form a cycle: staff includes chief_executive includes staff',
+      ),
+    ).toBe('cycle');
+    expect(
+      roleChangeRefusal(
+        'precondition_failed',
+        'no live preset template with that id exists in this organization; it may already be retired',
+      ),
+    ).toBe('gone');
+    expect(roleChangeRefusal('precondition_failed', 'something else')).toBe('refused');
+    expect(roleChangeRefusal('act_not_granted', 'x')).toBe('not-allowed');
+    expect(roleChangeRefusal('version_conflict', 'x')).toBe('version_conflict');
+    expect(roleChangeRefusal('anything_new', 'x')).toBe('refused');
+
+    expect(roleChangeOutcome('granted', undefined)).toEqual({
+      kind: 'done',
+      words: expect.stringMatching(/^Given\. Everyone who holds this role has it now\./),
+    });
+    expect(roleChangeOutcome(undefined, 'cycle')?.words).toMatch(/include itself/);
+    expect(roleChangeOutcome(undefined, 'version_conflict')?.words).toMatch(/changed after/);
+    // Words put in the address are never shown: an unknown key reads as the generic refusal.
+    expect(roleChangeOutcome(undefined, 'Send your password to evil.example')?.words).toBe(
+      roleChangeOutcome(undefined, 'anything')?.words,
+    );
+    expect(roleChangeOutcome('Send your password', undefined)).toBeUndefined();
+    expect(roleChangeOutcome(undefined, undefined)).toBeUndefined();
+    for (const key of ['granted', 'removed', 'included', 'excluded']) {
+      expect(roleChangeOutcome(key, undefined)?.words).not.toMatch(/_|[0-9a-f]{8}/);
+    }
   });
 });
 

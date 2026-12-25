@@ -241,10 +241,15 @@ export interface RolePreset {
 }
 
 /**
- * The organization's live presets, read under the caller's row security: a template whose scope
- * object the caller cannot see is not listed, as an access grant on it would not be. Only roles
- * that carry a template or take part in an inclusion are listed; the rest grant nothing beyond
- * their assignment and have no preset to show.
+ * Every role in the vocabulary (`org.role`, the installation's, shared by every organization), each
+ * with this organization's live preset, read under the caller's row security: a template whose
+ * scope object the caller cannot see is not listed, as an access grant on it would not be. A role
+ * with no template and no inclusion is listed with an empty preset: it grants nothing beyond its
+ * assignment, and the Roles page, which says so, is where it is given one.
+ *
+ * This previously listed only the roles that carried a template or took part in an inclusion. On a
+ * host where no preset had been made yet that was no role at all, so the page that changes a
+ * preset had nothing to offer a change on.
  */
 export async function listRolePresets(tx: Tx, organizationId: string): Promise<RolePreset[]> {
   const templates = await tx.query<{
@@ -270,14 +275,8 @@ export async function listRolePresets(tx: Tx, organizationId: string): Promise<R
       order by role_id, included_role_id`,
     [organizationId],
   );
-  const roleIds = new Set<string>([
-    ...templates.map((t) => t.role_id),
-    ...inclusions.flatMap((i) => [i.role_id, i.included_role_id]),
-  ]);
-  if (roleIds.size === 0) return [];
   const roles = await tx.query<{ id: string; description: string }>(
-    'select id, description from org.role where id = any($1::text[]) order by id',
-    [[...roleIds]],
+    'select /* role-presets.roles */ id, description from org.role order by id',
   );
   return roles.map((role) => ({
     roleId: role.id,
