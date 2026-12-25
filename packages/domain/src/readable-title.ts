@@ -133,6 +133,14 @@ export function readableTitle(sources: TitleSources): string {
   );
 }
 
+/**
+ * A role assignment recorded before titles were words names its role by its code:
+ * `system_administrator assignment (founding)`. Shown with the code in words, as the organization
+ * overview already did (organization-overview.ts); the master document, search and every list of
+ * records showed the code (kf-vps-1 receipts, 2026-12-25).
+ */
+const CODED_ASSIGNMENT_TITLE = /^([a-z][a-z0-9]*(?:_[a-z0-9]+)*)( assignment\b.*)$/s;
+
 /** Separators a stored title joins its parts with: ` — `, ` – `, ` · `, ` | `. */
 const SEGMENT_SEPARATOR = /(\s+[—–·|]\s+)/;
 
@@ -145,6 +153,11 @@ const SEGMENT_SEPARATOR = /(\s+[—–·|]\s+)/;
  *   `Notes on the a/b test`                                   →  unchanged
  */
 export function displayTitle(stored: string): string {
+  const coded = CODED_ASSIGNMENT_TITLE.exec(stored);
+  if (coded !== null) {
+    const words = coded[1]!.replaceAll('_', ' ');
+    return `${words[0]!.toUpperCase()}${words.slice(1)}${coded[2]!}`;
+  }
   const parts = stored.split(SEGMENT_SEPARATOR);
   // parts alternates: text, separator, text, separator, text…
   const texts = parts.filter((_, i) => i % 2 === 0);

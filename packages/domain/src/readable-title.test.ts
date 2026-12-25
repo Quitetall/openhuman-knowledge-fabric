@@ -142,3 +142,20 @@ describe('a stored title as a reader sees it', () => {
     expect(extractedTextTitle('Rapport RSE — UK')).toBe('Text of Rapport RSE — UK');
   });
 });
+
+describe('a role assignment titled by its role’s code', () => {
+  it('shows the code in words, and leaves every other title as stored', () => {
+    // kf-vps-1's founding records (2026-12-25): the master document showed the code.
+    expect(displayTitle('system_administrator assignment (founding)')).toBe(
+      'System administrator assignment (founding)',
+    );
+    expect(displayTitle('performer assignment (service: storage-steward)')).toBe(
+      'Performer assignment (service: storage-steward)',
+    );
+    expect(displayTitle('Quality authority assignment')).toBe('Quality authority assignment');
+    expect(displayTitle('assignments due this week')).toBe('assignments due this week');
+    expect(displayTitle('Notes on system_administrator assignment')).toBe(
+      'Notes on system_administrator assignment',
+    );
+  });
+});

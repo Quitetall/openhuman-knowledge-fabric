@@ -12,7 +12,7 @@ import {
   sealIdentityLabel,
   CONTEXT_HINT_LIFETIME_SECONDS,
   openWebSession,
-  publicOrigin,
+  fromOwnPages,
   publicUrl,
   sanitizeReturnTo,
   sealContextHint,
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch {
     return NextResponse.redirect(publicUrl(request, DEFAULT_RETURN_TO), 303);
   }
-  if (request.headers.get('origin') !== publicOrigin(request)) {
+  if (!fromOwnPages(request)) {
     return NextResponse.json({ error: 'cross_origin_context_selection_refused' }, { status: 403 });
   }
   if (

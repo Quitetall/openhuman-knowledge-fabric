@@ -52,3 +52,26 @@ export function publicOrigin(request: OriginSource, env: Environment = process.e
 export function publicUrl(request: OriginSource, path: string): URL {
   return new URL(path, publicOrigin(request));
 }
+
+/** The request headers a same-origin check reads. */
+type HeaderSource = OriginSource & { readonly headers: { get(name: string): string | null } };
+
+/**
+ * Whether a state-changing request came from this deployment's own pages: its `Origin` is the
+ * public origin. One more case is the same page: `Origin: null` with `Sec-Fetch-Site:
+ * same-origin`. A browser sends `null` as the origin of a form it submits when the page's
+ * referrer policy is `no-referrer` (Fetch, "append a request `Origin` header"), which every host's
+ * nginx sets (deploy/nginx); and it writes `Sec-Fetch-Site` itself, which no page can set. Without
+ * it, every form posted to a route handler on a host was refused with a bare 403: signing out,
+ * choosing a role, connecting an assistant (kf-vps-1, 2026-12-25). Fixture stacks have no nginx,
+ * so their browsers sent the real origin and passed.
+ *
+ * Nothing else is accepted: no `Origin` at all, `null` from any other site or from no site
+ * (`cross-site`, `same-site`, `none`), or another origin.
+ */
+export function fromOwnPages(request: HeaderSource, env: Environment = process.env): boolean {
+  const origin = request.headers.get('origin');
+  if (origin === null) return false;
+  if (origin === 'null') return request.headers.get('sec-fetch-site') === 'same-origin';
+  return origin === publicOrigin(request, env);
+}
