@@ -167,7 +167,8 @@ const ENV = {
 async function enrol(page, which, lastCode) {
   const refusal = signInRefusal(page.url(), SIGN_IN);
   if (refusal !== null) throw new Error(refusal);
-  await page.locator('#mode-manual, a:has-text("Unable to scan")').first().click();
+  const manual = page.locator('#mode-manual, a:has-text("Unable to scan")').first();
+  if ((await page.locator('#kc-totp-secret-key').count()) === 0) await manual.click();
   const shown = (await page.locator('#kc-totp-secret-key').innerText()).trim();
   SECRETS.unshift(shown, shown.replace(/\s/g, ''));
   const kept = spawnSync('secrets', ['set', ACCOUNTS[which].totp], {
@@ -235,8 +236,24 @@ async function signInOn(page, which, account) {
     const remember = page.locator('#rememberMe');
     if ((await remember.count()) > 0) await remember.check();
     await page.locator('#kc-login').click();
-    await page.waitForLoadState('domcontentloaded');
-    if ((await page.locator('#kc-totp-secret-key').count()) > 0) {
+    // What Keycloak answers with: the host, a one-time code, or (on a first sign-in) its
+    // authenticator setup. That page opens on a QR code; its key is shown as text only after
+    // "Unable to scan?" (#mode-manual), so the setup is known by either (kf-vps-1, 2026-12-25: a
+    // check for the key alone missed it and waited out the timeout). Waited for, not counted at
+    // once: right after the click the page may still be the sign-in form.
+    const setup = page.locator('#kc-totp-secret-key, #mode-manual');
+    const code = page.locator('#otp');
+    const settled = (wait) =>
+      wait.then(
+        () => true,
+        () => false,
+      );
+    await Promise.race([
+      settled(page.waitForURL((url) => onWeb(url, WEB) && !url.pathname.startsWith('/auth/'))),
+      settled(setup.first().waitFor()),
+      settled(code.waitFor()),
+    ]);
+    if ((await setup.count()) > 0) {
       if (!values.enrol)
         throw new Error(`Keycloak asks the ${which} to set up a one-time code: run with --enrol`);
       await enrol(page, which, lastCode);
