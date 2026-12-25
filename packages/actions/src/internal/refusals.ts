@@ -1,4 +1,4 @@
-import { PayloadInvalid } from '@kf/record-atoms';
+import { ClassificationNotGranted, PayloadInvalid } from '@kf/record-atoms';
 import { ActionRejected } from './contracts.js';
 
 /**
@@ -7,10 +7,13 @@ import { ActionRejected } from './contracts.js';
  * same cause. Anything that is not a recognised refusal is returned unchanged: it is a fault,
  * and a fault must stay a fault rather than become a precondition a caller could act on.
  *
- * Two shapes qualify.
+ * Three shapes qualify.
  *
  * A {@link PayloadInvalid} from a materializer, precondition or effect: the caller's payload
  * named a field wrongly. Refused as `precondition_failed` naming the field.
+ *
+ * A {@link ClassificationNotGranted} from `createControlledObject`: the record would be classified
+ * above the session's ceiling. Refused as `classification_not_granted`, in words.
  *
  * A named invariant refused by a database trigger: `check_violation` (SQLSTATE 23514) whose
  * message BEGINS with a rule id (`KF-FIN-001: …`). The rule is identified from the raised text,
@@ -23,6 +26,13 @@ export function asActionRefusal(error: unknown): unknown {
   if (error instanceof ActionRejected) return error;
   if (error instanceof PayloadInvalid) {
     return new ActionRejected('precondition_failed', error.message, { field: error.field });
+  }
+  if (error instanceof ClassificationNotGranted) {
+    return new ActionRejected('classification_not_granted', error.message, {
+      field: 'classification',
+      classification: error.classification,
+      ceiling: error.ceiling,
+    });
   }
   const rule = databaseRuleViolation(error);
   if (rule !== undefined) {

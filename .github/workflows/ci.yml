@@ -363,7 +363,8 @@ jobs:
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live, reader-model-live, capture-pdf-live,
-  # add-folder-live, record-media-live and record-verify-live sign in through Keycloak's own form,
+  # add-folder-live, record-media-live, record-verify-live and author-reads-live sign in through
+  # Keycloak's own form,
   # google-sign-in-live through a second realm standing in for Google (it makes the stand-in and
   # the provider itself, and removes them), done-when-live holds every page in the navigation, at
   # desktop width and 390 px, to e2e/house-rule.mjs (the owner's rule), and master-document-live
@@ -481,6 +482,7 @@ jobs:
           KF_ADD_FOLDER_LIVE: '1'
           KF_RECORD_MEDIA_LIVE: '1'
           KF_RECORD_VERIFY_LIVE: '1'
+          KF_AUTHOR_READS_LIVE: '1'
           KF_MASTER_DOCUMENT_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
           # The stack's hosted MCP server listens on the API port + 10 (fixtures/veracier/stack/stack.sh).
@@ -500,6 +502,7 @@ jobs:
             e2e/add-folder-live.test.mjs \
             e2e/record-media-live.test.mjs \
             e2e/record-verify-live.test.mjs \
+            e2e/author-reads-live.test.mjs \
             || status=$?
           # master-document-live writes, so it runs after the rest in a run of its own: node
           # runs the files one invocation is given in name order, not in the order given.
@@ -508,13 +511,13 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live-writes.tap" \
             e2e/master-document-live.test.mjs \
             || status=$?
-          # 11: one each for veracier-live, experience-live, multi-org-live, hosted-mcp-live,
-          # reader-model-live, capture-pdf-live, add-folder-live, record-media-live and
-          # record-verify-live, and done-when-live's two (the walk; people and notifications). 6 for
-          # google-sign-in-live: its test and the five steps it names (no code, enrol, link, later,
-          # unknown), each counted. And 1 for master-document-live, one test with no steps, in the
-          # second run.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 17
+          # 12: one each for veracier-live, experience-live, multi-org-live, hosted-mcp-live,
+          # reader-model-live, capture-pdf-live, add-folder-live, record-media-live,
+          # record-verify-live and author-reads-live, and done-when-live's two (the walk; people and
+          # notifications). 6 for google-sign-in-live: its test and the five steps it names (no
+          # code, enrol, link, later, unknown), each counted. And 1 for master-document-live, one
+          # test with no steps, in the second run.
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 18
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live-writes.tap" --min-pass 1
           exit "${status}"
 

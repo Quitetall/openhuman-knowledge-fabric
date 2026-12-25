@@ -28,6 +28,7 @@ import {
   AGENT_ACT_RECEIPTS,
   AUTHORITY_ACTION_IDS,
   AUTHORITY_EFFECTS,
+  grantAuthorRead,
   ROLE_PRESET_ACTION_IDS,
   ROLE_PRESET_EFFECTS,
 } from '@kf/authorization';
@@ -263,16 +264,21 @@ export function fabricDispatcherOptions(
 ): Required<
   Pick<
     DispatcherOptions,
-    'allowedActions' | 'materializers' | 'effects' | 'preconditions' | 'receipts'
+    'allowedActions' | 'materializers' | 'effects' | 'preconditions' | 'receipts' | 'createdRecords'
   >
 > {
-  return composeActionAtoms([
-    ...BUILT_IN_ATOMS,
-    secureObjectAtoms,
-    mlAtoms,
-    ...(documentAtoms === undefined ? [] : [documentAtoms]),
-    storageAtoms,
-  ]);
+  return {
+    ...composeActionAtoms([
+      ...BUILT_IN_ATOMS,
+      secureObjectAtoms,
+      mlAtoms,
+      ...(documentAtoms === undefined ? [] : [documentAtoms]),
+      storageAtoms,
+    ]),
+    // A person reads what they added (REQ-280): one rule for every act that creates, so a
+    // create path added later is covered without anyone remembering to wire it.
+    createdRecords: grantAuthorRead,
+  };
 }
 
 export function createFabricDispatcher(

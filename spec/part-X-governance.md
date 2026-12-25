@@ -1229,6 +1229,22 @@ reviewed against the grant or the subtractions. And whether the retrieval engine
 that holds a subtracted id, so the failure is a search without its semantic half, never a
 disclosure. Bears on KF-SAS-RQ-039 and RQ-042.
 
+**100.96 What the author's read grant does not cover.** Opened 2026-12-24 (REQ-280, REQ-281).
+It is made only on observations and artifacts. Every other record a person adds is read by them
+through their reach or `grant_access`, as before: most are made by acts that need act authority on
+the work, whose holders usually read it already, and some gather other records (a composition, a
+pack, an overview), where a grant could show their author what their own grants withhold. Adding a
+type to the grant needs its create act to make the record in its materializer: `issue_acceptance`
+and `amend_work_order` make theirs in their effect, which the dispatcher does not see, and
+`tests/conformance/create-act-coverage.test.ts` names both and fails on a third. The grant is
+recorded when the record is made, so an author whose reach covered the record then and is narrowed
+later loses it with the rest of what that reach gave.
+A capture carries no classification and is `internal`, so a person cleared only to `public` cannot
+capture at all; they are told so. The database binds the grant to the act that created its record
+by the record's own creation time, the transaction's start, which no act may set or change: two
+acts share a transaction only when one dispatcher call composes them, by one person, and then the
+second may grant that person read on what the first created for them. Bears on REQ-280 and REQ-281.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
@@ -1750,6 +1766,13 @@ from evidence, never recorded here (§97.3).
 | REQ-277 | A model on the reader's own computer is reached only by their browser at a loopback address, is given one turn's prompt from records the reader may read now, every read a disclosure naming it; it is not a model off the host under RQ-271 |
 | REQ-278 | An answer from the reader's computer is accepted only with an unexpired, unused turn token signed for that reader, citing only the token's sources, and is sealed at the reader's ceiling, not its sources' label |
 | REQ-279 | Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so |
+
+### A person reads what they added, 2026-12-24 (native records, no `legacy.id`)
+
+| ID | Requirement |
+|---|---|
+| REQ-280 | A person reads the note or file they add: its creating act grants them read at its classification when nothing else reaches it; a record above them is refused in words |
+| REQ-281 | The database refuses a grant recorded by any act but grant_access, except a creating act's grant to its actor on the record it created; who created a record never changes |
 
 ## REQ-001 · requirement — One coherent typed graph over records whose authorities remain distinct
 statement: One coherent typed graph over records whose authorities remain distinct
@@ -2587,3 +2610,9 @@ statement: An answer from the reader's computer is accepted only with an unexpir
 
 ## REQ-279 · requirement — Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records...
 statement: Where the reader's own model cannot answer, Ask answers through the organization's model or with the matching records, and says so
+
+## REQ-280 · requirement — A person reads the note or file they add: its creating act grants them read at its classification when nothing else r...
+statement: A person reads the note or file they add: its creating act grants them read at its classification when nothing else reaches it; a record above them is refused in words
+
+## REQ-281 · requirement — The database refuses a grant recorded by any act but grant_access, except a creating act's grant to its actor on the ...
+statement: The database refuses a grant recorded by any act but grant_access, except a creating act's grant to its actor on the record it created; who created a record never changes

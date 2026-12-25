@@ -21,6 +21,18 @@ const PLAIN: Readonly<Record<string, string>> = {
   unavailable: 'The server couldn’t be reached. Try again in a minute.',
 };
 
+/**
+ * Why the note itself was not recorded. A note carries no classification of its own: it is
+ * recorded for everyone in the company (`internal`), and a person whose clearance does not reach
+ * that is refused rather than having it recorded for fewer people or more (REQ-280). Nothing on the
+ * form can change that, so the sentence names who can.
+ */
+export function noteRefusal(code: string): string {
+  return code === 'classification_not_granted'
+    ? 'A note is recorded for everyone in the company, and your clearance doesn’t reach that. Ask whoever looks after this Fabric for a clearance to “Everyone in the company”.'
+    : captureRefusal(code);
+}
+
 export function captureRefusal(code: string): string {
   return (
     PLAIN[code] ??
