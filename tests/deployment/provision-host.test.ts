@@ -1339,6 +1339,10 @@ describe(
 import { createHash } from 'node:crypto';
 const [python, , site, dest] = process.argv.slice(2);
 if (existsSync(dest)) process.exit(1);
+if (existsSync(${JSON.stringify(join(control, 'assemble-refuses'))})) {
+  process.stderr.write('embedding_runtime_assembly_refused: runtime_native_static_unproved\\n');
+  process.exit(1);
+}
 mkdirSync(dest + '/lib/python3.13', { recursive: true });
 mkdirSync(dest + '/bin');
 cpSync(python, dest + '/bin/python3.13');
@@ -1363,6 +1367,10 @@ try {
       // steered by files in the control directory.
       const python = h.path('/usr/bin/python3.13');
       mkdirSync(h.path('/usr/bin'), { recursive: true });
+      // The assembler's native checks need readelf and ldd; their presence is all the installer asks.
+      for (const tool of ['/usr/bin/readelf', '/usr/bin/ldd']) {
+        writeFileSync(h.path(tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      }
       mkdirSync(h.path('/usr/lib/python3.13'), { recursive: true });
       writeFileSync(
         python,
@@ -1590,6 +1598,28 @@ exit 2
       );
       expect(existsSync(join(r.control, 'prepare.args'))).toBe(false);
       expect(existsSync(r.h.path('/etc/kf/retrieval-runtime.json'))).toBe(true);
+    });
+
+    it('asks for binutils before building when readelf is missing (kf-vps-1, 2026-12-25)', async () => {
+      const r = await retrievalHost();
+      supplyEngine(r);
+      rmSync(r.h.path('/usr/bin/readelf'));
+      const checked = humanSection(r.h.run(['--check'], r.env).output);
+      expect(checked).toContain('apt-get install binutils');
+      const applied = r.h.run([], r.env);
+      expect(humanSection(applied.output)).toContain('apt-get install binutils');
+      expect(existsSync(join(r.control, 'pip.args'))).toBe(false);
+      expect(existsSync(r.h.path('/opt/kf-runtimes'))).toBe(false);
+    });
+
+    it("names the assembler's refusal code instead of discarding it", async () => {
+      const r = await retrievalHost();
+      supplyEngine(r);
+      writeFileSync(join(r.control, 'assemble-refuses'), '');
+      const failed = humanSection(r.h.run([], r.env).output);
+      expect(failed).toContain(
+        'could not be assembled (embedding_runtime_assembly_refused: runtime_native_static_unproved)',
+      );
     });
 
     it('names wheels that do not match their hashes, and a runtime that no longer verifies', async () => {

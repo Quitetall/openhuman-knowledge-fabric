@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /* global fetch, AbortSignal */
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { setTimeout } from 'node:timers/promises';
 import { digest, fileRecord, protectedPath } from '../embedding/runtime-inventory.mjs';
 import { readConfig, engineArguments, recipePins } from './config.mjs';
@@ -125,4 +125,17 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// Run as a program, also through the /opt/kf release link: node loads the entry module from its
+// real path, so import.meta.url names the release directory while argv[1] names the link.
+function invokedAsProgram() {
+  try {
+    return (
+      process.argv[1] !== undefined &&
+      realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (invokedAsProgram()) await main();

@@ -39,7 +39,7 @@ authorizes it (`war sign KF-WAR-0001`).
 
 ```sh
 # apt-get update && apt-get install -y curl ca-certificates gnupg rsync acl bubblewrap pandoc \
-    poppler-utils python3 python3-pip lsb-release xz-utils nftables util-linux nginx-light
+    poppler-utils python3 python3-pip binutils lsb-release xz-utils nftables util-linux nginx-light
 # apt-get install -y --no-install-recommends texlive-latex-base texlive-latex-recommended \
     texlive-fonts-recommended lmodern
 ```

@@ -95,6 +95,9 @@ all four tests fail.
   ([retrieval key release](retrieval-key-release.md)); `kf-retrieval-credentials.path` starts the
   engine when it arrives.
 - **Python 3.13 with pip** (`apt-get install python3 python3-pip`), when the host lacks it.
+- **readelf and ldd** (`apt-get install binutils`; `ldd` comes with libc), with which the runtime
+  assembler checks every native library's dependencies. Debian 13's minimal image has no
+  binutils, and without it the assembly is refused.
 
 The model and the wheels are **not** person-supplied by default. Both are public, both are pinned
 by sha256 (each wheel by the lock, each Hub file by `bge-m3.sources`, and the converted directory
