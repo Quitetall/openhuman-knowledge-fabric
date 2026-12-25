@@ -19,6 +19,11 @@ import {
   emptyPack,
   emptyRequirement,
   packDocument,
+  packKey,
+  problemWords,
+  removeRequirement,
+  requirementKey,
+  slug,
   type PackDraft,
 } from './pack-model';
 
@@ -27,7 +32,8 @@ import {
  * function `draft_qualification_pack` itself runs — judges it (§100.62). The form's choices are
  * the validator's vocabulary exactly, so it can neither offer a value the validator refuses nor
  * omit one it accepts; a complete form validates clean, and an incomplete one is refused by the
- * validator naming each missing thing, which this model never pre-empts.
+ * validator naming each missing thing, which this model never pre-empts. A person picks records
+ * and types words: keys are derived, and what the validator finds is said in words.
  */
 
 const RESOURCE = '01900000-0000-7000-8000-0000000000aa';
@@ -47,7 +53,15 @@ function filled(): PackDraft {
         acceptedByKind: 'self',
         consequenceKind: 'unreliable',
         consequenceStatement: 'Work would not follow the procedures',
-        resources: `${RESOURCE} 3 normative Group procedures index`,
+        resources: [
+          {
+            id: RESOURCE,
+            title: 'Group procedures index',
+            revision: '3',
+            authorityClass: 'normative',
+            label: '',
+          },
+        ],
       },
       {
         ...emptyRequirement(),
@@ -60,7 +74,9 @@ function filled(): PackDraft {
         acceptedByRole: 'quality_lead',
         consequenceKind: 'unsafe',
         consequenceStatement: 'Defects would go unrecorded',
-        prerequisites: 'read-procedures',
+        prerequisites: [0],
+        gates: ['raise_nonconformity'],
+        formats: ['reading'],
       },
     ],
   };
@@ -92,6 +108,10 @@ describe('the pack-drafting form model', () => {
   });
 
   it('leaves judging to the validator, which names what an empty form lacks', () => {
+    // A requirement's key is derived from the pack's and its place, so it is never what is missing.
+    expect(packDocument(emptyPack())['requirements']).toEqual([
+      expect.objectContaining({ key: 'pack.1' }),
+    ]);
     const codes = validatePackDocument(packDocument(emptyPack())).problems.map(
       (p) => `${p.code} ${p.path}`,
     );
@@ -100,7 +120,6 @@ describe('the pack-drafting form model', () => {
         'missing_field $.key',
         'missing_field $.title',
         'missing_owner $.owner',
-        'missing_field $.requirements[0].key',
         'missing_field $.requirements[0].outcome',
         'mandatory_without_consequence $.requirements[0].consequence',
         'missing_field $.requirements[0].resources',
@@ -108,14 +127,70 @@ describe('the pack-drafting form model', () => {
     );
   });
 
-  it('passes a revision it cannot read as a number through, for the validator to name', () => {
-    const draft = filled();
-    const document = packDocument({
-      ...draft,
-      requirements: [{ ...draft.requirements[0]!, revision: 'two' }],
+  it('spells picked records, prerequisites by place, gates and formats as the document names them', () => {
+    const document = packDocument(filled());
+    const [first, second] = document['requirements'] as Record<string, unknown>[];
+    expect(first!['resources']).toEqual([
+      { id: RESOURCE, revision: '3', authority_class: 'normative' },
+    ]);
+    expect(first).not.toHaveProperty('scope');
+    expect(second).toMatchObject({
+      prerequisites: ['read-procedures'],
+      gates: ['raise_nonconformity'],
+      formats: ['reading'],
     });
-    const problems = validatePackDocument(document).problems.map((p) => p.path);
-    expect(problems).toContain('$.requirements[0].revision');
+    const scoped = packDocument({
+      ...filled(),
+      requirements: [
+        { ...filled().requirements[0]!, scope: { id: RESOURCE, title: 'Bench rail' } },
+      ],
+    });
+    expect((scoped['requirements'] as Record<string, unknown>[])[0]!['scope']).toEqual({
+      object: RESOURCE,
+    });
+  });
+
+  it('derives keys from the title and the place, so a person never types one', () => {
+    expect(slug('Véracier — sales engineer, first month')).toBe(
+      'veracier-sales-engineer-first-month',
+    );
+    const draft: PackDraft = {
+      ...filled(),
+      key: '',
+      title: 'Sales engineer',
+      requirements: filled().requirements.map((r) => ({ ...r, key: '' })),
+    };
+    expect(packKey(draft)).toBe('sales-engineer');
+    expect(requirementKey(draft, 1)).toBe('sales-engineer.2');
+    const document = packDocument(draft);
+    expect(validatePackDocument(document).problems).toEqual([]);
+    expect((document['requirements'] as Record<string, unknown>[])[1]!['prerequisites']).toEqual([
+      'sales-engineer.1',
+    ]);
+  });
+
+  it('drops a removed requirement from what the others wait on, and renumbers the rest', () => {
+    const three: PackDraft = {
+      ...filled(),
+      requirements: [...filled().requirements, { ...emptyRequirement(), prerequisites: [0, 1] }],
+    };
+    const removed = removeRequirement(three, 0);
+    expect(removed.requirements.map((r) => r.prerequisites)).toEqual([[], [0]]);
+  });
+
+  it('says where each problem is and what it is in words, never by path or code', () => {
+    const draft = emptyPack();
+    for (const problem of validatePackDocument(packDocument(draft)).problems) {
+      const words = problemWords(problem, draft);
+      const sentence = `${words.where} ${words.what}`;
+      expect(sentence).not.toMatch(/\$\.|\[\d|\b[a-z]+_[a-z_]+\b/);
+    }
+    expect(
+      problemWords(
+        { code: 'missing_field', path: '$.requirements[0].outcome', message: '' },
+        draft,
+      ),
+    ).toEqual({ where: 'Requirement 1: what must be true', what: 'is missing.' });
   });
 
   it('composes parts by key and revision, resolved as the API resolves them', () => {
@@ -131,7 +206,7 @@ describe('the pack-drafting form model', () => {
     const document = packDocument({
       ...draft,
       key: 'aero-lead',
-      parts: { ...draft.parts, common: 'common@2' },
+      parts: { 'common@2': 'common' },
       requirements: [draft.requirements[1]!],
     });
     expect(document['parts']).toEqual({ common: [{ pack: 'common', revision: 2 }] });

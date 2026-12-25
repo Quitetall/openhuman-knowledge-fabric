@@ -194,6 +194,16 @@ beforeAll(async () => {
     assignments: [{ role: 'quality_authority' }],
   });
   quality = { id: enrolled.personId, role: enrolled.assignmentIds[0]!, ceiling: 'restricted' };
+  // The packs are approved by someone other than their drafter (KF-SAS-RQ-047, 20261225022923).
+  const approverEnrolled = await enrolPerson(h.adminPool, f, {
+    name: 'Farida Approver',
+    assignments: [{ role: 'technical_authority' }],
+  });
+  const approver = {
+    id: approverEnrolled.personId,
+    role: approverEnrolled.assignmentIds[0]!,
+    ceiling: 'restricted',
+  };
 
   const make = (type: string, domain: string, state: string, title: string) =>
     createObject(h.adminPool, f, { type, domain, state, title, createdBy: f.reviewerId });
@@ -223,7 +233,7 @@ beforeAll(async () => {
       document: document as unknown as JsonValue,
     });
     const packId = String(drafted.receipt?.['packId']);
-    await act(reviewer, 'approve_qualification_pack', [packId], {});
+    await act(approver, 'approve_qualification_pack', [packId], {});
     if (document.key === AERO) aeroPack = packId;
   }
 
