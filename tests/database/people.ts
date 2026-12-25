@@ -11,7 +11,7 @@ import { createObject, type Fixtures } from './harness.js';
 
 export interface EnrolledPerson {
   readonly personId: string;
-  /** In the order given; each is live, restricted-cleared, in the fixture organization. */
+  /** In the order given; each is live, in the fixture organization, its person cleared as asked. */
   readonly assignmentIds: readonly string[];
 }
 
@@ -20,6 +20,8 @@ export async function enrolPerson(
   f: Fixtures,
   spec: {
     readonly name: string;
+    /** What they are cleared to read; restricted when not said. */
+    readonly clearance?: 'public' | 'internal' | 'confidential' | 'restricted';
     /**
      * Role and scope per assignment; scope defaults to the organization. A classification ceiling
      * bounds what the assignment covers (none: everything its scope reaches).
@@ -79,8 +81,14 @@ export async function enrolPerson(
     await tx.query(
       `insert into org.person_clearance
          (subject_id, organization_id, max_classification, granted_by, granted_by_action, reason)
-       values ($1, $2, 'restricted', $3, $4, 'people fixture clearance')`,
-      [personId, f.organizationId, f.reviewerId, f.clearanceActionId],
+       values ($1, $2, $3, $4, $5, 'people fixture clearance')`,
+      [
+        personId,
+        f.organizationId,
+        spec.clearance ?? 'restricted',
+        f.reviewerId,
+        f.clearanceActionId,
+      ],
     );
   });
   return { personId, assignmentIds };

@@ -36,9 +36,26 @@ export function objectTitleProblem(title: string): string | undefined {
 export async function createControlledObject(tx: Tx, spec: NewObject): Promise<string> {
   const titleProblem = objectTitleProblem(spec.title);
   if (titleProblem !== undefined) throw new PayloadInvalid('title', titleProblem);
-  const { version } = await tx.one<{ version: string }>(
-    'select version from registry.schema_release where is_current',
+  const classification = spec.classification ?? 'internal';
+  // The insert policy refuses a record above the session's ceiling (the person's clearance, or
+  // less when they asked for less); said here first, in words, because the policy's refusal is a
+  // row-security violation that reached a person adding a note as a 500 (REQ-280). Nothing is
+  // lowered to fit: a record classified down is readable by everyone between the two levels.
+  const { version, ceiling, above } = await tx.one<{
+    version: string;
+    ceiling: string | null;
+    above: boolean | null;
+  }>(
+    `select (select version from registry.schema_release where is_current) as version,
+            (select id from registry.classification
+              where rank = core.current_classification_rank()) as ceiling,
+            (select rank from registry.classification where id = $1)
+              > core.current_classification_rank() as above`,
+    [classification],
   );
+  if (above === true && ceiling !== null) {
+    throw new ClassificationNotGranted(classification, ceiling);
+  }
   const row = await tx.one<{ id: string }>(
     `insert into core.object
        (object_type, authority_domain, lifecycle_state, classification, retention_class,
@@ -49,7 +66,7 @@ export async function createControlledObject(tx: Tx, spec: NewObject): Promise<s
       spec.objectType,
       spec.authorityDomain,
       spec.lifecycleState,
-      spec.classification ?? 'internal',
+      classification,
       spec.retentionClass ?? 'project_record',
       version,
       spec.organizationId,
@@ -58,6 +75,24 @@ export async function createControlledObject(tx: Tx, spec: NewObject): Promise<s
     ],
   );
   return row.id;
+}
+
+/**
+ * A record would be classified above what the session may read, so it is not created. The
+ * dispatcher turns this into a `classification_not_granted` refusal (403) carrying the sentence.
+ */
+export class ClassificationNotGranted extends Error {
+  readonly classification: string;
+  readonly ceiling: string;
+  constructor(classification: string, ceiling: string) {
+    super(
+      `A record classified ${classification} is above what you may read (${ceiling}), so it ` +
+        `was not added. Choose ${ceiling} or lower, or ask for a clearance to ${classification}.`,
+    );
+    this.name = 'ClassificationNotGranted';
+    this.classification = classification;
+    this.ceiling = ceiling;
+  }
 }
 
 /**

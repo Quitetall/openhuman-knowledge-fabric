@@ -12,12 +12,13 @@
 import { describe, expect, it } from 'vitest';
 import { GENESIS_DIGEST } from '@kf/canonicalization';
 import type { Tx } from '@kf/database';
-import { PayloadInvalid, requireString } from '@kf/record-atoms';
+import { ClassificationNotGranted, PayloadInvalid, requireString } from '@kf/record-atoms';
 import {
   ActionRejected,
   createTransactionalDispatcher,
   createTransactionalPreflight,
   type ActionRequest,
+  type CreatedRecordsEffect,
   type ObjectRow,
 } from './index.js';
 
@@ -221,6 +222,21 @@ describe('dispatcher refusals reach every surface (RQ-012)', () => {
     await expect(execute(recordingTx(false).tx, REQUEST)).rejects.toBe(fault);
   });
 
+  it('refuses a record above the session’s ceiling as classification_not_granted, in words', async () => {
+    const execute = payloadDispatcher(async () => {
+      throw new ClassificationNotGranted('internal', 'public');
+    });
+
+    const refusal = await execute(recordingTx(false).tx, REQUEST).catch((e: unknown) => e);
+
+    expect(refusal).toBeInstanceOf(ActionRejected);
+    expect(refusal).toMatchObject({
+      failure: 'classification_not_granted',
+      detail: { field: 'classification', classification: 'internal', ceiling: 'public' },
+      message: expect.stringMatching(/^A record classified internal is above what you may read/),
+    });
+  });
+
   it('applies the same mapping in preflight', async () => {
     const preflight = createTransactionalPreflight({
       allowedActions: new Set([REQUEST.actionType]),
@@ -237,5 +253,71 @@ describe('dispatcher refusals reach every surface (RQ-012)', () => {
       failure: 'precondition_failed',
       detail: { field: 'amount_minor' },
     });
+  });
+});
+
+describe('what an act creates, the created-records effect sees (REQ-280)', () => {
+  function seen() {
+    const calls: { created: string[]; actionId: string; after: string[] }[] = [];
+    const boundary = recordingTx(false);
+    const createdRecords: CreatedRecordsEffect = async (_tx, _request, created, ctx) => {
+      calls.push({
+        created: created.map((object) => object.id),
+        actionId: ctx.actionId,
+        after: [...boundary.statements],
+      });
+    };
+    return { calls, boundary, createdRecords };
+  }
+
+  it('runs once, after the act and its effect, over exactly the records the act created', async () => {
+    const { calls, boundary, createdRecords } = seen();
+    const execute = createTransactionalDispatcher({
+      allowedActions: new Set([REQUEST.actionType]),
+      materializers: { [REQUEST.actionType]: async () => [CREATED] },
+      effects: {
+        [REQUEST.actionType]: async (tx) => {
+          await tx.query('-- effect ran');
+        },
+      },
+      createdRecords,
+    });
+
+    await execute(boundary.tx, REQUEST);
+
+    expect(calls).toHaveLength(1);
+    // The caller's target is not something this act created.
+    expect(calls[0]!.created).toEqual([CREATED]);
+    expect(calls[0]!.actionId).toBe('77777777-7777-7777-8777-777777777777');
+    const before = calls[0]!.after;
+    expect(before.some((sql) => /insert into core\.action/.test(sql))).toBe(true);
+    expect(before).toContain('-- effect ran');
+    // ...and before the act's audit event, so what it writes is part of the act.
+    expect(before.some((sql) => /insert into core\.audit_event/.test(sql))).toBe(false);
+  });
+
+  it('does not run for an act that creates nothing', async () => {
+    const { calls, boundary, createdRecords } = seen();
+    const execute = createTransactionalDispatcher({
+      allowedActions: new Set([REQUEST.actionType]),
+      createdRecords,
+    });
+
+    await execute(boundary.tx, REQUEST);
+
+    expect(calls).toEqual([]);
+  });
+
+  it('does not run in preflight, which records nothing', async () => {
+    const { calls, boundary, createdRecords } = seen();
+    const preflight = createTransactionalPreflight({
+      allowedActions: new Set([REQUEST.actionType]),
+      materializers: { [REQUEST.actionType]: async () => [CREATED] },
+      createdRecords,
+    });
+
+    await preflight(boundary.tx, { ...REQUEST, targetIds: [] }, [row(CREATED)]);
+
+    expect(calls).toEqual([]);
   });
 });

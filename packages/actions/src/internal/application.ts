@@ -48,4 +48,17 @@ export async function applyAction(
 
   const effect = options.effects[request.actionType];
   if (effect !== undefined) await effect(tx, request, state.objects, ctx);
+
+  // After the act's own effect, so what it wrote (a work list's creator grant, an item's list) is
+  // already there to be read; in the act, so whatever this writes names the act that made the
+  // records and is on the audit chain with it.
+  if (options.createdRecords !== undefined && state.createdIds.length > 0) {
+    const created = new Set(state.createdIds);
+    await options.createdRecords(
+      tx,
+      request,
+      state.objects.filter((object) => created.has(object.id)),
+      ctx,
+    );
+  }
 }

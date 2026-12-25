@@ -34,8 +34,8 @@ const WEB = (process.env.KF_VERACIER_WEB ?? 'http://localhost:3100').replace(/\/
 const PERSONAS =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
 // A group director: reading organization-wide up to restricted covers the internal records a
-// capture makes. An entity-scoped person reads only `public` organization-wide, so the records
-// they capture are not theirs to open (reported; a question for the access model, not this page).
+// capture makes. An entity-scoped person reads what they capture by its author grant instead
+// (REQ-280), which author-reads-live.test.mjs walks.
 const PERSONA = process.env.KF_RECORD_MEDIA_PERSONA ?? 'antoine.morel';
 const STEP_TIMEOUT = 30_000;
 

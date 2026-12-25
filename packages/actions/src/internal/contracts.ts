@@ -160,12 +160,30 @@ export type ActionEffect = (
   ctx: EffectContext,
 ) => Promise<void>;
 
+/**
+ * Runs once per applied act that created records, after the act's own effect, over the records
+ * its materializer created (in target order). The same transaction, so a failure rolls the act
+ * back. What may run here is the composition root's to say: `@kf/orchestrator` passes the
+ * author's read grant (REQ-280), the one rule that applies to every create path alike.
+ */
+export type CreatedRecordsEffect = (
+  tx: Tx,
+  request: ActionRequest,
+  created: readonly ObjectRow[],
+  ctx: EffectContext,
+) => Promise<void>;
+
 export interface DispatcherOptions {
   /**
    * Explicitly composed action types. Registry presence does not prove process loaded owning
    * action atom. Omission enables registry-wide kernel tooling; explicit empty set denies all.
    */
   readonly allowedActions?: ReadonlySet<string>;
+  /**
+   * What every act that creates records also writes for them, whatever its type. Absent, nothing:
+   * kernel tooling and tests that compose a dispatcher by hand get exactly the atoms they name.
+   */
+  readonly createdRecords?: CreatedRecordsEffect;
   /**
    * Checks keyed by action type. An owned action needing domain checks must register them;
    * registry transition authority alone does not substitute for a missing check.
@@ -217,6 +235,7 @@ export const MINIMUM_REASON_LENGTH = 8;
 
 export interface ResolvedDispatcherOptions {
   readonly allowedActions: ReadonlySet<string> | undefined;
+  readonly createdRecords: CreatedRecordsEffect | undefined;
   readonly separationOfDuty: Readonly<Record<string, readonly string[]>>;
   readonly reasonRequired: ReadonlySet<string>;
   readonly preconditions: Readonly<Record<string, PreconditionCheck>>;
@@ -229,6 +248,7 @@ export function resolveDispatcherOptions(options: DispatcherOptions): ResolvedDi
   return {
     allowedActions:
       options.allowedActions === undefined ? undefined : new Set(options.allowedActions),
+    createdRecords: options.createdRecords,
     separationOfDuty: options.separationOfDuty ?? DEFAULT_SEPARATION_OF_DUTY,
     reasonRequired: new Set(options.reasonRequired ?? DEFAULT_REASON_REQUIRED),
     preconditions: options.preconditions ?? {},
