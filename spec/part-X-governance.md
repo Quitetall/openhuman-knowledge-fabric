@@ -1060,11 +1060,14 @@ member: 26–159 s over 50 000 records on a loaded workstation, beyond the API's
 timeout. A lasting fix needs a decision on claim storage — claims as deltas, or immutable full
 manifests compiled off the request path. Bears on KF-SAS-RQ-201.
 
-**100.71 A corpus that returns to an earlier state leaves the newer claim latest.** Opened in
-`0.1.0-draft.9`. After a reader's corpus goes A → B → A, the refresh reuses claim A, but the latest
-claim is chosen by `compiled_at`, so B stays latest and the reader is told stale on every view, and
-refreshing does not clear it. The master document reads the same latest claim, so in that
-state it shows B's members, each re-read live. Bears on KF-SAS-RQ-112.
+**100.71 A corpus that returns to an earlier state leaves the newer claim latest — closed.** Opened
+in `0.1.0-draft.9`, closed 2026-12-25 (`20261225065821`). After a reader's corpus went A → B → A,
+the refresh reused claim A, but the latest claim was chosen by `compiled_at`, so B stayed latest
+and the reader was told stale on every view, and refreshing did not clear it. The master document
+read the same latest claim, so in that state it showed B's members, each re-read live. A
+compilation that reuses a claim which is not the person's latest now records the reuse, and the
+latest claim is the newest compilation's, inserted or reused (§58); what that leaves is §100.98.
+Bears on KF-SAS-RQ-112.
 
 **100.72 An assigner who cannot read the record they assign has the act rolled back — closed.**
 Opened in `0.1.0-draft.9`, closed on 2026-12-24. `assign_qualification`'s receipt read the new
@@ -1266,6 +1269,19 @@ capture at all; they are told so. The database binds the grant to the act that c
 by the record's own creation time, the transaction's start, which no act may set or change: two
 acts share a transaction only when one dispatcher call composes them, by one person, and then the
 second may grant that person read on what the first created for them. Bears on REQ-280 and REQ-281.
+
+**100.98 What a recorded reuse does not tell.** Opened 2026-12-25 with `20261225065821`, which
+closes §100.71. Nothing is backfilled: which claim a compilation reused was never recorded before
+(the act's ledger row does not name it), so a person whose latest claim was already stale stays
+so until their next compilation, which records the reuse; a view's refresh is one. The reuse
+counts at the compilation's time, which is the act's effective time, as a claim's `compiled_at`
+is, so a backdated act ranks where it says it happened. Whether a claim is "already the latest" is
+judged under the compiler's ceiling: a reuse at one ceiling of a claim that is latest there records
+nothing, and a reader at a higher ceiling keeps the latest claim they see, which is checked for
+currency like any other. The master document's header and the dashboard still say when the claim
+was first compiled, not when a compilation last reused it. Two compilations of different corpora
+that run at once leave latest whichever compiled later, as before; currency then decides whether
+the reader is told stale. Bears on KF-SAS-RQ-111 and RQ-112.
 
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.

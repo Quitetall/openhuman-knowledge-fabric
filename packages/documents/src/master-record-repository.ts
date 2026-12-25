@@ -262,7 +262,12 @@ export async function enumerateRelationPolicies(tx: Tx): Promise<readonly Relati
   }));
 }
 
-/** Read one immutable claim; latest is selected by compilation time, never by mutable status. */
+/**
+ * Read one immutable claim: the latest, selected by compilation time, never by mutable status. A
+ * compilation that reused a claim (same corpus, ADR 0013) counts at the time it reused it, so a
+ * corpus that returns to an earlier state makes that earlier claim the latest again
+ * (`content.latest_master_record`, 20261225065821).
+ */
 export async function latestMasterRecord(
   tx: Tx,
   personId: string,
@@ -274,9 +279,7 @@ export async function latestMasterRecord(
             corpus_digest, permission_digest, record_digest, manifest, compiled_at, recorded_at,
             recorded_by, recorded_by_action
        from content.master_record
-      where person_id = $1 and organization_id = $2
-      order by compiled_at desc, recorded_at desc, id desc
-      limit 1`,
+      where id = content.latest_master_record($1, $2)`,
     [personId, organizationId],
   );
 }
@@ -542,6 +545,27 @@ export async function compileAndRecordMasterRecord(
           `${existing.effective_classification}; compiling the same corpus under ` +
           `${options.effectiveClassification} would reuse a claim whose recorded access fact ` +
           'belongs to a different request (ADR 0013)',
+      );
+    }
+    // A reused claim that is not the person's latest becomes it: the corpus returned to an
+    // earlier state (an exclusion or a hold released, a change reverted), and the claim compiled
+    // in between is stale. The reuse is recorded under this act, as the claim was under its own,
+    // so the latest claim is the one this compilation found (SAS §100.71, 20261225065821).
+    // Reusing the claim that is already latest records nothing.
+    if (previous?.['id'] !== existing.id) {
+      await tx.query(
+        `insert /* master-record.reuse */ into content.master_record_reuse
+           (master_record_id, person_id, organization_id, compiled_at, recorded_by,
+            recorded_by_action)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [
+          existing.id,
+          options.personId,
+          options.organizationId,
+          compilation.manifest.compiledAt,
+          options.recordedBy,
+          options.recordedByAction,
+        ],
       );
     }
     await recordCurrency(tx, options, existing.id, snapshot);

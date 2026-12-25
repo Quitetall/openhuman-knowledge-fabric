@@ -68,6 +68,10 @@ import type { ExportPackage } from './types.js';
  *   invitation write them.
  * - 4c4d97c8 (2026-12-22, after f5d7dbee and 1501e386) — `20261222100000`: `work-lists`,
  *   `work-items` (KF-ADR-0044). Created empty; only the work-item acts write them.
+ * - f903c6c6 (2026-12-25, after 4c4d97c8) — `20261225065821`: `master-record-reuses` (§100.98).
+ *   Created empty and not backfilled; only a compilation that reuses a claim which is not the
+ *   person's latest writes it. An archive without it chooses each latest claim by compilation
+ *   time, as its exporter did.
  *
  * Absence does NOT mean none, and the importer restores what the migration derived:
  *
@@ -183,6 +187,7 @@ export const SECTION_ARRIVALS: readonly SectionArrival[] = [
     ],
   },
   { commit: '4c4d97c8', after: ['f5d7dbee', '1501e386'], sections: ['work-lists', 'work-items'] },
+  { commit: 'f903c6c6', after: ['4c4d97c8'], sections: ['master-record-reuses'] },
 ];
 
 /** Every section above, oldest arrival first. */
