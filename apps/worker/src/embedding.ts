@@ -63,6 +63,24 @@ export const embeddingOutboxHandler: OutboxHandler = async (tx, payload) => {
  *
  * Throws with the engine's reason; a composition root lets that end the process.
  */
+/**
+ * The worker's startup check. An engine that answers must declare the vectors-only write path
+ * from a local embedder, or the worker does not start (KF-SAS-RQ-218, RQ-225). An engine that
+ * cannot be reached yet is not refused: at boot the engine starts only when its key arrives from
+ * the workstation (retrieval-key-release.md) and serves its socket some seconds after that, and a
+ * worker that exited on it ran none of its other jobs (kf-vps-1, 2026-12-25: five restarts in 30 s,
+ * given up 2 s before the engine served). Records are queued for embedding meanwhile, and the
+ * pump asks the same question before every pass, so no text reaches an engine this would refuse.
+ */
+export async function checkEngineAtStartup(
+  client: RetrievalClient,
+): Promise<'ready' | 'not_reached'> {
+  const probe = await client.probe(VECTORS_ONLY_WRITE);
+  if (!('status' in probe)) return 'ready';
+  if (probe.reached === false) return 'not_reached';
+  throw new Error(`retrieval engine refused at startup: ${probe.reason}`);
+}
+
 export async function requireVectorsOnlyEngine(client: RetrievalClient): Promise<void> {
   const probe = await client.probe(VECTORS_ONLY_WRITE);
   if ('status' in probe) {
