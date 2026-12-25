@@ -1,0 +1,59 @@
+[Unit]
+Description=Knowledge Fabric hosted MCP server (an assistant connects for its person)
+Documentation=file:///opt/kf/docs/deployment/identity-and-login.md
+Wants=network-online.target
+After=network-online.target kf-api.service postgresql.service
+# KF-ADR-0047. Each request carries a connection token a person made at https://<host>/assistants;
+# kf-mcp maps it to that person's delegated token and asks the API, which binds the person as for
+# any caller. nginx proxies https://<host>/mcp to 127.0.0.1:4310; the web application manages
+# connections on 127.0.0.1:4311, which nothing proxies.
+OnFailure=kf-alert@%n.service
+# A crash loop must END in `failed`, because `failed` is the only state OnFailure= reacts to.
+StartLimitIntervalSec=30min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=kf-mcp
+Group=kf-mcp
+WorkingDirectory=/opt/kf/apps/mcp
+# OIDC_ISSUER, KF_MCP_PUBLIC_ORIGIN and KF_MCP_CLIENT_ID; nothing secret.
+EnvironmentFile=/etc/kf/mcp.env
+ExecStartPre=/usr/bin/test -s /etc/kf/mcp/database-url
+ExecStartPre=/usr/bin/test -s /etc/kf/mcp/client-secret
+ExecStartPre=/usr/bin/test -s /etc/kf/mcp/connection-key
+# Command-local values cannot be weakened by a value accidentally left in mcp.env.
+ExecStart=/usr/bin/env NODE_ENV=production KF_API_URL=http://127.0.0.1:4000 KF_MCP_HTTP_PORT=4310 KF_MCP_MANAGE_PORT=4311 DATABASE_URL_FILE=/etc/kf/mcp/database-url KF_MCP_CLIENT_SECRET_FILE=/etc/kf/mcp/client-secret KF_MCP_CONNECTION_KEY_FILE=/etc/kf/mcp/connection-key /usr/bin/node /opt/kf/apps/mcp/dist/main.js --hosted
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+MemoryMax=512M
+TasksMax=256
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

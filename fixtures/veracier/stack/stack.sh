@@ -13,6 +13,8 @@
 #   fixtures/veracier/stack/stack.sh reindex  # rebuild the search index, queue every record for embedding
 #   fixtures/veracier/stack/stack.sh agent-client <id>  # an ADR 0035 agent client in the realm (secret 0600
 #                                                        # in $state/agent-clients); declare it with kf declare-agent
+#   fixtures/veracier/stack/stack.sh mcp-agent  # with KF_STACK_MCP=1: declare the hosted MCP server's
+#                                              # client (after a load; `load` does it too)
 #   fixtures/veracier/stack/stack.sh down     # stop the apps and the containers (data kept)
 #   fixtures/veracier/stack/stack.sh status   # what is running, and where
 #   fixtures/veracier/stack/stack.sh reset    # down, then DELETE the fixture's volumes and state
@@ -44,6 +46,16 @@
 #   KF_STACK_EMBED_URL      an embedding server another stack runs; this stack     (unset)
 #                           neither starts nor stops one, and the pin still checks it
 #   KF_STACK_EMBED_DEVICE   cpu or cuda for the server this stack starts           cuda if present
+#   KF_STACK_MCP            1 also runs the hosted MCP server (KF-ADR-0047)         0
+#   KF_STACK_MCP_PORT       its loopback port (the next one manages connections)  API port + 10
+#
+# The hosted MCP server (opt-in, KF_STACK_MCP=1): `kf-mcp --hosted` on its loopback port, holding
+# kf_mcp only (`pnpm dogfood:logins` makes kf_mcp_dogfood), the realm's `knowledge-fabric-mcp`
+# client (scripts/deploy/register-mcp-client.mjs adds this stack's redirect and writes the client
+# secret 0600 to $state/mcp), and a connection key made once into $state/mcp. The web application
+# then offers "Connect an assistant". `load` declares the client with `kf declare-agent`, decided
+# by the first person the fixture gives a live assignment; until then every call is refused
+# `undeclared_agent`. apps/web/e2e/hosted-mcp-live.test.mjs walks it.
 #
 # Semantic ranking (on by default; KF_VERACIER_SEMANTIC=0 leaves search lexical): a loopback
 # embedding server (embed-server.py, BAAI/bge-m3 at a pinned revision, prepared once into
@@ -105,6 +117,10 @@ embed_device="${KF_STACK_EMBED_DEVICE:-}"
 retrieval_socket="$run/retrieval.sock"
 realm='knowledge-fabric'
 web_origin="http://localhost:$KF_STACK_WEB_PORT"
+mcp="${KF_STACK_MCP:-0}"
+mcp_port="${KF_STACK_MCP_PORT:-$((KF_STACK_API_PORT + 10))}"
+mcp_manage_port="$((mcp_port + 1))"
+mcp_state="$state/mcp"
 
 compose() {
   KF_DEPLOYMENT_PROFILE=dogfood \
@@ -263,14 +279,14 @@ up() {
   fi
 
   echo '== logins (pnpm dogfood:logins; re-keyed on every up)'
-  for name in api worker attestor; do
+  for name in api worker attestor mcp; do
     if pid_alive "$run/$name.pid"; then
       echo "  $name is running; its login would be re-keyed under it. Run 'down' first." >&2
       return 1
     fi
   done
   (cd "$repo" && XDG_STATE_HOME="$state" NODE_ENV=development node apps/api/dist/dogfood-logins.js |
-    sed -n '1,3s/^/  /p')
+    sed -n '1,4s/^/  /p')
   unset PGPASSWORD DATABASE_OWNER_URL
 
   echo '== realm'
@@ -389,6 +405,12 @@ stop_retrieval() {
 # The web application. It inherits this script's environment, so the KF_AGENT_* the caller set
 # (scripts/workspace/answers.mjs agentEnv) reach it; the key itself never does, only its file.
 start_web() { # start_web <organization>
+  if [ "$mcp" = 1 ]; then
+    export KF_WEB_MCP_PUBLIC_URL="http://localhost:$mcp_port/mcp"
+    export KF_WEB_MCP_MANAGE_URL="http://127.0.0.1:$mcp_manage_port/"
+  else
+    unset KF_WEB_MCP_PUBLIC_URL KF_WEB_MCP_MANAGE_URL
+  fi
   NODE_ENV=production KF_DEPLOYMENT_PROFILE=dogfood KF_API_URL="http://127.0.0.1:$KF_STACK_API_PORT" \
     KF_WEB_OIDC_ISSUER="$OIDC_ISSUER" KF_WEB_OIDC_CLIENT_ID='knowledge-fabric-web' \
     KF_WEB_OIDC_REDIRECT_URI="$web_origin/auth/callback" \
@@ -410,6 +432,57 @@ web_restart() {
   app_env
   start_web "$(fixture_organization)"
   wait_for 'web' 60 curl -sf -o /dev/null "http://127.0.0.1:$KF_STACK_WEB_PORT/"
+}
+
+# The hosted MCP server (KF_STACK_MCP=1). Idempotent: the client registration is, the connection
+# key is made once, and a running server is left alone.
+start_mcp() {
+  [ "$mcp" = 1 ] || return 0
+  echo '== hosted MCP server (KF_STACK_MCP=1)'
+  install -d -m 0700 "$mcp_state"
+  node "$repo/scripts/deploy/register-mcp-client.mjs" \
+    --issuer "$keycloak_origin/realms/$realm" --redirect "$web_origin/assistants/callback" \
+    --secret-file "$mcp_state/client-secret" \
+    --admin-password-file "$state/keycloak-admin-password" | sed 's/^/  /'
+  secret_file "$mcp_state/connection-key" 'base64.b64encode(secrets.token_bytes(32)).decode()'
+  if ! pid_alive "$run/mcp.pid" && ss -ltn "sport = :$mcp_port" | grep -q LISTEN; then
+    echo "  port $mcp_port is already in use by something this script did not start" >&2
+    return 1
+  fi
+  NODE_ENV=development KF_API_URL="http://127.0.0.1:$KF_STACK_API_PORT" \
+    KF_MCP_HTTP_PORT="$mcp_port" KF_MCP_MANAGE_PORT="$mcp_manage_port" \
+    KF_MCP_PUBLIC_ORIGIN="http://localhost:$mcp_port" KF_MCP_WEB_ORIGIN="$web_origin" \
+    DATABASE_URL_FILE="$state/knowledge-fabric/mcp-database-url" \
+    KF_MCP_CLIENT_SECRET_FILE="$mcp_state/client-secret" \
+    KF_MCP_CONNECTION_KEY_FILE="$mcp_state/connection-key" \
+    start_process mcp "$repo" node apps/mcp/dist/main.js --hosted
+  # Any HTTP answer will do: without a connection token every request is refused 401.
+  wait_for 'hosted MCP server' 60 curl -s -o /dev/null "http://127.0.0.1:$mcp_port/mcp"
+}
+
+# Declare the hosted MCP server's client (KF_STACK_MCP=1), decided by the first person the
+# fixture gives a live assignment. Over the owner credential, as `kf declare-agent` always is;
+# a client already declared is left as it is.
+declare_mcp_agent() {
+  [ "$mcp" = 1 ] || return 0
+  owner_env
+  local person
+  person="$(psql "$DATABASE_OWNER_URL" -X -tA -c "
+    select p.id from org.person p
+     where p.person_kind = 'human'
+       and exists (select from org.role_assignment r
+                    where r.subject_id = p.id and r.valid_from <= now()
+                      and (r.valid_to is null or r.valid_to > now()))
+     order by p.id limit 1")"
+  if [ -z "$person" ]; then
+    echo '  no person holds a live assignment yet; load the fixture, then run mcp-agent' >&2
+    unset PGPASSWORD DATABASE_OWNER_URL
+    return 1
+  fi
+  (cd "$repo" && NODE_ENV=development node apps/api/dist/declare-agent.js \
+    --client knowledge-fabric-mcp --declared-by "$person" \
+    --reason 'the fixture stack runs the hosted MCP server (KF-ADR-0047)' | sed 's/^/  /')
+  unset PGPASSWORD DATABASE_OWNER_URL
 }
 
 start_apps() {
@@ -444,6 +517,7 @@ start_apps() {
     start_process worker "$repo" node apps/worker/dist/main.js
   start_web "$organization"
   wait_for 'API' 60 curl -sf "http://127.0.0.1:$KF_STACK_API_PORT/health"
+  start_mcp
   wait_for 'web' 60 curl -sf -o /dev/null "http://127.0.0.1:$KF_STACK_WEB_PORT/"
   if [ -z "$organization" ]; then
     echo '  (no fixture organization yet: load it, then `stack.sh restart` so the web app lists'
@@ -467,7 +541,7 @@ resume() {
 }
 
 stop_apps() {
-  for name in web worker api attestor; do
+  for name in web mcp worker api attestor; do
     # Each process leads its own session; the group is stopped so `next start` children go too,
     # and waited for (20 s), or `restart` finds its port still held and refuses.
     if pidfile_stop "$run/$name.pid" "$name" 200; then echo "  stopped $name"; fi
@@ -478,6 +552,7 @@ stop_apps() {
 # applications so the web application knows the organization it now holds.
 load() {
   (cd "$repo" && node fixtures/cli.mjs "$fixture" "$@")
+  declare_mcp_agent
   stop_apps
   start_apps
 }
@@ -490,7 +565,7 @@ down() {
 }
 
 status() {
-  for name in embed retrieval attestor api worker web; do
+  for name in embed retrieval attestor api worker mcp web; do
     if pid_alive "$run/$name.pid"; then
       printf '  %-9s running  pid %s\n' "$name" "$(pidfile_pid "$run/$name.pid")"
     else
@@ -499,6 +574,7 @@ status() {
   done
   printf '  %-9s %s\n' web "$web_origin" api "http://127.0.0.1:$KF_STACK_API_PORT" \
     keycloak "$keycloak_origin" state "$state"
+  if [ "$mcp" = 1 ]; then printf '  %-9s %s\n' mcp "http://localhost:$mcp_port/mcp"; fi
 }
 
 reset() {
@@ -525,11 +601,12 @@ case "$command" in
     ;;
   reindex) (cd "$repo" && node fixtures/veracier/load.mjs --reindex) ;;
   agent-client) node "$here/agent-client.mjs" "$@" ;;
+  mcp-agent) declare_mcp_agent ;;
   down) down ;;
   status) status ;;
   reset) reset ;;
   *)
-    echo "usage: $0 up|resume|load [--sample]|restart|web-restart|retrieval|reindex|agent-client <id>|down|status|reset" >&2
+    echo "usage: $0 up|resume|load [--sample]|restart|web-restart|retrieval|reindex|agent-client <id>|mcp-agent|down|status|reset" >&2
     exit 2
     ;;
 esac

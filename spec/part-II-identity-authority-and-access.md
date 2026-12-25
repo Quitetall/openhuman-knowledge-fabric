@@ -221,7 +221,7 @@ withheld count, the master document, Ask, the dashboard and the explanation, wit
 own. The dispatcher writes it once, for every act, over the records the act's materializer created
 (`createdRecords`, composed in `@kf/orchestrator`), so a create path added later is covered without
 being wired. `tests/conformance/create-act-coverage.test.ts` names the two acts whose records their
-effect creates, which it does not cover (§100.89).
+effect creates, which it does not cover (§100.94).
 
 The grant is made only on what holds nothing but its author's own content: a note, a photo, a file
 (`AUTHOR_READ_TYPES`). A record that gathers other records — a document composition renders its

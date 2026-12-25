@@ -508,6 +508,8 @@ pnpm --filter @kf/worker deploy --prod "$release_root/apps/worker"
 pnpm --filter @kf/checkpoint deploy --prod "$release_root/apps/checkpoint"
 pnpm --filter @kf/storage deploy --prod "$release_root/apps/kf-storage"
 pnpm --filter @kf/attestor deploy --prod "$release_root/apps/attestor"
+pnpm --filter @kf/notify deploy --prod "$release_root/apps/notify"
+pnpm --filter @kf/mcp deploy --prod "$release_root/apps/mcp"
 pnpm --filter @kf/operations deploy --prod "$release_root/packages/operations"
 pnpm --filter @kf/export deploy --prod "$release_root/packages/export"
 

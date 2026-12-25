@@ -5,6 +5,9 @@
  *   kf-mcp            stdio — Claude Code, LAMU and Codex launch it as a subprocess
  *   kf-mcp --http     streamable HTTP on 127.0.0.1:$KF_MCP_HTTP_PORT, loopback only, Host and
  *                     Origin checked (for a later client that cannot spawn a process)
+ *   kf-mcp --hosted   the host's MCP server for everyone who connects an assistant (KF-ADR-0047):
+ *                     each request carries a connection token a person made in the web app
+ *                     (`hosted/`); behind nginx at https://<host>/mcp, run by kf-mcp.service
  *
  * Configuration is the environment (`config.ts`); docs/agents/mcp.md has the client snippets.
  * stdout belongs to the protocol under stdio, so everything this process says goes to stderr.
@@ -18,14 +21,58 @@ import {
 } from '@modelcontextprotocol/node';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { FabricApi } from './api.js';
-import { ConfigRefused, loadConfig } from './config.js';
+import { ConfigRefused, loadConfig, loadHostedConfig } from './config.js';
+import { HostedRefused, startHostedFromConfig } from './hosted/start.js';
 import { createKfMcpServer } from './server.js';
 
 function say(line: Record<string, unknown>): void {
   process.stderr.write(`${JSON.stringify({ service: 'kf-mcp', ...line })}\n`);
 }
 
+async function hosted(): Promise<void> {
+  let config;
+  try {
+    config = loadHostedConfig();
+  } catch (error: unknown) {
+    if (error instanceof ConfigRefused) {
+      say({ outcome: 'refused', problems: error.problems });
+      process.exit(2);
+    }
+    throw error;
+  }
+  say({
+    outcome: 'starting',
+    transport: 'streamable-http (hosted)',
+    api: config.apiUrl.origin,
+    public: config.publicOrigin.origin,
+  });
+  let servers;
+  try {
+    servers = await startHostedFromConfig(config);
+  } catch (error: unknown) {
+    if (error instanceof HostedRefused) {
+      say({ outcome: 'refused', problems: [error.message] });
+      process.exit(2);
+    }
+    throw error;
+  }
+  say({
+    outcome: 'listening',
+    mcp: `http://127.0.0.1:${String(config.httpPort)}/mcp`,
+    manage: `http://127.0.0.1:${String(config.managePort)}`,
+  });
+  const stop = () => {
+    void servers.close().then(() => process.exit(0));
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+}
+
 async function main(): Promise<void> {
+  if (process.argv.includes('--hosted')) {
+    await hosted();
+    return;
+  }
   let config;
   try {
     config = loadConfig();

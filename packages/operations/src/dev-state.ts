@@ -25,6 +25,11 @@ export const DEV_STATE_FILES = {
    * search index stays empty.
    */
   worker: 'worker-database-url',
+  /**
+   * `kf_mcp_dogfood`: kf_mcp and nothing else. The hosted MCP server's store of connections
+   * (KF-ADR-0047); it refuses a login holding more.
+   */
+  mcp: 'mcp-database-url',
 } as const;
 
 export type DevStateFile = keyof typeof DEV_STATE_FILES;
@@ -35,6 +40,7 @@ export const DEV_STATE_OVERRIDES: Readonly<Record<DevStateFile, string>> = {
   dogfoodApi: 'KF_DOGFOOD_API_DATABASE_URL_FILE',
   attestor: 'KF_ATTESTOR_DATABASE_URL_FILE',
   worker: 'KF_WORKER_DATABASE_URL_FILE',
+  mcp: 'KF_MCP_DATABASE_URL_FILE',
 };
 
 /** `$XDG_STATE_HOME/knowledge-fabric`, defaulting to `~/.local/state/knowledge-fabric`. */

@@ -215,6 +215,54 @@ describe('the committed Keycloak realm', () => {
     expect(realmPolicyWeaknesses(readFileSync(REALM_PATH, 'utf8'))).toStrictEqual([]);
   });
 
+  // KF-ADR-0047: the hosted MCP server's client. It holds a person's delegation as an offline
+  // grant the person asked for in their own browser, so it is a confidential browser-flow client
+  // with PKCE, offline_access its only optional scope, and no token exchange; it stamps act and the
+  // API audience like any agent, so the API takes its tokens as ADR 0035 delegated ones.
+  it('ships the hosted MCP server’s client: browser flow, offline grant, no exchange, agent-shaped', () => {
+    const mcp = client('knowledge-fabric-mcp') as Client & {
+      serviceAccountsEnabled?: boolean;
+      standardFlowEnabled?: boolean;
+      directAccessGrantsEnabled?: boolean;
+      implicitFlowEnabled?: boolean;
+      fullScopeAllowed?: boolean;
+      defaultClientScopes?: readonly string[];
+      optionalClientScopes?: readonly string[];
+      secret?: string;
+    };
+    expect(mcp.publicClient ?? false).toBe(false);
+    expect(mcp.secret).toBeUndefined();
+    expect(mcp.standardFlowEnabled).toBe(true);
+    expect(mcp.directAccessGrantsEnabled).toBe(false);
+    expect(mcp.implicitFlowEnabled).toBe(false);
+    expect(mcp.serviceAccountsEnabled).toBe(false);
+    expect(mcp.fullScopeAllowed).toBe(false);
+    expect(mcp.attributes?.['pkce.code.challenge.method']).toBe('S256');
+    expect(mcp.attributes?.[STANDARD_TOKEN_EXCHANGE]).toBeUndefined();
+    expect(mcp.redirectUris).toStrictEqual(['http://localhost:3000/assistants/callback']);
+    expect(mcp.optionalClientScopes).toStrictEqual(['offline_access']);
+    expect(mcp.defaultClientScopes).not.toContain('offline_access');
+    const mappers = mcp.protocolMappers ?? [];
+    expect(
+      mappers.filter(
+        (mapper) =>
+          mapper.protocolMapper === 'oidc-hardcoded-claim-mapper' &&
+          mapper.config?.['claim.name'] === 'act.client_id' &&
+          mapper.config['claim.value'] === 'knowledge-fabric-mcp' &&
+          mapper.config['access.token.claim'] === 'true',
+      ),
+    ).toHaveLength(1);
+    expect(
+      mappers
+        .filter((mapper) => mapper.protocolMapper === 'oidc-audience-mapper')
+        .map((mapper) => mapper.config?.['included.client.audience']),
+    ).toStrictEqual([API_CLIENT]);
+    // register-mcp-client.mjs copies this client into a running realm; it must stay the one place.
+    expect(
+      readFileSync(join(ROOT, 'scripts', 'deploy', 'register-mcp-client.mjs'), 'utf8'),
+    ).toContain("deploy', 'keycloak', 'knowledge-fabric-realm.json");
+  });
+
   it('enables token exchange on no client but the agent', () => {
     const exchanging = (realm().clients ?? [])
       .filter((candidate) => candidate.attributes?.[STANDARD_TOKEN_EXCHANGE] === 'true')
