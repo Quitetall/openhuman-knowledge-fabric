@@ -147,7 +147,7 @@ if (REVIEWER.username !== '' && REVIEWER.username === AUTHOR.username)
 const only = values.only === undefined ? undefined : new Set(values.only.split(','));
 if (only !== undefined) {
   const pending = [...only].filter((id) => PENDING.some((gap) => gap.id === id));
-  if (pending.length > 0) refuse(`no step for ${pending.join(', ')}: not in this release`);
+  if (pending.length > 0) refuse(`no step for ${pending.join(', ')}: --list says why`);
   const unknown = [...only].filter((id) => !STEPS.some((step) => step.id === id));
   if (unknown.length > 0) refuse(`unknown step: ${unknown.join(', ')}`);
 }
@@ -225,44 +225,55 @@ async function signIn(browser, which, account) {
   return { context, page };
 }
 
+/**
+ * Answer Keycloak's sign-in form on `page` as a person does: password and Remember me, then the
+ * one-time code (or, on a first sign-in, its setup). The caller waits for the host's page.
+ */
+async function answerSignIn(page, which, account, lastCode = { step: -1 }) {
+  // Keycloak names the account itself when it asks an account it knows to sign in again.
+  if ((await page.locator('#username').count()) > 0) {
+    await guardedFill(page, '#username', account.username, SIGN_IN);
+  }
+  await guardedFill(page, '#password', account.password, SIGN_IN);
+  const remember = page.locator('#rememberMe');
+  if ((await remember.count()) > 0) await remember.check();
+  await page.locator('#kc-login').click();
+  // What Keycloak answers with: the host, a one-time code, or (on a first sign-in) its
+  // authenticator setup. That page opens on a QR code; its key is shown as text only after
+  // "Unable to scan?" (#mode-manual), so the setup is known by either (kf-vps-1, 2026-12-25: a
+  // check for the key alone missed it and waited out the timeout). Waited for, not counted at
+  // once: right after the click the page may still be the sign-in form.
+  const setup = page.locator('#kc-totp-secret-key, #mode-manual');
+  const code = page.locator('#otp');
+  const settled = (wait) =>
+    wait.then(
+      () => true,
+      () => false,
+    );
+  await Promise.race([
+    settled(page.waitForURL((url) => onWeb(url, WEB) && !url.pathname.startsWith('/auth/'))),
+    settled(setup.first().waitFor()),
+    settled(code.waitFor()),
+  ]);
+  if ((await setup.count()) > 0) {
+    if (!values.enrol)
+      throw new Error(`Keycloak asks the ${which} to set up a one-time code: run with --enrol`);
+    await enrol(page, which, lastCode);
+  } else if ((await page.locator('#otp').count()) > 0) {
+    if (account.totpSecret === '')
+      throw new Error(`Keycloak asks the ${which} for a code and no key is in the store`);
+    await guardedFill(page, '#otp', await freshCode(account.totpSecret, lastCode), SIGN_IN);
+    await page.locator('#kc-login').click();
+  }
+}
+
 async function signInOn(page, which, account) {
   const lastCode = { step: -1 };
   // A page only a signed-in member sees: the home page shows a stranger a "Sign in" page instead
   // of sending them to sign in, so opening it would skip the sign-in this step shows.
   await page.goto(`${WEB}/search`);
   if (!onWeb(page.url(), WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
-    await guardedFill(page, '#username', account.username, SIGN_IN);
-    await guardedFill(page, '#password', account.password, SIGN_IN);
-    const remember = page.locator('#rememberMe');
-    if ((await remember.count()) > 0) await remember.check();
-    await page.locator('#kc-login').click();
-    // What Keycloak answers with: the host, a one-time code, or (on a first sign-in) its
-    // authenticator setup. That page opens on a QR code; its key is shown as text only after
-    // "Unable to scan?" (#mode-manual), so the setup is known by either (kf-vps-1, 2026-12-25: a
-    // check for the key alone missed it and waited out the timeout). Waited for, not counted at
-    // once: right after the click the page may still be the sign-in form.
-    const setup = page.locator('#kc-totp-secret-key, #mode-manual');
-    const code = page.locator('#otp');
-    const settled = (wait) =>
-      wait.then(
-        () => true,
-        () => false,
-      );
-    await Promise.race([
-      settled(page.waitForURL((url) => onWeb(url, WEB) && !url.pathname.startsWith('/auth/'))),
-      settled(setup.first().waitFor()),
-      settled(code.waitFor()),
-    ]);
-    if ((await setup.count()) > 0) {
-      if (!values.enrol)
-        throw new Error(`Keycloak asks the ${which} to set up a one-time code: run with --enrol`);
-      await enrol(page, which, lastCode);
-    } else if ((await page.locator('#otp').count()) > 0) {
-      if (account.totpSecret === '')
-        throw new Error(`Keycloak asks the ${which} for a code and no key is in the store`);
-      await guardedFill(page, '#otp', await freshCode(account.totpSecret, lastCode), SIGN_IN);
-      await page.locator('#kc-login').click();
-    }
+    await answerSignIn(page, which, account, lastCode);
   }
   await page.waitForURL((url) => onWeb(url, WEB) && !url.pathname.startsWith('/auth/'));
   if (new URL(page.url()).pathname === '/session/select') {
@@ -415,6 +426,10 @@ async function main() {
           env: ENV,
           tmp,
           loopback: SIGN_IN.loopback || SIGN_IN.loopbackOnly,
+          // Keycloak's session lapses before KF's (30 minutes idle on kf-vps-1, against a
+          // remembered KF session), so a step that goes back to Keycloak, connecting an
+          // assistant, may be asked to sign in again: the receipts member answers as a person.
+          signInAgain: (target) => answerSignIn(target, 'receipts member', AUTHOR),
           // A secret a step comes to hold (a connection token shown once) is scrubbed and never
           // photographed from then on, like the store's.
           secret: (value) => {

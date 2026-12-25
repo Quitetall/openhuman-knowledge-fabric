@@ -468,6 +468,30 @@ that made it, while a remembered device keeps its browser sign-in for up to 30 d
 needs a browser sign-in younger than 7 days. Raising `offlineSessionMaxLifespan` to 30 days would
 match the remembered device; that is the owner's call, and the realm is left as it was.
 
+### Keycloak's header limit on a shared host
+
+Cookies are scoped by host, not port, so on a host that serves Keycloak on another port of the
+same name (kf-vps-1: the app on 443, Keycloak on :8444) every cookie the app sets on `/` also rides
+to Keycloak. Keycloak 26.4 serves HTTP/2, whose header list Vert.x caps at 8,192 bytes by default,
+and answers 431 above it, which a browser shows as a blank page. On kf-vps-1 (2026-12-25) the
+authorize request of a connection carried 7,478 bytes of cookies and 8,526 of headers and was
+refused. Two changes:
+
+- The grant's own cookie is `__Secure-kf_assistant_transaction` with `Path=/assistants/callback`,
+  so it never travels to Keycloak (the live MCP walk asserts it).
+- Keycloak's HTTP/2 header list is raised to 32 KiB, so the app's session cookies (about 5.5 KB on
+  kf-vps-1) leave room to grow. HTTP/1.1 was already 20 KiB. In Keycloak's `conf/` directory:
+
+  ```properties
+  # /opt/keycloak/conf/quarkus.properties
+  quarkus.http.limits.max-header-list-size=32768
+  ```
+
+  Restart Keycloak; no `kc.sh build` is needed (a runtime setting). Check it with a 16 KB cookie
+  over HTTP/2: `curl --http2 -H "Cookie: x=$(head -c 16000 /dev/zero | tr '\0' a)"` against
+  `/realms/knowledge-fabric/account` answers 200, and 431 without the setting. The file lives in
+  the versioned Keycloak directory, so a Keycloak upgrade carries it over by hand.
+
 ## What remains
 
 The browser round trip through `apps/web` has not been run — the flow above was driven by curl,

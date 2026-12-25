@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   ASSISTANT_TRANSACTION_COOKIE,
+  ASSISTANT_TRANSACTION_PATH,
   openWebSession,
   fromOwnPages,
   publicUrl,
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       httpOnly: true,
       secure: true,
       sameSite: 'lax',
-      path: '/',
+      path: ASSISTANT_TRANSACTION_PATH,
       expires: new Date(transaction.expiresAt * 1000),
     },
   );

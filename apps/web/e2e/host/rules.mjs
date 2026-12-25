@@ -374,6 +374,15 @@ export function plainTitle(text) {
  * release in the title is what lets a rerun of the same release find and reuse it, and what tells a
  * person reading the host where it came from.
  */
+/**
+ * The part of a title receiptTitle wrote that names its release, from any run: as written
+ * (`Receipt knowledge-fabric-ba7ce745c8f3:`) and as a page shows a file's title, its hyphens as
+ * spaces (`Receipt knowledge fabric a172b8c35ccf:`). A release built from a commit is named by it,
+ * and the house rule reads those hex digits as a digest; they are the runner's words, not the
+ * application's (kf-vps-1, 2026-12-25), so the walk sets them aside.
+ */
+export const RECEIPT_TITLE_RELEASE = /\bReceipt [A-Za-z0-9][A-Za-z0-9._+ -]{0,63}?:/g;
+
 export function receiptTitle(release, subject) {
   return plainTitle(`Receipt ${releaseId(release)}: ${plainTitle(subject)}`);
 }

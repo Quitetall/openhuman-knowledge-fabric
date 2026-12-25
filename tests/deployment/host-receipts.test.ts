@@ -41,6 +41,7 @@ import {
   photoRefusal,
   plainTitle,
   receiptDocuments,
+  RECEIPT_TITLE_RELEASE,
   receiptTitle,
   releaseId,
   runnerArgs,
@@ -275,6 +276,20 @@ describe('what the runner puts on a host', () => {
       expect(() => plainTitle(bad)).toThrow();
   });
 
+  it('knows the release part of every title it wrote, as written and as a page shows it', () => {
+    const release = 'knowledge-fabric-a172b8c35ccf';
+    const written = receiptTitle(release, 'private-host runbook');
+    const found = (text: string) => text.match(RECEIPT_TITLE_RELEASE) ?? [];
+    expect(found(written)).toEqual([`Receipt ${release}:`]);
+    expect(found('Photo: Receipt knowledge fabric a172b8c35ccf: layers diagram')).toEqual([
+      'Receipt knowledge fabric a172b8c35ccf:',
+    ]);
+    expect(found(receiptTitle('2026-12-25', 'a phone capture'))).toEqual(['Receipt 2026-12-25:']);
+    // Only the runner's prefix: a digest anywhere else is the application's and stays flagged.
+    expect(found('Content digest a172b8c35ccf9e01: verified')).toEqual([]);
+    expect(found('Receipt of the payment, see a172b8c35ccf')).toEqual([]);
+  });
+
   it('gives every title a step creates as plain words', () => {
     const titles = [
       runbookPdf(ROOT, '2026-12-25').title,
@@ -427,19 +442,19 @@ describe('skipped is never passed', () => {
     );
   });
 
-  it('lists what is not in this release, and refuses to run a step for it', () => {
+  it('lists what it does not show and why, and refuses to run a step for it', () => {
     const ids = new Set(STEPS.map((step) => step.id));
     for (const gap of PENDING) {
       expect(ids.has(gap.id)).toBe(false);
       expect(gap.reason).not.toBe('');
     }
     expect(PENDING.map((gap) => gap.id)).toEqual(
-      expect.arrayContaining(['qualification', 'people-invite', 'sign-in-passkey-google']),
+      expect.arrayContaining(['qualification', 'sign-in-passkey-google']),
     );
     const runner = join(ROOT, 'apps/web/e2e/host/receipts.mjs');
     const listed = spawnSync(process.execPath, [runner, '--list'], { encoding: 'utf8' });
     expect(listed.stdout).toContain(
-      '(qualification)\tPeople (invite, Start Here, qualification, role presets)\tnot in this release',
+      '(qualification)\tPeople (invite, Start Here, qualification, role presets)\ta pack says',
     );
     // A feature in this release has its step, not a gap.
     for (const id of ['master-document', 'mcp', 'people', 'notifications', 'install-iphone'])
@@ -468,7 +483,7 @@ describe('skipped is never passed', () => {
       },
     );
     expect(refused.status).toBe(2);
-    expect(refused.stderr).toContain('no step for qualification: not in this release');
+    expect(refused.stderr).toContain('no step for qualification: --list says why');
   });
 });
 

@@ -19,7 +19,16 @@ export const CONTEXT_HINT_COOKIE = '__Host-kf_context_hint';
  */
 export const IDENTITY_LABEL_COOKIE = '__Host-kf_identity_label';
 /** Connecting an assistant (KF-ADR-0047): the authorization request, across its redirect. */
-export const ASSISTANT_TRANSACTION_COOKIE = '__Host-kf_assistant_transaction';
+/**
+ * The assistant grant in flight, sealed, read only by its callback. Cookies are scoped by host, not
+ * port, so a cookie on `/` also rides every request to an identity provider on the same host
+ * (kf-vps-1's Keycloak on :8444); this one tipped that request past Keycloak's 8 KiB header limit
+ * and it answered 431 with a blank page (2026-12-25). Scoped to the callback's path it never goes
+ * there. `__Secure-`, not `__Host-`, because `__Host-` requires `Path=/`; it is still host-only
+ * (no Domain) and sealed with the session key, so a cookie set from elsewhere cannot open.
+ */
+export const ASSISTANT_TRANSACTION_COOKIE = '__Secure-kf_assistant_transaction';
+export const ASSISTANT_TRANSACTION_PATH = '/assistants/callback';
 /** A connection token just made, for the one page view that shows it. */
 export const NEW_CONNECTION_COOKIE = '__Host-kf_new_connection';
 /** How long a chosen context is offered again after renewal, counted from the choice. */

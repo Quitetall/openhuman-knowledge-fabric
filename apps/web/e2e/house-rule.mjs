@@ -138,11 +138,16 @@ export async function houseRuleProblems(page, { ownText = [] } = {}) {
   if (width.scroll > width.client) {
     problems.push(`scrolls sideways: ${String(width.scroll)} > ${String(width.client)}`);
   }
-  // `ownText`: words the caller itself put on the host as content (the receipts runner names its
+  // `ownText`: words (strings or patterns) the caller itself put on the host as content (the receipts runner names its
   // records after the release, whose id may be a build id such as knowledge-fabric-ba7ce745c8f3).
   // A person's title is theirs to word; what the rule is for is what the application prints.
   let text = await visibleText(page);
-  for (const own of ownText) if (own !== '') text = text.split(own).join(' ');
+  for (const own of ownText) {
+    if (own instanceof RegExp) {
+      const flags = own.flags.includes('g') ? own.flags : `${own.flags}g`;
+      text = text.replace(new RegExp(own.source, flags), ' ');
+    } else if (own !== '') text = text.split(own).join(' ');
+  }
   for (const { name, excerpt } of offencesIn(text)) {
     problems.push(`shows ${name}: “${excerpt}”`);
   }

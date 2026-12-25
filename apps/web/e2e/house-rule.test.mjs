@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { houseRuleProblems, navigationPaths, offencesIn } from './house-rule.mjs';
+import { RECEIPT_TITLE_RELEASE } from './host/rules.mjs';
 
 const CLEAN = `<!doctype html><html><head><title>Service status | Knowledge Fabric</title></head>
 <body><nav aria-label="Primary"><a href="/">Home</a><a href="/search">Search</a>
@@ -95,6 +96,23 @@ test('the house rule fires on every planted offence and on nothing a person must
     assert.ok(
       (await houseRuleProblems(page, release)).some((p) => p.startsWith('shows a digest:')),
     );
+
+    // A pattern sets aside every title the receipts runner wrote, from any run and as a page
+    // shows a file's title (hyphens as spaces): kf-vps-1's home page, 2026-12-25.
+    const runnerTitles = CLEAN.replace(
+      '<h1>Service status</h1>',
+      '<h1>Status</h1><p>Photo: Receipt knowledge fabric a172b8c35ccf: layers diagram</p>' +
+        '<p>Verified Receipt knowledge-fabric-ba7ce745c8f3: a phone capture</p>',
+    );
+    await page.setContent(runnerTitles);
+    assert.equal(
+      (await houseRuleProblems(page)).filter((p) => p.startsWith('shows a digest:')).length,
+      2,
+    );
+    const titles = { ownText: [RECEIPT_TITLE_RELEASE] };
+    assert.deepEqual(await houseRuleProblems(page, titles), []);
+    await page.setContent(runnerTitles.replace('a phone capture', 'a phone capture 5f8b6c7e9a'));
+    assert.ok((await houseRuleProblems(page, titles)).some((p) => p.startsWith('shows a digest:')));
 
     // A stub with no main, and a page wider than the phone.
     await page.setContent('<!doctype html><title>x</title><p>Coming soon.</p>');

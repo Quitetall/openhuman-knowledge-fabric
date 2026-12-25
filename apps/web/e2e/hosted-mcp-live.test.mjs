@@ -143,9 +143,29 @@ test(
       const form = page.locator('form[data-connect-form]');
       await form.waitFor();
       await form.locator('input[name="name"]').fill(name);
+      // What rides to the identity provider: cookies are scoped by host, not port, so every
+      // cookie on `/` goes to a Keycloak on the same host too, and kf-vps-1's answered 431 when the
+      // grant's own cookie took the headers past its 8 KiB (2026-12-25). That cookie is scoped
+      // to its callback and never makes the trip.
+      const toProvider = [];
+      const onRequest = (request) => {
+        if (request.isNavigationRequest() && new URL(request.url()).pathname.includes('/realms/')) {
+          toProvider.push(request.allHeaders().then((headers) => headers['cookie'] ?? ''));
+        }
+      };
+      page.on('request', onRequest);
       await form.getByRole('button', { name: 'Make connection token' }).click();
       const fresh = page.locator('[data-new-connection]');
       await arrived(page, fresh, 'making a connection');
+      page.off('request', onRequest);
+      const sent = await Promise.all(toProvider);
+      assert.ok(sent.length > 0, 'the grant went through the identity provider');
+      for (const cookie of sent) {
+        assert.ok(
+          !cookie.includes('kf_assistant_transaction'),
+          'the grant’s own cookie stays on this host’s callback',
+        );
+      }
       // The page clears the cookie that carried the token, and the token stays on screen for the
       // person to copy: clearing it with a server action re-rendered the page without it.
       await page.locator('[data-new-connection][data-forgotten]').waitFor();
