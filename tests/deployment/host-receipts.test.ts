@@ -63,6 +63,12 @@ import {
   titleWords,
 } from '../../apps/web/e2e/host/steps.mjs';
 import { base32Decode, freshCode, hotp, totp } from '../../apps/web/e2e/host/totp.mjs';
+import {
+  PASSKEY_AUTHENTICATOR,
+  realmBase,
+  signInWithPasskey,
+  signingInPage,
+} from '../../apps/web/e2e/passkey.mjs';
 
 const ROOT = join(__dirname, '..', '..');
 // RFC 6238 Appendix B: the SHA-1 seed is the ASCII "12345678901234567890".
@@ -382,9 +388,61 @@ describe('what the runner puts on a host', () => {
   });
 
   it('documents for every step that creates content how a rerun avoids adding it again', () => {
-    for (const id of ['capture-upload', 'capture-folder', 'capture-phone', 'work-items', 'mcp'])
+    for (const id of [
+      'capture-upload',
+      'capture-folder',
+      'capture-phone',
+      'work-items',
+      'mcp',
+      'sign-in-passkey',
+    ])
       expect(STEPS.find((step) => step.id === id)?.creates).toMatch(/rerun|later run/);
     expect(existsSync(join(ROOT, 'docs/assets/layers.svg'))).toBe(true);
+  });
+});
+
+describe('the passkey step', () => {
+  const step = STEPS.find((candidate) => candidate.id === 'sign-in-passkey');
+
+  it('uses a platform passkey that verifies its person, which is what the realm requires', () => {
+    expect(PASSKEY_AUTHENTICATOR).toEqual({
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    });
+    const realm = JSON.parse(
+      readFileSync(join(ROOT, 'deploy/keycloak/knowledge-fabric-realm.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    expect(realm.webAuthnPolicyPasswordlessPasskeysEnabled).toBe(true);
+    expect(realm.webAuthnPolicyPasswordlessRequireResidentKey).toBe('Yes');
+    expect(realm.webAuthnPolicyPasswordlessUserVerificationRequirement).toBe('required');
+  });
+
+  it('finds the realm from the sign-in page the host sends a browser to', () => {
+    const realm = realmBase(
+      'https://kf.example:8444/realms/knowledge-fabric/protocol/openid-connect/auth?state=x',
+    );
+    expect(realm).toBe('https://kf.example:8444/realms/knowledge-fabric');
+    expect(signingInPage(realm)).toBe(
+      'https://kf.example:8444/realms/knowledge-fabric/account/account-security/signing-in',
+    );
+    expect(() => realmBase('https://kf.example/search')).toThrow(/not a Keycloak realm/);
+  });
+
+  it('is a Sign-in step that types nothing itself, and removes the passkey in a finally', () => {
+    expect(step?.feature).toBe('Sign-in');
+    const source = step?.run.toString() ?? '';
+    // The only password it can type is Keycloak asking the member's own tab to sign in again,
+    // through signInAgain, which checks the page's origin before each keystroke.
+    for (const typed of [source, signInWithPasskey.toString()]) {
+      expect(typed).not.toMatch(/\.fill\(|guardedFill|\.type\(|keyboard/);
+    }
+    expect(source).toMatch(/signInRefusal\(fresh\.url\(\)\)[\s\S]*?if \(refusal !== null\) throw/);
+    // (The test's transform may call an import as `(0, module.removePasskeys)(tab`.)
+    expect(source).toMatch(/\} finally \{[\s\S]*?removePasskeys\)?\(tab/);
   });
 });
 
@@ -449,8 +507,12 @@ describe('skipped is never passed', () => {
       expect(gap.reason).not.toBe('');
     }
     expect(PENDING.map((gap) => gap.id)).toEqual(
-      expect.arrayContaining(['qualification', 'sign-in-passkey-google']),
+      expect.arrayContaining(['qualification', 'sign-in-google']),
     );
+    // Passkeys have their step; only Google, which needs the owner's own OAuth client, is a gap.
+    expect(ids.has('sign-in-passkey')).toBe(true);
+    expect(PENDING.some((gap) => gap.id.includes('passkey'))).toBe(false);
+    expect(PENDING.find((gap) => gap.id === 'sign-in-google')?.reason).toMatch(/OAuth client/);
     const runner = join(ROOT, 'apps/web/e2e/host/receipts.mjs');
     const listed = spawnSync(process.execPath, [runner, '--list'], { encoding: 'utf8' });
     expect(listed.stdout).toContain(

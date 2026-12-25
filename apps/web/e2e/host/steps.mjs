@@ -17,13 +17,20 @@
  *   skip(reason)            end the step as `skipped`
  *   state                   what earlier steps of this run found (the PDF's record, say)
  *   voice, env, tmp         the spoken note, the optional settings, a scratch directory
+ *   signInAgain(page)       answer Keycloak's sign-in on `page` as the member: password, Remember
+ *                           me, then the code
+ *   signInRefusal(url)      why a password or code may not be typed on `url`, or null
+ *   freshPage()             a desktop page in a browser context of its own, nobody signed in
+ *   arriveSignedIn(page)    after a sign-in made another way (a passkey): through the context
+ *                           picker to the home page, which must name the member
  *
  * RERUNS. Nothing piles up on a host when the runner runs again; how, per step, is its `creates`:
  *   - the runbook PDF has the same bytes for the same release, so /add answers "already here";
  *   - the runbook folder has the same bytes as long as the runbooks are unchanged, likewise;
  *   - the phone capture is looked up by its photo's title (it names the release) and reused;
  *   - the checklist list and items are looked up by key and title and only what is missing filed;
- *   - verify checks this release's PDF, which an earlier run of the release may have verified.
+ *   - verify checks this release's PDF, which an earlier run of the release may have verified;
+ *   - the passkey is removed by the run that added it, and any of its name an earlier run left.
  *
  * PENDING lists the v1.0 features with no step: not in this release, or not something a robot
  * member can show. A feature's step replaces its PENDING entry when it lands.
@@ -46,6 +53,15 @@ import {
   runbookPdf,
 } from './content.mjs';
 import { houseRuleProblems, navigationPaths } from '../house-rule.mjs';
+import {
+  addPasskey,
+  attachAuthenticator,
+  listedPasskeys,
+  realmBase,
+  removePasskeys,
+  signInWithPasskey,
+  withoutFieldOffer,
+} from '../passkey.mjs';
 import {
   askVerdict,
   meaningVerdict,
@@ -465,6 +481,109 @@ export const STEPS = [
         `signed in as “${(await page.locator('.kf-identity-person').first().innerText()).trim()}”`,
       );
       assert.deepEqual(offenders(await page.locator('main').first().innerText()), []);
+    },
+  },
+  {
+    id: 'sign-in-passkey',
+    feature: 'Sign-in',
+    title:
+      'A passkey added in Keycloak’s account console signs the member in on a fresh browser with ' +
+      'nothing typed, and is removed again',
+    creates:
+      'one passkey "Receipt <release>: receipts passkey" on the member’s account, removed in the ' +
+      'account console by the same run whatever happens (a finally); a rerun adds its own and ' +
+      'removes it, with any of that name an earlier run left',
+    async run(ctx) {
+      const { page, web, release, note, shot } = ctx;
+      const label = receiptTitle(release, 'receipts passkey');
+      const onHost = (url) => new URL(url).origin === new URL(web).origin;
+      // Where the host signs in, as a browser nobody is signed in on meets it.
+      const fresh = await ctx.freshPage();
+      await fresh.goto(`${web}/auth/login?next=/`);
+      await fresh.waitForURL((url) => !onHost(url));
+      const refusal = ctx.signInRefusal(fresh.url());
+      if (refusal !== null) throw new Error(refusal);
+      const realm = realmBase(fresh.url());
+      const rpId = new URL(realm).hostname;
+      // Keycloak asks the member to sign in again when its session has lapsed, or before a
+      // credential changes when the last sign-in is older than the realm allows; the member
+      // answers as a person, and the receipt says so.
+      const signInAgain = async (target) => {
+        note('Keycloak asked the member to sign in again, and it did');
+        await ctx.signInAgain(target);
+      };
+      // The member's own session, in a tab of its own: the authenticator is that tab's.
+      const tab = await page.context().newPage();
+      const mine = await attachAuthenticator(tab);
+      let theirs;
+      let failure;
+      let problem = null;
+      try {
+        await addPasskey(tab, { realm, label, signInAgain });
+        const [passkey] = (await mine.credentials()).filter(
+          (credential) => credential.isResidentCredential && credential.rpId === rpId,
+        );
+        assert.ok(passkey !== undefined, 'the authenticator holds the passkey it made');
+        note(
+          `a passkey “${label}” was added in Keycloak’s account console (Signing in → Set up ` +
+            'Passkey → Register), user verification required',
+        );
+        // A fresh browser context, nobody signed in, sharing the authenticator: CDP's virtual
+        // authenticators are per page, so the same passkey (its private key and counter) is
+        // copied onto the new page's, as a phone's passkey serves each of its browsers.
+        theirs = await attachAuthenticator(fresh);
+        await theirs.add(passkey);
+        // The button the sign-in page shows, pressed: the username field's offer, which Chromium
+        // would answer by itself as the page loads, is turned off.
+        await withoutFieldOffer(fresh);
+        const atSignIn = fresh.waitForURL((url) => !onHost(url));
+        await fresh.goto(`${web}/search`);
+        await atSignIn;
+        await signInWithPasskey(fresh, (url) => onHost(url), { by: 'button' });
+        await ctx.arriveSignedIn(fresh);
+        const [after] = await theirs.passkeys(rpId);
+        assert.ok(after.signCount > passkey.signCount, 'the passkey signed for the sign-in');
+        const name = await personName(fresh);
+        await open(page, web, '/');
+        assert.equal(name, await personName(page), 'the passkey signed in the same member');
+        note(
+          'a fresh browser signed in with “Sign in with Passkey” on Keycloak’s sign-in page: no ' +
+            `username, password or code was typed, and the host names the member “${name}”`,
+        );
+        assert.deepEqual(offenders(await fresh.locator('main').first().innerText()), []);
+        await shot(fresh, 'sign-in-passkey');
+      } catch (error) {
+        failure = error;
+      } finally {
+        // Removed whatever happened, even when adding it failed half way: by its label.
+        try {
+          const removed = await removePasskeys(tab, { realm, label, signInAgain });
+          if ((await listedPasskeys(tab, label)) > 0) {
+            problem = `the passkey “${label}” is still listed on the member’s account`;
+          } else if (removed > 0) {
+            note(
+              `the passkey was removed in the account console (${removed} removed, through ` +
+                'Keycloak’s own confirmation), and the console lists it no more',
+            );
+          } else {
+            note('no passkey of that name was on the member’s account to remove');
+          }
+        } catch (error) {
+          problem =
+            `the passkey “${label}” may still be on the member’s account (remove it in Keycloak’s ` +
+            `account console, Signing in): ${error instanceof Error ? error.message : error}`;
+        }
+        await theirs?.detach();
+        await mine.detach();
+        await tab.close().catch(() => undefined);
+        await fresh.context().close();
+      }
+      if (problem !== null) {
+        throw new Error(
+          problem + (failure === undefined ? '' : `. Before that: ${failure.message ?? failure}`),
+        );
+      }
+      if (failure !== undefined) throw failure;
     },
   },
   {
@@ -1375,11 +1494,12 @@ export const PENDING = [
       '(qualification-live)',
   },
   {
-    id: 'sign-in-passkey-google',
+    id: 'sign-in-google',
     feature: 'Sign-in',
     outcome: 'not-receipted',
     reason:
-      'passkeys and Google sign-in need a person’s own authenticator or Google account; the ' +
-      'receipts member signs in with a password, a one-time code and Remember me',
+      'Sign in with Google needs the owner’s own Google OAuth client and a Google account linked ' +
+      'to a member; the receipts members have neither, and Google’s pages cannot be driven by a ' +
+      'robot. The Fabric’s side is walked in CI against a stand-in for Google (google-sign-in-live)',
   },
 ];
