@@ -28,3 +28,7 @@ export function testPush(
 ): Promise<void>;
 /** Revokes every live connection named `name`; a sentence when one is still live, else null. */
 export function revokeLive(page: unknown, web: string, name: string): Promise<string | null>;
+/** A title's words as a page shows them (extension, hyphens and case set aside). */
+export function titleWords(title: string): string;
+/** The retries recorded since the last call, in words. */
+export function takeRetries(): string[];

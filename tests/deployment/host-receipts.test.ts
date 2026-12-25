@@ -51,7 +51,15 @@ import {
   tokenDestinationRefusal,
   webOrigin,
 } from '../../apps/web/e2e/host/rules.mjs';
-import { offenders, PENDING, revokeLive, STEPS, testPush } from '../../apps/web/e2e/host/steps.mjs';
+import {
+  offenders,
+  PENDING,
+  revokeLive,
+  STEPS,
+  takeRetries,
+  testPush,
+  titleWords,
+} from '../../apps/web/e2e/host/steps.mjs';
 import { base32Decode, freshCode, hotp, totp } from '../../apps/web/e2e/host/totp.mjs';
 
 const ROOT = join(__dirname, '..', '..');
@@ -882,8 +890,9 @@ describe('an assistant connection token', () => {
         clicks.push(`load ${new URL(to).pathname}`);
       },
       waitForLoadState: async () => undefined,
-      locator: () => ({
-        count: async () => live,
+      // The connection rows; any other element asked for (an error heading) is not on the page.
+      locator: (selector: string) => ({
+        count: async () => (selector.startsWith('tr[') ? live : 0),
         waitFor: async () => undefined,
         first: () => ({
           waitFor: async () => undefined,
@@ -956,4 +965,18 @@ describe('the master document’s exports', () => {
       }
     },
   );
+});
+
+describe('a rerun finds what an earlier run added', () => {
+  it('matches a title as the page shows a file’s name: words, not the name', () => {
+    const pdf = runbookPdf(ROOT, '2026-12-25').title;
+    expect(titleWords('Receipt 2026-12-25: private host runbook')).toBe(titleWords(pdf));
+    const photo = `Photo: ${phoneCapture('2026-12-25').photoName}`;
+    expect(titleWords('Photo: Receipt 2026-12-25: Knowledge Fabric layers diagram')).toBe(
+      titleWords(photo),
+    );
+    // Another release's record is another record.
+    expect(titleWords('Receipt 2026-12-26: private host runbook')).not.toBe(titleWords(pdf));
+    expect(takeRetries()).toEqual([]);
+  });
 });

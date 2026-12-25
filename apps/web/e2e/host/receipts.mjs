@@ -69,7 +69,7 @@ import {
   skip,
   webOrigin,
 } from './rules.mjs';
-import { PENDING, STEPS } from './steps.mjs';
+import { PENDING, STEPS, takeRetries } from './steps.mjs';
 import { freshCode } from './totp.mjs';
 
 const STEP_TIMEOUT = 45_000;
@@ -188,12 +188,46 @@ async function enrol(page, which, lastCode) {
  * context the picker preselects (or the first). Each member has its own browser context.
  */
 async function signIn(browser, which, account) {
-  const lastCode = { step: -1 };
   const context = await browser.newContext({ viewport: DESKTOP });
   context.setDefaultTimeout(STEP_TIMEOUT);
   context.setDefaultNavigationTimeout(STEP_TIMEOUT);
   const page = await context.newPage();
-  await page.goto(`${WEB}/`);
+  try {
+    await signInOn(page, which, account);
+  } catch (error) {
+    // Where it stopped, by origin, path and heading: never the address's query, which carries
+    // the sign-in state.
+    const at = new URL(page.url());
+    const heading = await page
+      .locator('h1, #kc-page-title')
+      .first()
+      .textContent({ timeout: 2_000 })
+      .catch(() => null);
+    // What the page said about it: an app's status or a sign-in page's own message.
+    const said = (
+      await page
+        .locator('main [role="status"], main [role="alert"], .kc-feedback-text, #input-error')
+        .allTextContents()
+        .catch(() => [])
+    )
+      .map((text) => text.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .join(' / ');
+    throw new Error(
+      `the ${which} could not sign in: ${error instanceof Error ? error.message.split('\n')[0] : error} ` +
+        `(stopped at ${at.origin}${at.pathname}, “${heading?.trim() ?? 'no heading'}”` +
+        `${said === '' ? '' : `, saying “${said}”`})`,
+      { cause: error },
+    );
+  }
+  return { context, page };
+}
+
+async function signInOn(page, which, account) {
+  const lastCode = { step: -1 };
+  // A page only a signed-in member sees: the home page shows a stranger a "Sign in" page instead
+  // of sending them to sign in, so opening it would skip the sign-in this step shows.
+  await page.goto(`${WEB}/search`);
   if (!page.url().startsWith(WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
     await guardedFill(page, '#username', account.username, SIGN_IN);
     await guardedFill(page, '#password', account.password, SIGN_IN);
@@ -215,7 +249,19 @@ async function signIn(browser, which, account) {
   await page.waitForURL((url) => url.href.startsWith(WEB) && !url.pathname.startsWith('/auth/'));
   if (new URL(page.url()).pathname === '/session/select') {
     const picker = page.locator('form[action="/auth/context"]:has(input[type="radio"])');
-    await picker.waitFor();
+    // The roles are listed by the API, which answers 503 while the attestor is briefly away;
+    // the page then says it could not list them. A person reloads, and so does the runner.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await picker.waitFor({ timeout: 20_000 });
+        break;
+      } catch (error) {
+        if (attempt === 6 || (await page.locator('[data-assignments="unavailable"]').count()) === 0)
+          throw error;
+        await page.waitForTimeout(10_000);
+        await page.reload();
+      }
+    }
     const checked = picker.locator('input[type="radio"][name="actingRoleId"]:checked');
     if ((await checked.count()) === 0) {
       await picker.locator('input[type="radio"][name="actingRoleId"]').first().check();
@@ -223,7 +269,14 @@ async function signIn(browser, which, account) {
     await picker.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.waitForURL((url) => !url.pathname.startsWith('/session/'));
   }
-  return { context, page };
+  // Signed in, or the run stops here: a stranger's pages would pass for a member's.
+  await page.goto(`${WEB}/`);
+  const person = page.locator('.kf-identity-person');
+  try {
+    await person.first().waitFor();
+  } catch {
+    throw new Error(`the ${which} is not signed in after the sign-in (no name in the header)`);
+  }
 }
 
 /**
@@ -291,14 +344,16 @@ async function main() {
   try {
     const { context, page } = await signIn(browser, 'author', AUTHOR);
     track(page);
-    const state = await context.storageState();
+
     const extra = [];
     const phone = async ({ microphone = false } = {}) => {
       const phoneContext = await browser.newContext({
         viewport: PHONE,
         isMobile: true,
         hasTouch: true,
-        storageState: state,
+        // The member's session as it is now: it is renewed as the run goes, and a copy taken at
+        // sign-in would be a stranger's by the end.
+        storageState: await context.storageState(),
       });
       phoneContext.setDefaultTimeout(STEP_TIMEOUT);
       phoneContext.setDefaultNavigationTimeout(STEP_TIMEOUT);
@@ -373,6 +428,7 @@ async function main() {
           }
         }
       }
+      for (const retry of takeRetries()) notes.push(scrub(retry));
       const outcome = outcomeOf(error);
       const said =
         error === undefined ? undefined : scrub(error instanceof Error ? error.message : error);

@@ -79,9 +79,43 @@ async function noSidewaysScroll(page) {
 }
 
 /** Open a path on the host and wait until its main region is there. */
+/**
+ * The words of a title as a page shows them: a record keeps a file's name, and the page shows it
+ * as words ("private-host runbook.pdf" as "private host runbook"). Compared this way, so a rerun
+ * finds what an earlier run added under the same name.
+ */
+export function titleWords(title) {
+  return String(title)
+    .replace(/\.(pdf|png|md|webm|txt)$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** What had to be tried again during a step (a page the host could not load at first), in words. */
+const retried = [];
+
+/** Takes the retries recorded since the last call; the runner notes them in each step's receipt. */
+export function takeRetries() {
+  return retried.splice(0, retried.length);
+}
+
+/**
+ * Opens `path` and waits for its main content. A page the host could not load just then (the
+ * app's own "Something went wrong" page) is loaded again with its Try again button, as a person
+ * would, up to three times; each retry is recorded, so the receipt says it happened.
+ */
 async function open(page, web, path) {
-  const response = await page.goto(`${web}${path}`);
+  let response = await page.goto(`${web}${path}`);
   await page.locator('main').first().waitFor();
+  const broken = page.locator('main h1', { hasText: 'Something went wrong' });
+  for (let attempt = 1; attempt <= 3 && (await broken.count()) > 0; attempt += 1) {
+    retried.push(`${path.split('?')[0]} could not be loaded at first and was tried again`);
+    await page.waitForTimeout(5_000 * attempt);
+    response = await page.goto(`${web}${path}`);
+    await page.locator('main').first().waitFor();
+  }
   return response;
 }
 
@@ -141,15 +175,27 @@ async function until(page, web, path, check, timeout = INDEX_WAIT) {
 
 /** The /add rows once every one has its outcome. */
 async function settledRows(page, count) {
-  await page.waitForFunction(
-    (expected) =>
-      document.querySelectorAll('[data-add-path]').length === expected &&
-      [...document.querySelectorAll('[data-add-path]')].every((row) =>
-        ['added', 'existing', 'refused'].includes(row.getAttribute('data-add-status')),
-      ),
-    count,
-    { timeout: 180_000 },
-  );
+  const settled = () =>
+    page.waitForFunction(
+      (expected) =>
+        document.querySelectorAll('[data-add-path]').length === expected &&
+        [...document.querySelectorAll('[data-add-path]')].every((row) =>
+          ['added', 'existing', 'refused'].includes(row.getAttribute('data-add-status')),
+        ) &&
+        !document.querySelector('[aria-busy="true"]'),
+      count,
+      { timeout: 180_000 },
+    );
+  await settled();
+  // A file the server could not take just then is offered again ("Try that file again"); a
+  // person presses it, and so does the step, twice at most, and says so.
+  const again = page.locator('[data-add-retry]');
+  for (let attempt = 1; attempt <= 2 && (await again.count()) > 0; attempt += 1) {
+    retried.push(`${(await again.innerText()).trim()}: the host did not take it at first`);
+    await page.waitForTimeout(5_000);
+    await again.click();
+    await settled();
+  }
   return page.locator('[data-add-path]').evaluateAll((rows) =>
     rows.map((row) => ({
       path: row.getAttribute('data-add-path'),
@@ -226,10 +272,13 @@ async function earlierCapture(page, web, capture) {
   await open(page, web, `/search?q=${encodeURIComponent(words)}&meaning=off&limit=200`);
   const photo = await page
     .locator('[data-list="lexical"] article a[href^="/objects/"]')
-    .evaluateAll(
-      (links, title) =>
-        links.find((link) => link.textContent.trim() === title)?.getAttribute('href') ?? null,
-      `Photo: ${capture.photoName}`,
+    .evaluateAll((links) =>
+      links.map((link) => ({ title: link.textContent.trim(), href: link.getAttribute('href') })),
+    )
+    .then(
+      (links) =>
+        links.find((link) => titleWords(link.title) === titleWords(`Photo: ${capture.photoName}`))
+          ?.href ?? null,
     );
   if (photo === null) return undefined;
   await open(page, web, photo);
@@ -380,10 +429,24 @@ export const STEPS = [
     async run({ web, page, note }) {
       await page.goto(`${web}/`);
       await page.locator('main').first().waitFor();
+      // Remember me: Keycloak's session outlives the browser (a session cookie with an expiry),
+      // where unticked it would end with the browser. Names and lifetimes only; never values.
       const cookies = await page.context().cookies();
-      const remembered = cookies.some((c) => /KEYCLOAK_REMEMBER_ME/.test(c.name));
-      note(remembered ? 'Keycloak set its Remember me cookie' : 'no Remember me cookie was set');
-      assert.ok(remembered, 'Remember me was not kept');
+      const session = cookies.find((c) => c.name === 'KEYCLOAK_SESSION');
+      const days =
+        session === undefined || session.expires <= 0
+          ? 0
+          : Math.round((session.expires - Date.now() / 1000) / 86_400);
+      note(
+        days > 0
+          ? `Remember me: Keycloak keeps the session for ${days} days`
+          : 'Remember me: Keycloak’s session ends with the browser',
+      );
+      assert.ok(days >= 1, 'Remember me was not kept');
+      await page.locator('.kf-identity-person').first().waitFor();
+      note(
+        `signed in as “${(await page.locator('.kf-identity-person').first().innerText()).trim()}”`,
+      );
       assert.deepEqual(offenders(await page.locator('main').first().innerText()), []);
     },
   },
@@ -422,11 +485,13 @@ export const STEPS = [
       );
       await shot(page, 'capture-upload-added');
       await open(page, web, pdf.href);
+      const shownTitle = (await page.locator('h1').first().innerText()).trim();
       assert.equal(
-        (await page.locator('h1').first().innerText()).trim(),
-        pdf.title,
-        'the record is titled as the file',
+        titleWords(shownTitle),
+        titleWords(pdf.title),
+        `the record is titled as the file (it shows “${shownTitle}”)`,
       );
+      note(`the record is titled “${shownTitle}”, the file’s name in words`);
       const text = page.locator('[data-artifact-text] pre');
       await shows(page, text, 'the text read from the PDF');
       assert.ok(
@@ -461,7 +526,7 @@ export const STEPS = [
       assert.deepEqual(
         refused.map((row) => row.text),
         [],
-        'nothing refused',
+        `nothing refused (refused: ${refused.map((row) => row.text).join('; ')})`,
       );
       const added = first.filter((row) => row.status === 'added').length;
       note(
@@ -1105,8 +1170,8 @@ export const STEPS = [
       await open(page, web, '/');
       const entry = page.locator('nav[aria-label="Primary"] a[href="/assistants"]');
       assert.equal(await entry.count(), 1, 'More offers “Connect an assistant”');
-      const more = page.locator('nav[aria-label="Primary"] details', { has: entry });
-      if (!(await entry.isVisible())) await more.locator('summary').first().click();
+      const more = page.locator('nav[aria-label="Primary"] details.kf-more-menu > summary');
+      if (!(await entry.isVisible())) await more.click();
       await entry.click();
       await page.waitForURL(`${web}/assistants`);
       await page.locator('main[data-assistants]').waitFor();
