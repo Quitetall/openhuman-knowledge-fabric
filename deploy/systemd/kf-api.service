@@ -37,8 +37,9 @@ Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=30s
 KillSignal=SIGTERM
-# Ceilings for the whole cgroup, pandoc children included. Document parsing runs here, one
-# pandoc per import capped at a 512 MiB GHC heap (KF_PANDOC_MAX_HEAP_MIB); these bound what
+# Ceilings for the whole cgroup, pandoc and pdftotext children included. Document parsing runs
+# here, one pandoc per import capped at a 512 MiB GHC heap (KF_PANDOC_MAX_HEAP_MIB) and one
+# pdftotext per PDF at 512 MiB of address space (KF_PDFTOTEXT_MAX_MEMORY_MIB); these bound what
 # several at once, or anything else going wrong, can take from the host. MemoryHigh throttles
 # and reclaims first so MemoryMax (the OOM kill) is the last resort, not the first signal.
 MemoryHigh=2G

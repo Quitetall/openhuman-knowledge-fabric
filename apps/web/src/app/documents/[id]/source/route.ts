@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { proxyDocumentDownload, sourceDisposition } from '../../download-proxy';
+import { proxyDocumentDownload, relayedRange, sourceDisposition } from '../../download-proxy';
 
 export async function GET(
   request: NextRequest,
@@ -10,5 +10,6 @@ export async function GET(
   return proxyDocumentDownload(
     `/documents/${encodedId}/source${sourceDisposition(request.nextUrl.searchParams)}`,
     `/documents/${encodedId}`,
+    relayedRange(request.headers.get('range')),
   );
 }

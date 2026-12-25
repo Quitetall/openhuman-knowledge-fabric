@@ -1110,7 +1110,17 @@ by its sources and its agent turns only. So a person who pastes restricted text 
 can have it sent to a provider, on the server path as on the reader's. This predates ADR 0046; no
 seal can close it, because the server cannot know what the person knows. Bears on KF-SAS-RQ-271.
 
-**100.83 A connected assistant lasts a week at most, and renewing needs a recent sign-in.** Opened
+**100.83 A PDF's text is read only from its text layer; there is no OCR.** Accepted limit, opened
+2026-12-24. Since §52.5 poppler's `pdftotext` reads a PDF's words into search, but nothing
+recognises text in an image: a scanned PDF with no text layer, a photographed page or a PDF whose
+text is drawn as outlines yields no words. It is kept, found by its title alone, and `POST /ingest`
+answers `text: 'unreadable'` rather than refusing it; its words reach search only when a person
+attaches a text derived outside the Fabric (§48, `derived_from`). OCR would need a model on the
+host or a provider, a decision on which classifications may reach it (§24B keeps `confidential`
+and `restricted` content from providers) and a way to record recognition confidence as conversion
+loss; none is taken here. Bears on KF-SAS-RQ-100.
+
+**100.85 A connected assistant lasts a week at most, and renewing needs a recent sign-in.** Opened
 2026-12-24 with [ADR 0047](../decisions/atoms/KF-ADR-0047-an-assistant-connects-from-the-app.md).
 A connection's delegation is an offline grant, so it lapses on the realm's offline-session limits:
 on the committed realm after 3 days unused and 7 days after the browser sign-in that made it.
@@ -1120,23 +1130,23 @@ browser session up to 30 days; such a person must sign out and in before renewin
 `offlineSessionMaxLifespan` to 30 days would match the remembered device, and is the owner's call.
 Bears on KF-SAS-RQ-204.
 
-**100.84 The ledger names the assistant client, not the connection.** Opened 2026-12-24. Every
+**100.86 The ledger names the assistant client, not the connection.** Opened 2026-12-24. Every
 connection acts as the declared agent `knowledge-fabric-mcp`, so `agent_participation` says an
 assistant connected from the app acted, not which connection or which assistant; the hosted
 server's log names the connection by id. Bears on KF-SAS-RQ-204.
 
-**100.85 The hosted MCP server's rate limits are per process.** Opened 2026-12-24. Its limits on
+**100.87 The hosted MCP server's rate limits are per process.** Opened 2026-12-24. Its limits on
 failed attempts per address, on calls per connection and on management calls per person are held
 in memory: a restart clears them and a second process would not share them. nginx's per-address
 limit on `/mcp` stands in front of the first two. Bears on KF-SAS-RQ-150.
 
-**100.86 Nothing checks a host's assistant setup but its use.** Opened 2026-12-24. A host installed
+**100.88 Nothing checks a host's assistant setup but its use.** Opened 2026-12-24. A host installed
 before ADR 0047 needs the owner's three steps once — register `knowledge-fabric-mcp` on the
 running realm, declare it, enable `kf-mcp` — and kf-commissioning checks none of them: a host that
 skipped one shows the page as off, or refuses every call `undeclared_agent`. The realm policy
 check does read the committed client's shape.
 
-**100.87 Claude Desktop's bridge and the Windows steps are not exercised by any test.** Opened
+**100.89 Claude Desktop's bridge and the Windows steps are not exercised by any test.** Opened
 2026-12-24. The live browser test drives the official MCP client over Streamable HTTP with the
 bearer, which is what Claude Code sends; Claude Desktop reaches the server through `mcp-remote`
 (pinned `0.18.4`), which no test starts, and the Windows steps in `docs/agents/mcp.md` were
@@ -1167,7 +1177,7 @@ answerable in one place. The dispatcher's thirteen codes are in §28. Beyond the
 | `KF-CTX-001` (404) to `KF-CTX-007` (503) | the context source, each recorded in `search.context_disclosure` before it is answered; `KF-CTX-001` is one byte-identical body whatever the reason (§64C) |
 | `local_transport_required` (HTTP 403) | the context source, to any caller that is not a direct loopback connection, before anybody is identified (§64C) |
 | `content_refused` | `POST /ingest` and `POST /documents`, on content that must never enter (§48); the `kf ingest` and sync planners refuse the same content before they plan |
-| `document_refused` (HTTP 422) | the pandoc parser, on a source that hits a time, memory or output bound |
+| `document_refused` (HTTP 422) | the pandoc parser, on a source that hits a time, memory or output bound; never the PDF reader, which keeps a PDF it cannot read unread (§52.5) |
 | a second `reviewed_individually` within the pace | `object_verification_paced`, surfaced by the dispatcher as `precondition_failed` (§100.26) |
 | an unclassified boundary table | the master-record boundary check, before compilation |
 | a coverage or subset violation | the projection engine |
