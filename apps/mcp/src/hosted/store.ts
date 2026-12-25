@@ -1,6 +1,6 @@
 /**
  * Where the hosted MCP server keeps connections and the delegations behind them
- * (KF-ADR-0047 decisions 1 and 3; migration 20261224100000).
+ * (KF-ADR-0047 decisions 1 and 3; migration 20261224230000).
  *
  *   org.agent_delegation   one per person and agent client while it lives: the offline grant's
  *                          refresh token, SEALED (`sealing.ts`), its provider session and expiry

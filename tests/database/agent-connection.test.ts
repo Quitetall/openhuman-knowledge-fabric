@@ -1,5 +1,5 @@
 /**
- * The hosted MCP server's own store, on a real database (KF-ADR-0047, 20261224100000).
+ * The hosted MCP server's own store, on a real database (KF-ADR-0047, 20261224230000).
  *
  * kf-mcp keeps a person's connections and their sealed offline grant in two tables that only its
  * login (`kf_mcp`) reads and writes. What these pin:

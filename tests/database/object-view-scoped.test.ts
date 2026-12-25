@@ -490,7 +490,7 @@ describe('what the record of writes covers', () => {
       'core.snapshot',
       'core.verification_policy',
       'core.write_guard_exemption',
-      // KF-ADR-0047 (20261224100000): a person's assistant connections and their sealed grant.
+      // KF-ADR-0047 (20261224230000): a person's assistant connections and their sealed grant.
       'org.agent_connection',
       'org.agent_delegation',
       'registry.identifier_allocation',

@@ -42,7 +42,7 @@ const CONNECTION_OWNERS: ReadonlySet<string> = new Set([
 
 /**
  * kf-mcp is a surface: its tools dispatch through the API on the person's delegated token. Its
- * hosted mode (KF-ADR-0047, 20261224100000) keeps one store of its own — a person's connections and
+ * hosted mode (KF-ADR-0047, 20261224230000) keeps one store of its own — a person's connections and
  * their sealed grant, no record — over a login that inherits kf_mcp and reaches nothing else. That
  * store is the carve-out, and only it: these files may hold the connection module, and every write
  * in them names one of these tables. The tools, and every other file of kf-mcp, stay a surface.
