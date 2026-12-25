@@ -8,6 +8,54 @@
  * host the caller meant. A receipt says what one browser saw on one origin at one time.
  */
 
+import { parseArgs } from 'node:util';
+
+/** The runner's arguments, as receipts.mjs and fixture.mjs both read them. */
+export const RUNNER_OPTIONS = {
+  web: { type: 'string' },
+  out: { type: 'string' },
+  release: { type: 'string' },
+  only: { type: 'string' },
+  list: { type: 'boolean', default: false },
+  enrol: { type: 'boolean', default: false },
+};
+
+/**
+ * The runner's arguments. Each option is given at most once: `parseArgs` keeps the last of a
+ * repeated option, so a wrapper that checked the first `--web` would sign in somewhere else.
+ * Throws, naming the option, on a repeat, an unknown option or a stray argument.
+ */
+export function parseRunnerArgs(argv) {
+  const { values, tokens } = parseArgs({
+    args: [...argv],
+    options: RUNNER_OPTIONS,
+    strict: true,
+    allowPositionals: false,
+    tokens: true,
+  });
+  const seen = new Set();
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue;
+    if (seen.has(token.name)) throw new Error(`--${token.name} is given more than once`);
+    seen.add(token.name);
+  }
+  return values;
+}
+
+/** The arguments `values` came from, each option once, in RUNNER_OPTIONS order. */
+export function runnerArgs(values) {
+  const args = [];
+  for (const [name, option] of Object.entries(RUNNER_OPTIONS)) {
+    const value = values[name];
+    if (option.type === 'boolean') {
+      if (value === true) args.push(`--${name}`);
+    } else if (value !== undefined) {
+      args.push(`--${name}`, String(value));
+    }
+  }
+  return args;
+}
+
 /** The two members the runner signs in as, and where the secrets store puts their secrets. */
 export const ACCOUNTS = {
   /** "KF receipts": adds, captures, files, asks; the author of what it adds. */
@@ -41,6 +89,15 @@ export function accountFromEnv(env, which) {
   };
 }
 
+/** The topic of a ntfy address (its path, without the leading slash), or '' if it has none. */
+function topicOf(address) {
+  try {
+    return new URL(address).pathname.replace(/^\/+/, '');
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Every secret value the environment holds for this run: both accounts' passwords and one-time
  * code keys, and the other secrets. Usernames are not secret (they are on every page the member
@@ -60,6 +117,9 @@ export function secretsFromEnv(env) {
     // A one-time code key is shown by Keycloak in groups of four; a message could quote it so.
     const bare = value.replace(/\s/g, '');
     if (bare !== value && bare.length >= 4) values.add(bare);
+    // A ntfy address's topic reads the pushes on its own, wherever it is quoted.
+    const topic = name === 'KF_RECEIPTS_NTFY_URL' ? topicOf(value) : '';
+    if (topic.length >= 4) values.add(topic);
   }
   // Longest first, so a secret that contains another is replaced whole.
   return [...values].sort((a, b) => b.length - a.length);
@@ -74,6 +134,94 @@ export function makeScrub(secrets) {
     let out = String(text).split('\n')[0];
     for (const secret of secrets) out = out.split(secret).join('[secret]');
     return out;
+  };
+}
+
+/** `text` with every secret replaced, every line kept: for a whole receipt before it is written. */
+export function scrubAll(secrets, text) {
+  let out = String(text);
+  for (const secret of secrets) out = out.split(secret).join('[secret]');
+  return out;
+}
+
+/**
+ * Why a page may not be photographed, or null when it may: a page outside the application (a
+ * sign-in page is the one place a password is typed), or one whose visible text holds a secret.
+ */
+export function photoRefusal({ url, web, text, secrets }) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'refused to photograph a page outside the application';
+  }
+  if (parsed.origin !== web || parsed.pathname.startsWith('/auth/')) {
+    return 'refused to photograph a page outside the application';
+  }
+  if (secrets.some((secret) => String(text).includes(secret))) {
+    return 'refused to photograph a page that shows a secret';
+  }
+  return null;
+}
+
+/**
+ * What a text field holds is never photographed: a ntfy address typed into a form is a secret,
+ * and a field's value is the one text a page check does not read. Its label and the page around
+ * it are kept; check boxes and radio buttons, which hold no text, are kept too.
+ */
+export const MASKED_FIELDS = 'input:not([type="checkbox"]):not([type="radio"]), textarea';
+
+/** The options every screenshot is taken with. */
+export function screenshotOptions(page, path) {
+  return { path, fullPage: true, mask: [page.locator(MASKED_FIELDS)], maskColor: '#5f6368' };
+}
+
+/**
+ * The receipt as written to disk: receipt.json and README.md, each scrubbed whole as a last pass
+ * (every message was scrubbed as it was made; this catches one that was not).
+ */
+export function receiptDocuments(run, secrets) {
+  const { results, pending } = run;
+  const count = (outcome) => results.filter((r) => r.outcome === outcome).length;
+  const receipt = {
+    kind: 'kf-host-receipts-v1',
+    host: run.web,
+    release: run.release,
+    started: run.started,
+    finished: run.finished,
+    browser: run.browser,
+    passed: count('passed'),
+    failed: count('failed'),
+    skipped: count('skipped'),
+    steps: results,
+    notShown: pending.map(({ id, feature, outcome, reason }) => ({ id, feature, outcome, reason })),
+  };
+  const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const rows = results.map(
+    (r) =>
+      `| ${cell(r.feature)} | ${cell(r.title)} | ${r.outcome} | ${cell(
+        [...r.notes, r.problem ?? '', r.reason ?? ''].filter(Boolean).join('; '),
+      )} | ${r.screenshots.map((s) => `[${s}](${s})`).join(' ')} |`,
+  );
+  const readme = [
+    `# Receipts: ${run.web}, release ${run.release}`,
+    '',
+    `Run ${run.started} → ${run.finished}, ${run.browser}: ${receipt.passed} passed, ` +
+      `${receipt.failed} failed, ${receipt.skipped} skipped. A skipped step was not shown; ` +
+      'its reason is beside it.',
+    '',
+    '| Feature | Step | Outcome | Notes | Screenshots |',
+    '|---|---|---|---|---|',
+    ...rows,
+    '',
+    'Not shown by these receipts:',
+    '',
+    ...pending.map((gap) => `- ${gap.feature}: ${gap.reason}.`),
+    '',
+  ].join('\n');
+  return {
+    json: scrubAll(secrets, `${JSON.stringify(receipt, null, 2)}\n`),
+    readme: scrubAll(secrets, readme),
   };
 }
 

@@ -20,7 +20,8 @@
  * They work only on real content (KF's own documents, content.mjs), so a run adds nothing a person
  * would call test data, and a rerun adds nothing at all (steps.mjs, RERUNS). Their secrets come
  * from the environment, which the secrets store fills, and are never printed, written or put in a
- * receipt (rules.mjs); no screenshot is taken while a sign-in page is open. `--enrol` is a first
+ * receipt (rules.mjs); no screenshot is taken while a sign-in page is open or a page shows a
+ * secret, and what a text field holds is masked in every screenshot. `--enrol` is a first
  * sign-in: it sets up the one-time code Keycloak asks for and hands the new key to
  * `secrets set KF_RECEIPTS_TOTP_SECRET` (or `..._REVIEWER_TOTP_SECRET`) on stdin.
  *
@@ -31,7 +32,8 @@
  *   KF_RECEIPTS_NTFY_URL            a real ntfy topic address for a test push (secret: scrubbed)
  *
  * `--web` is the host's https origin; plain http is accepted only for a fixture stack on
- * localhost, which is also the only place the one-time code may be absent.
+ * localhost, which is also the only place the one-time code may be absent. Each option is given
+ * once. KF_RECEIPTS_LOOPBACK_ONLY=1 (set by fixture.mjs) refuses any origin but localhost.
  *
  * Exit 0 when every selected step passed, 1 when any failed, 3 when none failed but some were
  * skipped (each skip and its reason is in the receipt), 2 when the run could not start.
@@ -44,7 +46,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 import { phoneCapture, speak, toneWav } from './content.mjs';
 import {
   ACCOUNTS,
@@ -52,7 +53,11 @@ import {
   exitCode,
   makeScrub,
   outcomeOf,
+  parseRunnerArgs,
+  photoRefusal,
+  receiptDocuments,
   releaseId,
+  screenshotOptions,
   secretsFromEnv,
   skip,
   webOrigin,
@@ -75,16 +80,12 @@ function refuse(message) {
   process.exit(2);
 }
 
-const { values } = parseArgs({
-  options: {
-    web: { type: 'string' },
-    out: { type: 'string' },
-    release: { type: 'string' },
-    only: { type: 'string' },
-    list: { type: 'boolean', default: false },
-    enrol: { type: 'boolean', default: false },
-  },
-});
+let values;
+try {
+  values = parseRunnerArgs(process.argv.slice(2));
+} catch (error) {
+  refuse(error.message);
+}
 
 if (values.list) {
   for (const step of STEPS) process.stdout.write(`${step.id}\t${step.feature}\t${step.title}\n`);
@@ -99,6 +100,9 @@ try {
 } catch (error) {
   refuse(error.message);
 }
+// fixture.mjs hands a fixture stack's persona passwords over; they never leave this computer.
+if (process.env.KF_RECEIPTS_LOOPBACK_ONLY === '1' && !LOOPBACK)
+  refuse('these are a fixture stack’s accounts: --web must be on localhost');
 if (values.out === undefined) refuse('--out names the receipts directory');
 let RELEASE;
 try {
@@ -200,14 +204,23 @@ async function signIn(browser, which, account) {
   return { context, page };
 }
 
-/** No step may show a sign-in page in a screenshot: it is the one place a secret is on screen. */
+/**
+ * A screenshot, refused on a sign-in page (the one place a password is on screen) and on a page
+ * whose text shows a secret; what any text field holds is masked (screenshotOptions).
+ */
 async function shot(page, name) {
-  const url = page.url();
-  if (!url.startsWith(WEB) || new URL(url).pathname.startsWith('/auth/')) {
-    throw new Error('refused to photograph a page outside the application');
-  }
+  const refusal = photoRefusal({
+    url: page.url(),
+    web: WEB,
+    text: await page
+      .locator('body')
+      .innerText({ timeout: 10_000 })
+      .catch(() => ''),
+    secrets: SECRETS,
+  });
+  if (refusal !== null) throw new Error(refusal);
   const file = `${name}.png`;
-  await page.screenshot({ path: join(OUT, file), fullPage: true });
+  await page.screenshot(screenshotOptions(page, join(OUT, file)));
   return file;
 }
 
@@ -341,47 +354,20 @@ async function main() {
     await browser.close();
     rmSync(tmp, { recursive: true, force: true });
   }
-  const count = (outcome) => results.filter((r) => r.outcome === outcome).length;
-  const receipt = {
-    kind: 'kf-host-receipts-v1',
-    host: WEB,
-    release: RELEASE,
-    started,
-    finished: new Date().toISOString(),
-    browser: `chromium ${browser.version()}`,
-    passed: count('passed'),
-    failed: count('failed'),
-    skipped: count('skipped'),
-    steps: results,
-    notShown: PENDING.map(({ id, feature, outcome, reason }) => ({ id, feature, outcome, reason })),
-  };
-  writeFileSync(join(OUT, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
-  const cell = (text) => String(text).replace(/\|/g, '\\|');
-  const rows = results.map(
-    (r) =>
-      `| ${cell(r.feature)} | ${cell(r.title)} | ${r.outcome} | ${cell(
-        [...r.notes, r.problem ?? '', r.reason ?? ''].filter(Boolean).join('; '),
-      )} | ${r.screenshots.map((s) => `[${s}](${s})`).join(' ')} |`,
+  const documents = receiptDocuments(
+    {
+      web: WEB,
+      release: RELEASE,
+      started,
+      finished: new Date().toISOString(),
+      browser: `chromium ${browser.version()}`,
+      results,
+      pending: PENDING,
+    },
+    SECRETS,
   );
-  writeFileSync(
-    join(OUT, 'README.md'),
-    [
-      `# Receipts: ${WEB}, release ${RELEASE}`,
-      '',
-      `Run ${started} → ${receipt.finished}, ${receipt.browser}: ${receipt.passed} passed, ` +
-        `${receipt.failed} failed, ${receipt.skipped} skipped. A skipped step was not shown; ` +
-        'its reason is beside it.',
-      '',
-      '| Feature | Step | Outcome | Notes | Screenshots |',
-      '|---|---|---|---|---|',
-      ...rows,
-      '',
-      'Not shown by these receipts:',
-      '',
-      ...PENDING.map((gap) => `- ${gap.feature}: ${gap.reason}.`),
-      '',
-    ].join('\n'),
-  );
+  writeFileSync(join(OUT, 'receipt.json'), documents.json);
+  writeFileSync(join(OUT, 'README.md'), documents.readme);
   process.exit(exitCode(results));
 }
 

@@ -4,8 +4,9 @@
  * author (a group director, who reads what it adds) and the reviewer (who acts with technical
  * authority). Their passwords are read from the personas file and handed to the runner in its
  * environment, as the secrets store hands the real members' on a deployed host; they are never
- * printed. Every argument is the runner's own (receipts.mjs), and `--web` must be on localhost:
- * this never signs a persona in anywhere else.
+ * printed. Every argument is the runner's own (receipts.mjs), each given once, and `--web` must be
+ * on localhost: this never signs a persona in anywhere else, and the runner, told so by
+ * KF_RECEIPTS_LOOPBACK_ONLY, refuses any other origin itself.
  *
  *   node apps/web/e2e/host/fixture.mjs --web http://localhost:3650 --out /tmp/kf-receipts-dev/r1 \
  *     --release 2026-12-25
@@ -20,22 +21,30 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { webOrigin } from './rules.mjs';
+import { parseRunnerArgs, runnerArgs, webOrigin } from './rules.mjs';
 
-const args = process.argv.slice(2);
-/** Whether `--web` names a stack on this computer; anything else, or nothing, is refused. */
-function onThisComputer() {
-  if (!args.includes('--web')) return false;
-  try {
-    return webOrigin(args[args.indexOf('--web') + 1]).loopback;
-  } catch {
-    return false;
-  }
-}
-if (!onThisComputer() && !args.includes('--list')) {
-  process.stderr.write('fixture: --web must be a fixture stack on localhost\n');
+function refuse(message) {
+  process.stderr.write(`fixture: ${message}\n`);
   process.exit(2);
 }
+
+// The arguments are read as the runner reads them, each option once, and handed on rebuilt from
+// what was read: the `--web` checked here is the only `--web` the runner sees.
+let values;
+try {
+  values = parseRunnerArgs(process.argv.slice(2));
+} catch (error) {
+  refuse(error.message);
+}
+let loopback = false;
+try {
+  loopback = values.web !== undefined && webOrigin(values.web).loopback;
+} catch {
+  // not an origin at all: refused below
+}
+if (!loopback && (values.web !== undefined || !values.list))
+  refuse('--web must be a fixture stack on localhost');
+const args = runnerArgs(values);
 
 const personas =
   process.env.KF_VERACIER_PERSONAS ?? join(homedir(), '.config/kf/veracier-personas.txt');
@@ -61,6 +70,7 @@ for (const name of Object.keys(env)) if (name.startsWith('KF_RECEIPTS_')) delete
 for (const name of ['KF_RECEIPTS_READER_MODEL_PORT', 'KF_RECEIPTS_READER_MODEL'])
   if (process.env[name] !== undefined) env[name] = process.env[name];
 Object.assign(env, {
+  KF_RECEIPTS_LOOPBACK_ONLY: '1',
   KF_RECEIPTS_USERNAME: author,
   KF_RECEIPTS_PASSWORD: passwords.get(author),
   KF_RECEIPTS_REVIEWER_USERNAME: reviewer,

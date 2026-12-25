@@ -786,17 +786,32 @@ export const STEPS = [
         note(`test push: not sent, the phone is ${phoneState} and is left as it is`);
         return;
       }
+      // The address is a secret: it is typed, sent and cleared from the field before anything can
+      // photograph the page (the runner also masks every field, and refuses a page that shows it).
       const steps = page.locator('details.kf-notify-steps');
       if ((await steps.getAttribute('open')) === null) await steps.locator('summary').click();
-      await page.getByLabel('Your ntfy address').fill(env.ntfyUrl);
-      await page.getByRole('button', { name: 'Send a test and connect' }).click();
-      await page.waitForURL(
-        (url) =>
-          url.searchParams.has('refused') ||
-          (url.searchParams.get('done') ?? '').startsWith('Your phone is connected'),
-      );
+      const address = page.getByLabel('Your ntfy address');
+      try {
+        await address.fill(env.ntfyUrl);
+        await page.getByRole('button', { name: 'Send a test and connect' }).click();
+        await page.waitForURL(
+          (url) =>
+            url.searchParams.has('refused') ||
+            (url.searchParams.get('done') ?? '').startsWith('Your phone is connected'),
+        );
+      } finally {
+        if ((await address.count()) > 0 && (await address.inputValue()) !== '')
+          await address.fill('');
+      }
       const refused = new URL(page.url()).searchParams.get('refused');
       assert.equal(refused, null, `the test push was refused: ${refused}`);
+      assert.equal(
+        await page.locator('[data-phone]').getAttribute('data-phone'),
+        'connected',
+        'the phone is connected after the test push',
+      );
+      const shown = await page.locator('body').innerText();
+      assert.ok(!shown.includes(env.ntfyUrl), 'the page shows the ntfy address back');
       note('test push: sent to the given ntfy topic, and the server accepted it');
       await shot(page, 'notifications-sent');
       await page.getByRole('button', { name: 'Disconnect my phone' }).click();

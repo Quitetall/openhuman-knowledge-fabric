@@ -11,7 +11,8 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parsePost } from '@kf/work-post';
 import { describe, expect, it } from 'vitest';
@@ -31,10 +32,16 @@ import {
   exitCode,
   makeScrub,
   meaningVerdict,
+  MASKED_FIELDS,
   outcomeOf,
+  parseRunnerArgs,
+  photoRefusal,
   plainTitle,
+  receiptDocuments,
   receiptTitle,
   releaseId,
+  runnerArgs,
+  screenshotOptions,
   secretsFromEnv,
   Skip,
   webOrigin,
@@ -136,7 +143,8 @@ describe('the runner', () => {
 
   it('never photographs a page outside the application', () => {
     const source = readFileSync(runner, 'utf8');
-    expect(source).toMatch(/refused to photograph a page outside the application/);
+    // Every screenshot asks photoRefusal first (its cases are tested below), then masks fields.
+    expect(source).toMatch(/const refusal = photoRefusal\(\{[\s\S]*?if \(refusal !== null\) throw/);
     expect(source).not.toMatch(/console\.log/);
   });
 });
@@ -426,5 +434,192 @@ describe('skipped is never passed', () => {
     );
     expect(refused.status).toBe(2);
     expect(refused.stderr).toContain('no step for hosted-mcp: not in this release');
+  });
+});
+
+describe('the fixture wrapper signs personas in on localhost only', () => {
+  const fixture = join(ROOT, 'apps/web/e2e/host/fixture.mjs');
+  const runner = join(ROOT, 'apps/web/e2e/host/receipts.mjs');
+  const personaPassword = 'persona-password-on-this-computer';
+  const go = (args: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kf-receipts-fixture-'));
+    try {
+      const personas = join(dir, 'personas.txt');
+      writeFileSync(
+        personas,
+        `antoine.morel\t${personaPassword}\nfarida.benziane\t${personaPassword}-2\n`,
+      );
+      return spawnSync(process.execPath, [fixture, ...args], {
+        env: { PATH: process.env.PATH ?? '', KF_VERACIER_PERSONAS: personas },
+        encoding: 'utf8',
+        timeout: 30_000,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const rest = ['--out', '/nonexistent', '--release', 'r', '--only', 'nope'];
+
+  it('hands a single localhost --web to the runner (which then refuses the unknown step)', () => {
+    const result = go(['--web', 'http://localhost:3650', ...rest]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('receipts: unknown step: nope');
+  });
+
+  it('refuses a repeated or mismatched --web before it starts the runner', () => {
+    for (const args of [
+      ['--web', 'http://localhost:3650', '--web', 'https://kf-vps-1.example', ...rest],
+      ['--web=http://localhost:3650', '--web', 'https://kf-vps-1.example', ...rest],
+      ['--web', 'https://kf-vps-1.example', '--web', 'http://localhost:3650', ...rest],
+      ['--web', 'https://kf-vps-1.example', ...rest],
+      ['--list', '--web', 'https://kf-vps-1.example'],
+      [...rest],
+    ]) {
+      const result = go(args);
+      expect(result.status, args.join(' ')).toBe(2);
+      // "fixture:" is the wrapper's own refusal; the runner's would say "receipts:".
+      expect(result.stderr, args.join(' ')).toMatch(/^fixture: /);
+      expect(result.stderr).not.toContain('receipts:');
+      expect(`${result.stdout}${result.stderr}`).not.toContain(personaPassword);
+    }
+  });
+
+  it('runner: refuses a repeated option, and any origin but localhost when told it holds fixture accounts', () => {
+    const env = {
+      PATH: '',
+      KF_RECEIPTS_USERNAME: 'a',
+      KF_RECEIPTS_PASSWORD: 'long-password',
+      KF_RECEIPTS_TOTP_SECRET: RFC_SEED_BASE32,
+    };
+    const twice = spawnSync(
+      process.execPath,
+      [runner, '--web', 'https://a.example', '--web', 'https://b.example', ...rest],
+      { env, encoding: 'utf8' },
+    );
+    expect(twice.status).toBe(2);
+    expect(twice.stderr).toContain('--web is given more than once');
+    const fixtureOnly = spawnSync(
+      process.execPath,
+      [runner, '--web', 'https://kf.example', ...rest],
+      {
+        env: { ...env, KF_RECEIPTS_LOOPBACK_ONLY: '1' },
+        encoding: 'utf8',
+      },
+    );
+    expect(fixtureOnly.status).toBe(2);
+    expect(fixtureOnly.stderr).toContain('--web must be on localhost');
+  });
+
+  it('reads arguments once each, and rebuilds them as read', () => {
+    expect(() => parseRunnerArgs(['--web', 'a', '--web', 'b'])).toThrow('--web');
+    expect(() => parseRunnerArgs(['--only', 'a', '--only=b'])).toThrow('--only');
+    expect(() => parseRunnerArgs(['--wbe', 'a'])).toThrow();
+    expect(() => parseRunnerArgs(['stray'])).toThrow();
+    const values = parseRunnerArgs(['--release=r', '--web', 'http://localhost:1', '--enrol']);
+    expect(runnerArgs(values)).toEqual([
+      '--web',
+      'http://localhost:1',
+      '--release',
+      'r',
+      '--enrol',
+    ]);
+  });
+});
+
+describe('a ntfy topic is a secret', () => {
+  const address = 'https://ntfy.sh/kf-receipts-topic-7c1d2e9a4b';
+  const secrets = secretsFromEnv({ KF_RECEIPTS_NTFY_URL: address });
+
+  it('is scrubbed whole and by its topic alone', () => {
+    expect(secrets).toContain(address);
+    expect(secrets).toContain('kf-receipts-topic-7c1d2e9a4b');
+  });
+
+  it('never reaches receipt.json or the README, wherever a step put it', () => {
+    const { json, readme } = receiptDocuments(
+      {
+        web: 'https://kf.example',
+        release: 'r1',
+        started: '2026-12-25T00:00:00.000Z',
+        finished: '2026-12-25T00:10:00.000Z',
+        browser: 'chromium 1',
+        results: [
+          {
+            step: 'notifications',
+            feature: 'Notifications',
+            title: 'Notification settings',
+            outcome: 'failed',
+            problem: `the test push to ${address} was refused`,
+            notes: [`typed ${address}`, 'topic kf-receipts-topic-7c1d2e9a4b'],
+            screenshots: ['notifications.png'],
+            visited: [
+              `/settings/notifications?to=${encodeURIComponent(address)}`,
+              `/x?t=${address}`,
+            ],
+            durationMs: 1,
+          },
+        ],
+        pending: [],
+      },
+      secrets,
+    );
+    for (const text of [json, readme]) {
+      expect(text).not.toContain(address);
+      expect(text).not.toContain('kf-receipts-topic-7c1d2e9a4b');
+      expect(text).toContain('[secret]');
+    }
+    expect(JSON.parse(json).failed).toBe(1);
+    expect(readme).toContain('| Notifications | Notification settings | failed |');
+  });
+
+  it('is never photographed: fields are masked, and a page that shows it is refused', () => {
+    const asked: string[] = [];
+    const page = {
+      locator: (selector: string) => {
+        asked.push(selector);
+        return { selector };
+      },
+    };
+    const options = screenshotOptions(page, '/out/notifications.png');
+    expect(options.mask).toEqual([{ selector: MASKED_FIELDS }]);
+    expect(options.fullPage).toBe(true);
+    expect(asked).toEqual([MASKED_FIELDS]);
+    // Text fields are masked; choices (which hold no text) are kept.
+    expect(MASKED_FIELDS).toMatch(
+      /^input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\), textarea$/,
+    );
+    const web = 'https://kf.example';
+    expect(
+      photoRefusal({ url: `${web}/settings/notifications`, web, text: 'Connected.', secrets }),
+    ).toBeNull();
+    expect(
+      photoRefusal({
+        url: `${web}/settings/notifications`,
+        web,
+        text: `Sent to ${address}`,
+        secrets,
+      }),
+    ).toBe('refused to photograph a page that shows a secret');
+    expect(photoRefusal({ url: `${web}/auth/login`, web, text: '', secrets })).toMatch(/outside/);
+    expect(photoRefusal({ url: 'https://kf.example.evil/x', web, text: '', secrets })).toMatch(
+      /outside/,
+    );
+  });
+
+  it('is cleared from its field before the step can be photographed or fail', () => {
+    const source = readFileSync(join(ROOT, 'apps/web/e2e/host/steps.mjs'), 'utf8');
+    const step = source.slice(source.indexOf("id: 'notifications'"));
+    const typed = step.indexOf('address.fill(env.ntfyUrl)');
+    const cleared = step.indexOf("await address.fill('')");
+    const finallyAt = step.indexOf('} finally {');
+    expect(typed).toBeGreaterThan(0);
+    expect(step.lastIndexOf('try {', typed)).toBeGreaterThan(0);
+    expect(finallyAt).toBeGreaterThan(typed);
+    expect(cleared).toBeGreaterThan(finallyAt);
+    // No screenshot between typing the address and clearing it.
+    expect(step.slice(typed, cleared)).not.toContain('shot(');
+    const runnerSource = readFileSync(join(ROOT, 'apps/web/e2e/host/receipts.mjs'), 'utf8');
+    expect(runnerSource).toContain('page.screenshot(screenshotOptions(');
+    expect(runnerSource.match(/page\.screenshot\(/g)).toHaveLength(1);
   });
 });

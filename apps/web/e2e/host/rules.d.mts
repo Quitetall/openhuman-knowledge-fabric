@@ -43,3 +43,58 @@ export function askVerdict(seen: {
   readonly citations: number;
   readonly wordsOnly: boolean;
 }): Verdict;
+export interface RunnerValues {
+  web?: string | undefined;
+  out?: string | undefined;
+  release?: string | undefined;
+  only?: string | undefined;
+  list?: boolean | undefined;
+  enrol?: boolean | undefined;
+}
+export const RUNNER_OPTIONS: Readonly<
+  Record<keyof RunnerValues, { readonly type: 'string' | 'boolean'; readonly default?: boolean }>
+>;
+export function parseRunnerArgs(argv: readonly string[]): RunnerValues;
+export function runnerArgs(values: RunnerValues): string[];
+export function scrubAll(secrets: readonly string[], text: unknown): string;
+export function photoRefusal(seen: {
+  readonly url: string;
+  readonly web: string;
+  readonly text: string;
+  readonly secrets: readonly string[];
+}): string | null;
+export const MASKED_FIELDS: string;
+export function screenshotOptions<L>(
+  page: { locator(selector: string): L },
+  path: string,
+): { path: string; fullPage: true; mask: L[]; maskColor: string };
+export interface StepResult {
+  readonly step: string;
+  readonly feature: string;
+  readonly title: string;
+  readonly outcome: Outcome;
+  readonly problem?: string;
+  readonly reason?: string;
+  readonly creates?: string;
+  readonly notes: readonly string[];
+  readonly screenshots: readonly string[];
+  readonly visited: readonly string[];
+  readonly durationMs: number;
+}
+export function receiptDocuments(
+  run: {
+    readonly web: string;
+    readonly release: string;
+    readonly started: string;
+    readonly finished: string;
+    readonly browser: string;
+    readonly results: readonly StepResult[];
+    readonly pending: readonly {
+      readonly id: string;
+      readonly feature: string;
+      readonly outcome: string;
+      readonly reason: string;
+    }[];
+  },
+  secrets: readonly string[],
+): { json: string; readme: string };
