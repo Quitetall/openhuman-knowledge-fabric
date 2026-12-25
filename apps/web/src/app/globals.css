@@ -237,6 +237,10 @@ textarea {
 }
 
 .kf-table-scroll {
+  /* The containing block of what is positioned inside, so a visually hidden header (.kf-sr-only,
+     absolutely positioned) scrolls with its table instead of widening the page (/assistants at
+     390 px, 2026-12-25). */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
