@@ -15,7 +15,7 @@
  *   - an urgent push is derived from proposals waiting on a person, and honours their setting;
  *   - a record the person is excluded from, or one under a hold, is not theirs to read (SAS §19):
  *     neither Needs you nor the digest names it, gives its identifier, or counts it
- *     (20261225003000).
+ *     (20261225013200).
  *
  * Each guard is FALSIFIED in the last block: removed, the forbidden thing happens.
  */
@@ -418,8 +418,8 @@ describe('a record the person may not read by the one rule is neither listed nor
     for (const unseen of [excludedId, heldId, EXCLUDED_TITLE, HELD_TITLE, 'agent at home suite']) {
       expect(serialized).not.toContain(unseen);
     }
-    // And the performer, whom nothing excludes, still waits on both: the hold is everyone's, the
-    // exclusion only the reviewer's.
+    // The exclusion is only the reviewer's, the hold everyone's: the performer, whom nothing
+    // excludes, still waits on the excluded record, and not on the held one.
     const performerRows = JSON.stringify(await digestFor(f.performerId));
     expect(performerRows).toContain(EXCLUDED_TITLE);
     expect(performerRows).not.toContain(HELD_TITLE);
@@ -544,7 +544,7 @@ describe('each guard, falsified', () => {
   });
 
   it('without the subtractions, an excluded and a held record are named in the digest', async () => {
-    // The definition before 20261225003000 is that migration's down section; put it back, and the
+    // The definition before 20261225013200 is that migration's down section; put it back, and the
     // records the reviewer may not read are titled in their digest again.
     const migration = readFileSync(
       join(
@@ -553,7 +553,7 @@ describe('each guard, falsified', () => {
         '..',
         'database',
         'migrations',
-        '20261225003000_a_notification_reads_by_the_one_rule.sql',
+        '20261225013200_a_notification_reads_by_the_one_rule.sql',
       ),
       'utf8',
     );

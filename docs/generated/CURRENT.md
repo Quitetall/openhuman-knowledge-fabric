@@ -20,7 +20,7 @@ No SAS revision is recorded; nothing is normative by record.
 
 ## Decisions
 
-35 accepted decision(s), expanded; 10 proposed, one line each.
+35 accepted decision(s), expanded; 11 proposed, one line each.
 
 ### KF-ADR-0001 — ADR KF-0001: R01 schema pack — five defects and their corrections
 
@@ -4615,6 +4615,7 @@ computed at query time, so a revoked grant is reflected immediately.
 - [KF-ADR-0044](../../docs/decisions/atoms/KF-ADR-0044-a-work-item-is-filed-in-one-act-and-closed-with-evidence.md) — ADR KF-0044: A work item is filed on a list in one act, and closed with what someone else can re-check
 - [KF-ADR-0045](../../docs/decisions/atoms/KF-ADR-0045-the-master-document-reads-as-a-document.md) — ADR KF-0045: The master document reads as a document — by subject, cited, with what is open and what changed
 - [KF-ADR-0046](../../docs/decisions/atoms/KF-ADR-0046-ask-is-answered-on-the-readers-own-computer.md) — ADR KF-0046: Ask is answered on the reader's own computer, by the model they run there
+- [KF-ADR-0047](../../docs/decisions/atoms/KF-ADR-0047-an-assistant-connects-from-the-app.md) — ADR KF-0047: An assistant connects from the app, with a token that stands for its person's delegation
 - [KF-ADR-0048](../../docs/decisions/atoms/KF-ADR-0048-google-signs-in-an-existing-account-and-never-makes-one.md) — ADR KF-0048: Google signs a person in to the account they already have, and never makes one
 
 ## Roadmap

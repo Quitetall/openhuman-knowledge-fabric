@@ -198,7 +198,7 @@ filters in SQL subtracts in the query and checks each row again. Where a surface
 withholds (search's `withheldCount`, the master document's no-longer-in-scope count), a subtracted
 record is counted there as withheld, never named, and nothing says which subtraction applied. Until
 2026-12-24 only the master record and the master document, the overview and the explanation
-subtracted; §100.89 records what is still open.
+subtracted; §100.94 records what is still open.
 
 The three legacy tables could not become views. `org.role_assignment` is itself a `core.object`
 and a foreign-key target from `ml.*`, so it stays a table and projects into the view.

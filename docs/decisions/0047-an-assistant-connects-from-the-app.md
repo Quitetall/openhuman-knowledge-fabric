@@ -1,0 +1,1 @@
+atoms/KF-ADR-0047-an-assistant-connects-from-the-app.md

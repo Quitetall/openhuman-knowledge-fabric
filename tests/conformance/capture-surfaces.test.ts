@@ -40,6 +40,26 @@ const CONNECTION_OWNERS: ReadonlySet<string> = new Set([
   'notify',
 ]);
 
+/**
+ * kf-mcp is a surface: its tools dispatch through the API on the person's delegated token. Its
+ * hosted mode (KF-ADR-0047, 20261224230000) keeps one store of its own — a person's connections and
+ * their sealed grant, no record — over a login that inherits kf_mcp and reaches nothing else. That
+ * store is the carve-out, and only it: these files may hold the connection module, and every write
+ * in them names one of these tables. The tools, and every other file of kf-mcp, stay a surface.
+ */
+const CREDENTIAL_STORE = {
+  app: 'mcp',
+  files: /^apps\/mcp\/src\/hosted\/(?:store|start)\.ts$/u,
+  module: '@kf/database',
+  tables: new Set(['org.agent_connection', 'org.agent_delegation']),
+} as const;
+/** Each write statement and the table it names, for the carve-out's files. */
+const SQL_WRITE_TARGET = /\b(?:insert\s+into|update|delete\s+from)\s+([A-Za-z_][\w."]*)(?=\s)/giu;
+const SQL_OTHER_WRITE =
+  /\b(?:merge\s+into|truncate\s+(?:table\s+)?[A-Za-z_]|copy\s+[A-Za-z_][\w."]*\s+from|alter\s+table|drop\s+table|create\s+table)\b/iu;
+const OTHER_STORAGE_IMPORT =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)['"](?:pg|pg\/[^'"]*|postgres|@kf\/orchestrator)['"]/mu;
+
 interface SourceFile {
   readonly path: string;
   readonly text: string;
@@ -69,6 +89,12 @@ export function surfaceViolations(files: readonly SourceFile[]): string[] {
     if (path.endsWith('package.json')) {
       const manifest = JSON.parse(text) as Record<string, Record<string, string> | undefined>;
       for (const dependency of FORBIDDEN_DEPENDENCIES) {
+        if (
+          path === `apps/${CREDENTIAL_STORE.app}/package.json` &&
+          dependency === CREDENTIAL_STORE.module
+        ) {
+          continue;
+        }
         const declared = ['dependencies', 'devDependencies', 'peerDependencies'].some(
           (field) => manifest[field]?.[dependency] !== undefined,
         );
@@ -77,6 +103,14 @@ export function surfaceViolations(files: readonly SourceFile[]): string[] {
       continue;
     }
     if (!SOURCE.test(path)) continue;
+    if (CREDENTIAL_STORE.files.test(path)) {
+      if (OTHER_STORAGE_IMPORT.test(text)) violations.push(`storage-import: ${path}`);
+      const strays = [...text.matchAll(SQL_WRITE_TARGET)]
+        .map((match) => match[1]!.replaceAll('"', '').toLowerCase())
+        .filter((table) => !CREDENTIAL_STORE.tables.has(table));
+      if (strays.length > 0 || SQL_OTHER_WRITE.test(text)) violations.push(`sql-write: ${path}`);
+      continue;
+    }
     if (FORBIDDEN_IMPORT.test(text)) violations.push(`storage-import: ${path}`);
     if (SQL_WRITE.test(text)) violations.push(`sql-write: ${path}`);
   }
@@ -152,6 +186,28 @@ describe('capture surfaces reach storage only through the API', () => {
         text: "await fetch(`${api}/capture/observation`, { method: 'POST' });\n",
       },
       { path: 'apps/web/src/lib/pgish.ts', text: "import { pgTyped } from 'pg-typed';\n" },
+      // kf-mcp's credential store: its own two tables, and nothing else, from those files only.
+      {
+        path: 'apps/mcp/src/hosted/store.ts',
+        text:
+          "import { withTransaction } from '@kf/database';\n" +
+          'update org.agent_connection set revoked_at = $2 where id = $1\n' +
+          'insert into org.agent_delegation (id) values ($1)\n',
+      },
+      {
+        path: 'apps/mcp/src/hosted/start.ts',
+        text: 'update org.agent_connection set x = 1\nupdate core.object set title = $1\n',
+      },
+      { path: 'apps/mcp/src/server.ts', text: "import { createPool } from '@kf/database';\n" },
+      {
+        path: 'apps/mcp/src/hosted/broker.ts',
+        text: 'insert into org.agent_connection (id) values ($1)\n',
+      },
+      { path: 'apps/mcp/src/hosted/store.ts', text: `import pg from '${PG}';\n` },
+      {
+        path: 'apps/mcp/package.json',
+        text: JSON.stringify({ dependencies: { '@kf/database': 'workspace:*', pg: '^8' } }),
+      },
     ];
     expect(surfaceViolations(planted)).toEqual([
       'storage-import: apps/web/src/lib/sneaky.ts',
@@ -161,6 +217,11 @@ describe('capture surfaces reach storage only through the API', () => {
       'sql-write: apps/web/src/lib/fix.ts',
       'sql-write: apps/web/src/lib/purge.ts',
       'dependency postgres: apps/chat/package.json',
+      'sql-write: apps/mcp/src/hosted/start.ts',
+      'storage-import: apps/mcp/src/server.ts',
+      'sql-write: apps/mcp/src/hosted/broker.ts',
+      'storage-import: apps/mcp/src/hosted/store.ts',
+      'dependency pg: apps/mcp/package.json',
     ]);
   });
 });
