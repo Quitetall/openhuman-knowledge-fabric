@@ -28,13 +28,19 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDispatcher, type CreatedRecordsEffect } from '@kf/actions';
+import {
+  createDispatcher,
+  type ActionEffect,
+  type ActionMaterializer,
+  type CreatedRecordsEffect,
+} from '@kf/actions';
 import { InMemoryObjectStore, digestOf } from '@kf/artifacts';
 import { AUTHOR_READ_REASON, explainAccess, readGranted } from '@kf/authorization';
 import { attestationFor, withTransaction, type Tx } from '@kf/database';
 import { createDocumentActionAtoms } from '@kf/documents';
 import { createFabricDispatcher, fabricDispatcherOptions } from '@kf/orchestrator';
 import { loadProjectionDefinitions } from '@kf/projections';
+import { createControlledObject } from '@kf/record-atoms';
 import { registerReadRoutes } from '../../apps/api/src/routes/actions/read-routes.js';
 import type { Caller } from '../../apps/api/src/routes/actions/contracts.js';
 import { registerCaptureRoutes } from '../../apps/api/src/routes/capture.js';
@@ -559,6 +565,141 @@ describe('the database refuses a grant its act may not make (REQ-281)', () => {
       expect((await grantsOn(f.organizationId)).length).toBe(before);
     });
   }
+
+  const authorGrantOn = (tx: Tx, scope: string, actor: string, action: string) =>
+    insertGrant(tx, {
+      principal: actor,
+      capability: 'read',
+      scope,
+      ceiling: 'internal',
+      grantedBy: actor,
+      action,
+    });
+
+  it('refuses the author grant from a later act than the one that created the record', async () => {
+    // A note whose author grant an authority revoked; its author then acts on it again, and that
+    // act records the author grant's exact shape. Only grant_access may grant it back.
+    const captured = await capture(author, 'A note whose author grant is revoked, then re-made');
+    expect(captured.status).toBe(201);
+    const later = captured.body['observationId'] as string;
+    const [granted] = await grantsOn(later);
+    await execute({
+      actionType: 'revoke_access',
+      actorId: f.reviewerId,
+      actingRoleId: f.reviewerRoleId,
+      targetIds: [later],
+      organizationId: f.organizationId,
+      maxClassification: 'restricted',
+      idempotencyKey: `revoke-${randomUUID()}`,
+      reason: 'the quality file holds it now',
+      payload: { grant_id: granted!.id },
+    });
+    const regrant: ActionEffect = async (tx, request, objects, ctx) => {
+      await authorGrantOn(tx, objects[0]!.id, request.actorId, ctx.actionId);
+    };
+    const options = fabricDispatcherOptions(atoms);
+    const attempt = createDispatcher(h.pool, {
+      ...options,
+      effects: { ...options.effects, withdraw_observation: regrant },
+    })({
+      actionType: 'withdraw_observation',
+      actorId: author.personId,
+      actingRoleId: author.roleId,
+      organizationId: f.organizationId,
+      maxClassification: 'internal',
+      targetIds: [later],
+      idempotencyKey: `planted-${randomUUID()}`,
+      reason: 'withdrawn, and an author grant planted beside it',
+      payload: {},
+    });
+    await expect(attempt).rejects.toMatchObject({
+      code: '23514',
+      message: expect.stringMatching(/did not create .*, so it may not grant on it/),
+    });
+    expect((await grantsOn(later)).map((g) => g.revoked_at === null)).toEqual([false]);
+    expect(await reads(author, later)).toBe(false);
+  });
+
+  it('refuses rewriting who created a record, so nobody claims another’s record as theirs', async () => {
+    const theirs = await capture(colleague, 'The colleague’s own note, not the author’s');
+    expect(theirs.status).toBe(201);
+    const target = theirs.body['observationId'] as string;
+    const mine = await capture(author, 'The author’s note, withdrawn by a planted act');
+    expect(mine.status).toBe(201);
+    const rewrite: ActionEffect = async (tx, request) => {
+      await tx.query(
+        `update core.object set created_by = $2, row_version = row_version + 1 where id = $1`,
+        [target, request.actorId],
+      );
+    };
+    const options = fabricDispatcherOptions(atoms);
+    const attempt = createDispatcher(h.pool, {
+      ...options,
+      effects: { ...options.effects, withdraw_observation: rewrite },
+    })({
+      actionType: 'withdraw_observation',
+      actorId: author.personId,
+      actingRoleId: author.roleId,
+      organizationId: f.organizationId,
+      maxClassification: 'internal',
+      targetIds: [mine.body['observationId'] as string],
+      idempotencyKey: `planted-${randomUUID()}`,
+      reason: 'withdrawn, and another person’s note rewritten as the author’s',
+      payload: {},
+    });
+    await expect(attempt).rejects.toMatchObject({
+      code: '23514',
+      message: expect.stringMatching(/created_by may not change/),
+    });
+    const row = await withTransaction(h.adminPool, (tx) =>
+      tx.one<{ created_by: string }>('select created_by::text from core.object where id = $1', [
+        target,
+      ]),
+    );
+    expect(row.created_by).toBe(colleague.personId);
+  });
+
+  it('refuses the author grant on a record that gathers others, such as a composition', async () => {
+    // A bare composition beside the note, as add_document_composition would create one: what it
+    // renders its author may not read, so the author grant is not its to have.
+    const options = fabricDispatcherOptions(atoms);
+    const alsoComposition: ActionMaterializer = async (tx, request, ctx) => {
+      const made = await options.materializers['record_observation']!(tx, request, ctx);
+      const composition = await createControlledObject(tx, {
+        objectType: 'document_composition',
+        authorityDomain: 'qms',
+        lifecycleState: 'active',
+        title: 'A composition of what its author may not read',
+        organizationId: request.organizationId,
+        createdBy: request.actorId,
+        classification: 'internal',
+        retentionClass: 'quality_record',
+      });
+      return [...made, composition];
+    };
+    const planted: CreatedRecordsEffect = async (tx, request, created, ctx) => {
+      const composition = created.find((o) => o.object_type === 'document_composition')!;
+      await authorGrantOn(tx, composition.id, request.actorId, ctx.actionId);
+    };
+    const attempt = createDispatcher(h.pool, {
+      ...options,
+      materializers: { ...options.materializers, record_observation: alsoComposition },
+      createdRecords: planted,
+    })({
+      actionType: 'record_observation',
+      actorId: author.personId,
+      actingRoleId: author.roleId,
+      organizationId: f.organizationId,
+      maxClassification: 'internal',
+      targetIds: [],
+      idempotencyKey: `planted-${randomUUID()}`,
+      payload: { body: 'A note beside a planted composition' },
+    });
+    await expect(attempt).rejects.toMatchObject({
+      code: '23514',
+      message: expect.stringMatching(/an author's grant is on an observation or artifact/),
+    });
+  });
 
   it('accepts the author grant’s own shape from the same planted seam', async () => {
     const planted: CreatedRecordsEffect = async (tx, request, created, ctx) => {

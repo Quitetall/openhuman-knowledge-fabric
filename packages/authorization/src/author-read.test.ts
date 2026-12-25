@@ -27,10 +27,10 @@ const REQUEST: ActionRequest = {
   maxClassification: 'internal',
 };
 
-function created(id: string, createdBy = AUTHOR): ObjectRow {
+function created(id: string, createdBy = AUTHOR, objectType = 'observation'): ObjectRow {
   return {
     id,
-    object_type: 'observation',
+    object_type: objectType,
     lifecycle_state: 'captured',
     row_version: '1',
     organization_id: ORG,
@@ -139,6 +139,27 @@ describe('the author’s read grant (REQ-280)', () => {
     });
     expect(inserted).toEqual([]);
   });
+
+  it('grants an upload’s author read on it, as on a capture', async () => {
+    const { tx, inserted } = fakeTx({ [NOTICE]: 'internal' }, 'public');
+    await grantAuthorRead(tx, REQUEST, [created(NOTICE, AUTHOR, 'artifact')], {
+      actionId: ACTION,
+      effectiveAt: new Date(),
+    });
+    expect(inserted.map((params) => params[4])).toEqual([NOTICE]);
+  });
+
+  it.each(['document_composition', 'qualification_pack', 'organization_overview', 'baseline'])(
+    'grants nothing on a %s record, which can show records its author may not read',
+    async (objectType) => {
+      const { tx, inserted } = fakeTx({ [THEIRS]: 'internal' }, 'public');
+      await grantAuthorRead(tx, REQUEST, [created(THEIRS, AUTHOR, objectType)], {
+        actionId: ACTION,
+        effectiveAt: new Date(),
+      });
+      expect(inserted).toEqual([]);
+    },
+  );
 
   it('says so, rather than leave a created record its author cannot see', async () => {
     const { tx } = fakeTx({}, 'public');
