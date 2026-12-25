@@ -12,13 +12,13 @@ checkout and is not here; §38 and §40 carry those with their measurement date 
 
 | Measure | Count | Derived from |
 | --- | ---: | --- |
-| migrations | 170 | files under `database/migrations/` |
+| migrations | 171 | files under `database/migrations/` |
 | forward-only migrations | 30 | migrations declaring `-- kf:forward-only <reason>` in their down-section |
 | schemas | 14 | distinct `create schema` names in migration up-sections |
 | tables created | 214 | in migration up-sections |
 | row-security policies | 562 | in migration up-sections |
 | triggers created | 243 | literal `create trigger` statements in migration up-sections |
-| security definer declarations | 248 | in migration up-sections; a function redefined is declared again |
+| security definer declarations | 249 | in migration up-sections; a function redefined is declared again |
 | views | 13 | distinct view names in migration up-sections |
 | indexes created | 124 | explicit `create index` statements in migration up-sections |
 | foreign-key references | 595 | `references` clauses in migration up-sections |

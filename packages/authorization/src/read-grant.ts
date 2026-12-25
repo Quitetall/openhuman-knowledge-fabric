@@ -84,27 +84,23 @@ export async function readPermittedSubtractions(
  * when the record is NOT subtracted. A query that uses it still re-checks its rows with `reaches`.
  */
 export function notSubtractedSql(objectId: string, person: string, organization: string): string {
-  // SWITCHED OFF in this commit (`or true`), so CI shows the new tests fail without the rule.
-  return `((not exists (select 1 from content.person_entitlement_exclusion subtracted_x
+  return `not exists (select 1 from content.person_entitlement_exclusion subtracted_x
                        where subtracted_x.object_id = ${objectId}
                          and subtracted_x.subject_id = ${person}
                          and subtracted_x.organization_id = ${organization}
                          and subtracted_x.released_at is null)
           and not exists (select 1 from core.retention_hold subtracted_h
                            where subtracted_h.object_id = ${objectId}
-                             and subtracted_h.released_at is null)) or true)`;
+                             and subtracted_h.released_at is null)`;
 }
 
 /** The person's read grants and their subtractions, read once for a request. */
 export async function readCoverage(tx: Tx, identity: ReadIdentity): Promise<ReadCoverage> {
-  // SWITCHED OFF in this commit (nothing subtracted), so CI shows the new tests fail without it.
-  const coverage = await enumerateAccessCoverage(
-    tx,
-    identity.actorId,
-    identity.organizationId,
-    'read',
-  );
-  return { ...coverage, subtracted: new Set<string>() };
+  const [coverage, subtracted] = await Promise.all([
+    enumerateAccessCoverage(tx, identity.actorId, identity.organizationId, 'read'),
+    readPermittedSubtractions(tx, identity.actorId, identity.organizationId),
+  ]);
+  return { ...coverage, subtracted };
 }
 
 /** The one rule, over a record row security already shows: covered, and not subtracted. */
