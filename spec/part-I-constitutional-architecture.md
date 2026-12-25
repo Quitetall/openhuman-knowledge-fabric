@@ -300,7 +300,10 @@ eight read tools and one rehearsal that runs inside a rollback-only transaction.
 
 **8.8 It does not synchronise folders.** External sources are admitted one file at a time, as
 decisions. A recursive sync would make the boundary depend on what somebody dropped in a folder,
-which is not a control.
+which is not a control. A folder import is not a sync: a person chooses the folder, in that run
+(`/add`'s "Choose a folder", `kf ingest <folder>`), and it is admitted as §48A allows — one act per
+file, each accepted or refused on its own, under the limits §48 states. Nothing watches the folder
+afterwards, nothing is removed when a file leaves it, and no act admits "the folder".
 
 **8.9 It is not portable to arbitrary platforms.** §84 states the single platform contract.
 Portability was traded for the ability to say precisely what a host must provide.

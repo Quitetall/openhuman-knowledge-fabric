@@ -3,6 +3,7 @@ import { DEFAULT_REASON_REQUIRED, OBJECT_HISTORY_SQL } from '@kf/actions';
 import { readGranted, readGrantedSubset } from '@kf/authorization';
 import { bindPrincipal, PrincipalRefused, withTransaction, type Pool, type Tx } from '@kf/database';
 import { projectProgress } from '@kf/work-control';
+import { withActorNames } from '../actor-names.js';
 import { refuseUnidentified } from './auth.js';
 import type { Caller, IdentifyCaller } from './contracts.js';
 
@@ -153,9 +154,10 @@ function registerHistoryRoute(app: FastifyInstance, options: ReadRouteOptions): 
         return reply.code(404).send({ error: 'not_found' });
       }
 
-      const events = await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [
-        request.params.id,
-      ]);
+      const events = await withActorNames(
+        tx,
+        await tx.query<Record<string, unknown>>(OBJECT_HISTORY_SQL, [request.params.id]),
+      );
       return reply.send({ objectId: request.params.id, events });
     });
   });

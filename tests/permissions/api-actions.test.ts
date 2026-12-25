@@ -741,9 +741,16 @@ describe('actions over HTTP', () => {
       headers: asCaller(f.reviewerId, f.reviewerRoleId),
     });
     expect(r.statusCode).toBe(200);
-    const events = r.json().events as { action_type: string; digest: string }[];
+    const events = r.json().events as {
+      action_type: string;
+      digest: string;
+      actor_name: string | null;
+    }[];
     expect(events.map((e) => e.action_type)).toContain('create_initiative');
     expect(events[0]!.digest).toMatch(/^[0-9a-f]{64}$/);
+    // Each act names who did it as the reader may read them, so a page writes "Reviewer
+    // created it" and never an id (SAS §24B).
+    expect(events.find((e) => e.action_type === 'create_initiative')?.actor_name).toBe('Reviewer');
   });
 
   it('refuses a malformed payload as 422 naming the field, not 500 (RQ-012)', async () => {

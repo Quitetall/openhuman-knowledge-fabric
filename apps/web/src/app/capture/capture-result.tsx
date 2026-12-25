@@ -27,9 +27,7 @@ export function CaptureResult({ state }: { readonly state: CaptureState }) {
     >
       <p style={{ margin: 0 }}>
         {outcome.replayed ? 'Already recorded — this was the same gesture.' : 'Recorded.'}{' '}
-        <Link href={`/objects/${encodeURIComponent(outcome.observationId)}`}>
-          Observation {outcome.observationId}
-        </Link>{' '}
+        <Link href={`/objects/${encodeURIComponent(outcome.observationId)}`}>Your observation</Link>{' '}
         is {formatState(outcome.lifecycleState)}.
       </p>
       <VerificationNote verification={outcome.verification} />
@@ -38,8 +36,8 @@ export function CaptureResult({ state }: { readonly state: CaptureState }) {
           {state.media.map((m) => (
             <li key={m.artifactId} data-attached={m.kind}>
               {m.kind === 'photo' ? 'Photo' : 'Voice note'}{' '}
-              <Link href={`/objects/${encodeURIComponent(m.artifactId)}`}>{m.artifactId}</Link>{' '}
-              attached as evidence{m.replayed ? ' (already stored)' : ''}, not transcribed.
+              <Link href={`/objects/${encodeURIComponent(m.artifactId)}`}>{m.name}</Link> attached
+              as evidence{m.replayed ? ' (already stored)' : ''}, not transcribed.
             </li>
           ))}
         </ul>

@@ -355,7 +355,7 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 6 --allow-skip 'live stack walk'
+            --min-pass 9 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live, reader-model-live and author-reads-live
@@ -456,8 +456,13 @@ jobs:
           KF_MULTI_LIVE: '1'
           KF_READER_MODEL_LIVE: '1'
           KF_GOOGLE_LIVE: '1'
+          KF_CAPTURE_PDF_LIVE: '1'
+          KF_ADD_FOLDER_LIVE: '1'
+          KF_RECORD_MEDIA_LIVE: '1'
+          KF_RECORD_VERIFY_LIVE: '1'
           KF_AUTHOR_READS_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
+          KF_VERACIER_ADD_PERSONA: youssef.amrani
         run: |
           set -euo pipefail
           status=0
@@ -465,12 +470,17 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
-            e2e/reader-model-live.test.mjs e2e/google-sign-in-live.test.mjs \
+            e2e/reader-model-live.test.mjs \
+            e2e/google-sign-in-live.test.mjs \
+            e2e/capture-pdf-live.test.mjs \
+            e2e/add-folder-live.test.mjs \
+            e2e/record-media-live.test.mjs \
+            e2e/record-verify-live.test.mjs \
             e2e/author-reads-live.test.mjs \
             || status=$?
-          # 5, one per suite above, and 6 for google-sign-in-live: its test and the five steps
+          # 9, one per suite above, and 6 for google-sign-in-live: its test and the five steps
           # it names (no code, enrol, link, later, unknown), each counted by node.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 11
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 15
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

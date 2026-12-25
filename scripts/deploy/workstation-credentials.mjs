@@ -669,7 +669,31 @@ function receiveForProfile(bytes, parent, uid, bootId, swaps, profile) {
   return statusForProfile(parent, uid, bootId, swaps, profile);
 }
 
-function configFile(path) {
+const CONFIG_PATHS = ['identityFile', 'knownHostsFile', 'receiverPath', 'secretsCommand'];
+const DESTINATION_KEYS = ['host', 'port', 'user'];
+/** The selected VM's forwarded SSH port: the destination when a config names none. */
+const VM_DESTINATION = Object.freeze({ host: '127.0.0.1', port: 2222, user: 'kfadmin' });
+/** One Tailscale MagicDNS name, <machine>.<tailnet>.ts.net, each label a DNS label. */
+const TAILNET_HOST =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ts\.net$/;
+
+/**
+ * Where the receiver runs. A config naming none of host, port and user keeps the selected VM's
+ * destination. One naming any must name all three, since each is checked as present and closed:
+ * the loopback address or one tailnet machine name, a TCP port, and the VM's administrator or
+ * root. Never an arbitrary host.
+ */
+export function destination(config) {
+  if (!DESTINATION_KEYS.some((key) => Object.hasOwn(config, key))) return VM_DESTINATION;
+  const { host, port, user } = config;
+  if (typeof host !== 'string' || (host !== '127.0.0.1' && !TAILNET_HOST.test(host))) refuse();
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) refuse();
+  if (user !== 'kfadmin' && user !== 'root') refuse();
+  return Object.freeze({ host, port, user });
+}
+
+/** The owner-controlled, non-secret config: four paths, and optionally its destination. */
+export function configFile(path) {
   const stat = lstatSync(path);
   if (
     !stat.isFile() ||
@@ -680,12 +704,15 @@ function configFile(path) {
     refuse();
   }
   const config = JSON.parse(readFileSync(path, 'utf8'));
-  const keys = ['identityFile', 'knownHostsFile', 'receiverPath', 'secretsCommand'];
-  if (JSON.stringify(Object.keys(config).sort()) !== JSON.stringify(keys.sort())) refuse();
-  for (const key of keys) {
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) refuse();
+  const keys = Object.keys(config);
+  if (!CONFIG_PATHS.every((key) => keys.includes(key))) refuse();
+  if (!keys.every((key) => CONFIG_PATHS.includes(key) || DESTINATION_KEYS.includes(key))) refuse();
+  for (const key of CONFIG_PATHS) {
     if (typeof config[key] !== 'string' || !/^\/[A-Za-z0-9/._-]+$/.test(config[key])) refuse();
     if (config[key].split('/').includes('..')) refuse();
   }
+  destination(config);
   for (const key of ['identityFile', 'knownHostsFile', 'secretsCommand']) {
     const file = lstatSync(config[key]);
     if (!file.isFile() || file.uid !== process.getuid() || (file.mode & 0o022) !== 0) refuse();
@@ -699,51 +726,62 @@ export function transportEnvironment(env) {
   return { HOME: env.HOME, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' };
 }
 
+/**
+ * The exact SSH argv for one receiver action. Only the destination's port and user@host and the
+ * receiver's invocation vary with the config; every hardening option is fixed. The receiver must
+ * run as root: the VM's administrator reaches it by `sudo -n`, root directly, with an emptied
+ * environment in place of the one sudo would have reset.
+ */
+export function transportArguments(config, action, digest) {
+  const { host, port, user } = destination(config);
+  const path = config.receiverPath;
+  const receiver =
+    user === 'root'
+      ? '/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/node'
+      : 'sudo -n /usr/bin/node';
+  const command = `set -eu; ulimit -c 0; test "$(/usr/bin/sha256sum '${path}' | /usr/bin/cut -d ' ' -f 1)" = '${digest}'; exec ${receiver} '${path}' ${action}`;
+  return [
+    '-T',
+    '-F',
+    '/dev/null',
+    '-o',
+    'BatchMode=yes',
+    '-o',
+    'StrictHostKeyChecking=yes',
+    '-o',
+    `UserKnownHostsFile=${config.knownHostsFile}`,
+    '-o',
+    'GlobalKnownHostsFile=/dev/null',
+    '-o',
+    'HostKeyAlgorithms=ssh-ed25519',
+    '-o',
+    'IdentitiesOnly=yes',
+    '-o',
+    'ForwardAgent=no',
+    '-o',
+    'ConnectTimeout=5',
+    '-o',
+    'ServerAliveInterval=5',
+    '-o',
+    'ServerAliveCountMax=1',
+    '-i',
+    config.identityFile,
+    '-p',
+    String(port),
+    `${user}@${host}`,
+    command,
+  ];
+}
+
 function transport(config, action, input, profile) {
   const digest = createHash('sha256').update(readFileSync(SELF)).digest('hex');
-  const path = config.receiverPath;
-  const command = `set -eu; ulimit -c 0; test "$(/usr/bin/sha256sum '${path}' | /usr/bin/cut -d ' ' -f 1)" = '${digest}'; exec sudo -n /usr/bin/node '${path}' ${action}`;
-  const result = spawnSync(
-    '/usr/bin/ssh',
-    [
-      '-T',
-      '-F',
-      '/dev/null',
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'StrictHostKeyChecking=yes',
-      '-o',
-      `UserKnownHostsFile=${config.knownHostsFile}`,
-      '-o',
-      'GlobalKnownHostsFile=/dev/null',
-      '-o',
-      'HostKeyAlgorithms=ssh-ed25519',
-      '-o',
-      'IdentitiesOnly=yes',
-      '-o',
-      'ForwardAgent=no',
-      '-o',
-      'ConnectTimeout=5',
-      '-o',
-      'ServerAliveInterval=5',
-      '-o',
-      'ServerAliveCountMax=1',
-      '-i',
-      config.identityFile,
-      '-p',
-      '2222',
-      'kfadmin@127.0.0.1',
-      command,
-    ],
-    {
-      input,
-      timeout: 15_000,
-      maxBuffer: LIMIT,
-      encoding: 'utf8',
-      env: transportEnvironment(process.env),
-    },
-  );
+  const result = spawnSync('/usr/bin/ssh', transportArguments(config, action, digest), {
+    input,
+    timeout: 15_000,
+    maxBuffer: LIMIT,
+    encoding: 'utf8',
+    env: transportEnvironment(process.env),
+  });
   // Neither remote stderr nor untrusted stdout is ever forwarded: it could echo a secret.
   if (result.status !== 0 || result.stdout !== `${profile.protocol} ready\n`) refuse();
 }

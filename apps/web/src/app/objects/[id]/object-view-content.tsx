@@ -10,19 +10,46 @@
  *
  * Whether each record has been verified is stated where the record appears — under the title for
  * the subject, beside each related record — by the same chip search and the dashboard use: told
- * apart by glyph, word and border, not by colour alone (KF-SAS-RQ-229).
+ * apart by glyph, word and border, not by colour alone (KF-SAS-RQ-229). Under its history, a person
+ * who may verify it gets one Verify button; one who may not is told why in words. Nothing on the
+ * page is an act written as text: a kind of record whose working controls live on its own page
+ * (a controlled document, a project, a qualification record) links there.
  */
 
 import type { ObjectView } from '../../../lib/api';
+import type { RecordStanding } from '../../../lib/api/record-standing';
 import { CLASSIFICATION_SHORT } from '../../../lib/auth/identity-label';
-import { actSentence, humanize, plainLabel } from '../../../lib/vocabulary';
+import { humanize, plainLabel } from '../../../lib/vocabulary';
 import { DateTime } from '../../components/date-time';
+import { RecordHistory } from '../../components/record-history';
+import { RecordVerify } from '../../components/record-verify';
+import type { VerifyOutcomeKey } from '../../components/record-verify-outcome';
 import { VerificationChip } from '../../components/state-chip';
 import { ArtifactPanel, type ArtifactPanelData } from './artifact-panel';
 import { overviewFields } from './object-fields';
 
-/** Who acted, when the API could not name them to this reader. Never their id. */
-const UNNAMED_ACTOR = 'Someone';
+/**
+ * The kinds of record whose own page holds their working controls: there, every change is a
+ * form that performs the act. This page links to it rather than list the acts as text.
+ */
+const OWN_PAGE: Readonly<Record<string, { readonly path: string; readonly words: string }>> = {
+  controlled_document: {
+    path: '/documents/',
+    words: 'to review it, change its lifecycle or download its source.',
+  },
+  initiative_project: { path: '/projects/', words: 'to see its progress and work on it.' },
+  qualification_record: {
+    path: '/qualification/',
+    words: 'to credit evidence, withdraw it or supersede it.',
+  },
+};
+
+/** The one-click Verify, as the page hands it over: the API's answer and the server action. */
+export interface RecordVerifyData {
+  readonly standing: RecordStanding | undefined;
+  readonly outcome?: VerifyOutcomeKey;
+  readonly action: (form: FormData) => Promise<void>;
+}
 
 /**
  * `artifact` is the one type-specific addition: an artifact IS a file, and a page that showed its
@@ -31,9 +58,12 @@ const UNNAMED_ACTOR = 'Someone';
 export function ObjectViewContent({
   view,
   artifact,
+  verify,
 }: {
   readonly view: ObjectView;
   readonly artifact?: ArtifactPanelData;
+  /** Read live, so it can be newer than the projection: the header follows it when present. */
+  readonly verify?: RecordVerifyData;
 }) {
   const { subject } = view;
   const byId = new Map(view.relationships.map((m) => [m.objectId, m]));
@@ -57,7 +87,7 @@ export function ObjectViewContent({
           {standing}
         </p>
         <p style={{ margin: 0 }}>
-          <VerificationChip verification={subject.verification} />
+          <VerificationChip verification={verify?.standing?.verification ?? subject.verification} />
         </p>
       </header>
 
@@ -140,40 +170,27 @@ export function ObjectViewContent({
         <h2 id="record-history" className="kf-doc-heading">
           History
         </h2>
-        {view.history.length === 0 ? (
-          <p className="kf-muted">No recorded actions.</p>
-        ) : (
-          <ol className="kf-statements" data-history="">
-            {view.history.map((event) => (
-              <li key={event.seq} className="kf-statement">
-                {actSentence(event.action_type, event.actor_name ?? UNNAMED_ACTOR)} ·{' '}
-                <DateTime iso={event.recorded_at} />
-                {event.reason === null ? null : <span className="kf-muted"> — {event.reason}</span>}
-              </li>
-            ))}
-          </ol>
-        )}
+        <RecordHistory events={view.history} />
       </section>
 
-      <section className="kf-doc-section" aria-labelledby="record-actions">
-        <h2 id="record-actions" className="kf-doc-heading">
-          Available actions
-        </h2>
-        {view.availableActions.length === 0 ? (
-          <p className="kf-muted">None from this state.</p>
-        ) : (
-          <ul className="kf-statements">
-            {view.availableActions.map((action) => (
-              <li key={action.actionType} className="kf-statement">
-                {humanize(action.actionType)}
-                {action.toStates.length > 0
-                  ? ` → ${action.toStates.map((state) => plainLabel('state', state)).join(' or ')}`
-                  : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {verify === undefined ? null : (
+        <RecordVerify
+          recordId={subject.objectId}
+          returnTo={`/objects/${encodeURIComponent(subject.objectId)}`}
+          standing={verify.standing}
+          {...(verify.outcome === undefined ? {} : { outcome: verify.outcome })}
+          action={verify.action}
+        />
+      )}
+
+      {OWN_PAGE[subject.objectType] === undefined ? null : (
+        <p className="kf-doc-section" data-record-own-page="">
+          <a href={`${OWN_PAGE[subject.objectType]!.path}${encodeURIComponent(subject.objectId)}`}>
+            Open its own page
+          </a>{' '}
+          {OWN_PAGE[subject.objectType]!.words}
+        </p>
+      )}
 
       <details className="kf-explainer kf-doc-section" data-overview="technical">
         <summary>Technical details</summary>
@@ -237,24 +254,6 @@ export function ObjectViewContent({
                 >
                   <code>{edge.sourceId}</code> <code>{edge.relationType}</code>{' '}
                   <code>{edge.targetId}</code>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {view.availableActions.length === 0 ? null : (
-          <>
-            <h3 className="kf-overview-heading">Available actions as recorded</h3>
-            <ul className="kf-statements" data-technical="actions">
-              {view.availableActions.map((action) => (
-                <li key={action.actionType} className="kf-statement">
-                  <code>{action.actionType}</code>
-                  {action.toStates.map((state) => (
-                    <span key={state}>
-                      {' '}
-                      → <code>{state}</code>
-                    </span>
-                  ))}
                 </li>
               ))}
             </ul>
