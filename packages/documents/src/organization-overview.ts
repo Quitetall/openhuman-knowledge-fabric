@@ -208,6 +208,22 @@ const TYPE_LABEL: Readonly<Record<string, string>> = {
   work_item: 'Work item',
 };
 
+/**
+ * A role assignment's title in words. Since a724008d an assignment is titled by its role in words
+ * ("Chief executive assignment"), but one granted before then keeps the title it was written with,
+ * the role's id ("chief_executive assignment (founding)", as on kf-vps-1). The record is not
+ * rewritten; its sentence names the role in words, as apps/api's `roleWords` does.
+ */
+const LEGACY_ASSIGNMENT_TITLE = /^([a-z][a-z0-9]*(?:_[a-z0-9]+)*)( assignment\b.*)$/s;
+
+function titleInWords(objectType: string, title: string): string {
+  if (objectType !== 'role_assignment') return title;
+  const legacy = LEGACY_ASSIGNMENT_TITLE.exec(title);
+  if (legacy === null) return title;
+  const words = legacy[1]!.replaceAll('_', ' ');
+  return `${words[0]!.toUpperCase()}${words.slice(1)}${legacy[2]!}`;
+}
+
 /** One deterministic sentence per member: what it is, what it is called, and where it stands. */
 export function overviewStatementText(member: {
   readonly objectType: string;
@@ -217,7 +233,7 @@ export function overviewStatementText(member: {
   const label = TYPE_LABEL[member.objectType] ?? member.objectType.replace(/_/g, ' ');
   const state =
     member.lifecycleState === null ? '' : ` is ${member.lifecycleState.replace(/_/g, ' ')}`;
-  return `${label} “${member.title}”${state}.`;
+  return `${label} “${titleInWords(member.objectType, member.title)}”${state}.`;
 }
 
 function lifecycleOf(member: PermissionMember): string | null {
