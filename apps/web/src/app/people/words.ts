@@ -8,6 +8,7 @@
 
 import { CLASSIFICATION_SHORT, roleWords } from '../../lib/auth/identity-label';
 import type { Invitation, RoleGrant, RolePreset } from '../../lib/api/people';
+import { isKnownRefusal, refusalWords } from '../../lib/refusal-words';
 
 export { roleWords };
 
@@ -143,4 +144,92 @@ export function invitationState(invitation: Invitation): InvitationState {
 export function invitee(invitation: Invitation): string {
   if (invitation.forReader) return 'You';
   return invitation.personName ?? 'Someone you cannot see';
+}
+
+// ── Changing a role's preset (people/roles; ADR 0040 decision 4) ─────────────────────────────
+
+/** The limits a grant may carry, in words, for the form's choice. The value sent is the id. */
+export const CEILING_CHOICES: readonly { readonly value: string; readonly words: string }[] = [
+  { value: '', words: 'Each person’s own clearance' },
+  { value: 'public', words: 'Public: anyone, including outside the company' },
+  { value: 'internal', words: 'Company: everyone in the company' },
+  { value: 'confidential', words: 'Confidential: a smaller group' },
+  { value: 'restricted', words: 'Restricted: the fewest people' },
+];
+
+/**
+ * The roles `role` could include: every other role it does not include already. Whether an
+ * inclusion would close a cycle is the database's to say, and it says so when asked.
+ */
+export function includableRoles(
+  role: RolePreset,
+  roles: readonly RolePreset[],
+): readonly RolePreset[] {
+  const open = new Map(roles.map((candidate) => [candidate.roleId, candidate]));
+  for (const taken of [role.roleId, ...role.includes]) open.delete(taken);
+  return [...open.values()];
+}
+
+/** What the page says after a change was made: a closed set, so a link cannot put words here. */
+const ROLE_CHANGE_DONE: Readonly<Record<string, string>> = {
+  granted:
+    'Given. Everyone who holds this role has it now. The change is recorded as yours, with your reason.',
+  removed:
+    'Removed. Nobody has it through this role any more. The change is recorded as yours, with your reason.',
+  included:
+    'Included. Everyone who holds this role now has everything that role grants as well. The change is recorded as yours, with your reason.',
+  excluded:
+    'No longer included. Everyone who holds this role keeps only what it grants itself and through the roles it still includes. The change is recorded as yours, with your reason.',
+};
+
+/** Why a change was not made, in words; each key is one the actions below send. */
+const ROLE_CHANGE_REFUSED: Readonly<Record<string, string>> = {
+  already: 'This role already has that. Nothing was changed.',
+  cycle:
+    'That would make the role include itself, through the roles it already includes. Nothing was changed.',
+  gone: 'That had already been taken away. The page now shows what the role has.',
+  reason: 'Say why, in a few words, and try again. The reason is recorded with the change.',
+  choose: 'Choose what to change, then try again.',
+  expired: 'This form has expired. It has been reloaded; try again.',
+  'not-allowed':
+    'Changing a role needs authority to act on the whole organization, and the role you are working in does not give it here.',
+  refused: 'That change could not be made as asked. Nothing was changed.',
+};
+
+/** Where an API refusal of a preset act belongs among the words above, from its code and message. */
+export function roleChangeRefusal(code: string, message: string): string {
+  if (code === 'precondition_failed') {
+    if (/already part of the preset/i.test(message)) return 'already';
+    if (/cycle/i.test(message)) return 'cycle';
+    if (/already be retired|already retired|no live/i.test(message)) return 'gone';
+    return 'refused';
+  }
+  if (code === 'reason_required') return 'reason';
+  if (code === 'act_not_granted' || code === 'actor_not_authorized' || code === 'role_not_held') {
+    return 'not-allowed';
+  }
+  return isKnownRefusal(code) ? code : 'refused';
+}
+
+export interface RoleChangeOutcome {
+  readonly kind: 'done' | 'refused';
+  readonly words: string;
+}
+
+/**
+ * The outcome a change sent the page back with, as words, or none. Only keys this module knows
+ * are said: anything else in the address is ignored, never shown.
+ */
+export function roleChangeOutcome(
+  done: string | undefined,
+  refused: string | undefined,
+): RoleChangeOutcome | undefined {
+  if (done !== undefined && Object.hasOwn(ROLE_CHANGE_DONE, done)) {
+    return { kind: 'done', words: ROLE_CHANGE_DONE[done]! };
+  }
+  if (refused === undefined) return undefined;
+  if (Object.hasOwn(ROLE_CHANGE_REFUSED, refused)) {
+    return { kind: 'refused', words: ROLE_CHANGE_REFUSED[refused]! };
+  }
+  return { kind: 'refused', words: refusalWords(refused) };
 }

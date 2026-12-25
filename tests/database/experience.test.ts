@@ -33,6 +33,9 @@ import {
  *   4. The master document shows the compiled claim, the overview at its head when in scope, and
  *      re-reads every item live: an item whose grant was revoked after compilation disappears and
  *      is only counted.
+ *   5. Roles: every role in the vocabulary is listed, with its preset as far as the reader may see
+ *      it, and the four acts that change a preset are offered exactly to a reader the dispatcher
+ *      would let perform them, never to an agent.
  */
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -158,7 +161,7 @@ async function act(
   });
 }
 
-async function app(as: Person): Promise<FastifyInstance> {
+async function app(as: Person, agent?: string): Promise<FastifyInstance> {
   const server = Fastify({ logger: false });
   registerExperienceRoutes(server, {
     pool: h.pool,
@@ -169,14 +172,15 @@ async function app(as: Person): Promise<FastifyInstance> {
       organizationId: f.organizationId,
       maxClassification: as.ceiling,
       authentication: { authenticatedAt: undefined, assuranceLevel: undefined, methods: [] },
+      ...(agent === undefined ? {} : { agent }),
     }),
   });
   await server.ready();
   return server;
 }
 
-async function get(as: Person, url: string) {
-  const server = await app(as);
+async function get(as: Person, url: string, agent?: string) {
+  const server = await app(as, agent);
   try {
     const response = await server.inject({ method: 'GET', url });
     return { status: response.statusCode, body: response.json() as Record<string, unknown> };
@@ -427,6 +431,77 @@ describe('the roles', () => {
     const forNobody = JSON.stringify((await get(nobody, '/roles')).body);
     expect(forNobody).not.toContain('Servo valve');
     expect(forNobody).not.toContain('Seal wear');
+  });
+
+  it('lists every role in the vocabulary, one with no preset as an empty one', async () => {
+    type Roles = {
+      roles: { roleId: string; description: string; templates: unknown[]; includes: unknown[] }[];
+    };
+    const vocabulary = await withTransaction(h.adminPool, (tx) =>
+      tx.query<{ id: string; description: string }>(
+        'select id, description from org.role order by id',
+      ),
+    );
+    const body = (await get(nobody, '/roles')).body as unknown as Roles;
+    expect(body.roles.map((role) => role.roleId)).toEqual(vocabulary.map((role) => role.id));
+    // A seeded role this organization gave no preset: listed, granting nothing of its own, so the
+    // Roles page has a role to give a preset to on a host where none has one yet.
+    expect(body.roles.find((role) => role.roleId === 'reviewer')).toEqual({
+      roleId: 'reviewer',
+      description: vocabulary.find((role) => role.id === 'reviewer')!.description,
+      templates: [],
+      includes: [],
+    });
+  });
+
+  it('offers the four preset acts exactly where the dispatcher would perform them', async () => {
+    type Changes = Record<string, unknown>;
+    const all = (available: boolean) => ({
+      format: 'kf-role-preset-changes-v1',
+      grant: { available },
+      revoke: { available },
+      include: { available },
+      exclude: { available },
+    });
+    // The CEO's assignment reaches the whole organization; the narrow one reaches one project.
+    const forCeo = await get(ceo, '/roles/changes');
+    expect(forCeo.status).toBe(200);
+    expect(forCeo.body as Changes).toEqual(all(true));
+    expect((await get(nobody, '/roles/changes')).body as Changes).toEqual(all(false));
+    // An agent acting for the CEO is offered none: an institutional act is the person's own.
+    expect((await get(ceo, '/roles/changes', 'an-agent')).body as Changes).toEqual(all(false));
+
+    // And the dispatcher agrees, both ways: the CEO's grant is applied and retired, the narrow
+    // reader's is refused for want of an act grant on the organization.
+    const granted = await act(
+      'grant_role_scope',
+      [f.organizationId, artifact],
+      { role_id: 'x_ceo', capability: 'read' },
+      ceo,
+    );
+    expect(granted.status).toBe('applied');
+    const template = await withTransaction(h.adminPool, (tx) =>
+      tx.maybeOne<{ id: string }>(
+        `select id::text from org.role_preset_grant
+          where role_id = 'x_ceo' and scope_object_id = $1 and retired_at is null`,
+        [artifact],
+      ),
+    );
+    const revoked = await act(
+      'revoke_role_scope',
+      [f.organizationId],
+      { preset_grant_id: template!.id },
+      ceo,
+    );
+    expect(revoked.status).toBe('applied');
+    await expect(
+      act(
+        'grant_role_scope',
+        [f.organizationId, artifact],
+        { role_id: 'x_staff', capability: 'read' },
+        nobody,
+      ),
+    ).rejects.toMatchObject({ failure: 'act_not_granted' });
   });
 });
 

@@ -14,18 +14,32 @@
  *   GET /master-document/export?format=markdown|pdf&base=<origin>[&since=<instant>]
  *                          the whole document as one file; 413 when it is over the outline's
  *                          budget, refused rather than cut short
- *   GET /roles             the organization's role presets and inclusions, as far as the reader
- *                          can see their scopes (RQ-269), each scope with its title where the
- *                          reader may read it
+ *   GET /roles             every role in the vocabulary with the organization's preset of it and
+ *                          the roles it includes, as far as the reader can see their scopes
+ *                          (RQ-269), each scope with its title where the reader may read it
+ *   GET /roles/changes     which of the four acts that change a preset (`grant_role_scope`,
+ *                          `revoke_role_scope`, `include_role`, `exclude_role`) this reader may
+ *                          perform now (`kf-role-preset-changes-v1`): the dispatcher's own
+ *                          preflight of each, as this caller, on the organization
  *
  * Every one binds the caller as a principal and reads under that binding. None writes: compiling
  * the master record is `POST /master-record/compile`, an act, which the master-document page asks
- * for with a click.
+ * for with a click, and a preset changes only by one of its four acts through
+ * `POST /actions/:actionType`. A passing preflight confers nothing (KF-SAS-RQ-061): the act is
+ * decided again when it is dispatched. An agent acting for the person is offered none of them.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { ActionRejected, type TransactionalActionPreflight } from '@kf/actions';
 import { listRolePresets, reaches, readCoverage } from '@kf/authorization';
-import { setResolvedAccessContext, withTransaction, type Pool, type Tx } from '@kf/database';
+import {
+  PrincipalRefused,
+  setResolvedAccessContext,
+  withTransaction,
+  type Pool,
+  type Tx,
+} from '@kf/database';
 import {
   isExportLinkBase,
   MASTER_DOCUMENT_EXPORT_FORMATS,
@@ -37,6 +51,7 @@ import {
   type MasterDocumentExportFormat,
   type MasterDocumentReading,
 } from '@kf/documents';
+import { createFabricTransactionalPreflight } from '@kf/orchestrator';
 import type { ProjectionDefinitionSet } from '@kf/projections';
 import { refuseUnidentified, type Caller, type IdentifyCaller } from './actions.js';
 import { readDashboard } from './experience/dashboard.js';
@@ -47,7 +62,25 @@ export interface ExperienceRoutesOptions {
   readonly identify: IdentifyCaller;
   /** The compiled projection definitions; without them the overview is never in scope. */
   readonly projections?: ProjectionDefinitionSet;
+  /** The dispatcher's read-only rehearsal, for `GET /roles/changes`; the fabric's own when absent. */
+  readonly preflight?: TransactionalActionPreflight;
 }
+
+export const ROLE_PRESET_CHANGES_FORMAT = 'kf-role-preset-changes-v1' as const;
+
+/** Each gesture on the Roles page, and the act that performs it. */
+const ROLE_PRESET_GESTURES = {
+  grant: 'grant_role_scope',
+  revoke: 'revoke_role_scope',
+  include: 'include_role',
+  exclude: 'exclude_role',
+} as const;
+
+/**
+ * A reason for a rehearsal only. Preflight checks that a reason is present; nothing rehearsed is
+ * recorded, so this text is never stored as anybody's reason.
+ */
+const REHEARSAL_REASON = 'rehearsal: may this reader change a role preset';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OBJECT_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -268,6 +301,63 @@ export function registerExperienceRoutes(
       }
     },
   );
+
+  const preflight = options.preflight ?? createFabricTransactionalPreflight();
+
+  /**
+   * Whether the dispatcher's own preflight passes `actionType` on the organization for this caller
+   * (role held, attestation, act-grant coverage of the organization, the act's qualification gate).
+   * Every preset act must target the organization itself (role-presets.ts), so that is the target
+   * rehearsed; the payload is the act's own business, decided when it is dispatched. A refusal is
+   * `false`, whichever check refused; anything else is a fault and stays one. Each rehearsal has
+   * its own transaction, because a refusal the database raises ends the one it was raised in.
+   */
+  const rehearse = async (
+    caller: Caller,
+    requestId: string,
+    actionType: string,
+  ): Promise<boolean> => {
+    if (caller.agent !== undefined) return false;
+    try {
+      await withTransaction(options.pool, (tx) =>
+        preflight(tx, {
+          actionType,
+          actorId: caller.actorId,
+          actingRoleId: caller.actingRoleId,
+          organizationId: caller.organizationId,
+          maxClassification: caller.maxClassification,
+          attestation: caller.attestation,
+          targetIds: [caller.organizationId],
+          payload: {},
+          reason: REHEARSAL_REASON,
+          idempotencyKey: `kf-role-preset-rehearsal-${randomUUID()}`,
+          requestId,
+        }),
+      );
+      return true;
+    } catch (error: unknown) {
+      if (error instanceof ActionRejected || error instanceof PrincipalRefused) return false;
+      throw error;
+    }
+  };
+
+  app.get('/roles/changes', async (request, reply) => {
+    let caller: Caller;
+    try {
+      caller = await options.identify({ headers: request.headers as Record<string, unknown> });
+    } catch (error: unknown) {
+      return refuseUnidentified(reply, error);
+    }
+    const requestId = String(request.id);
+    const answer: Record<string, { available: boolean }> = {};
+    // One after another: four short transactions, not four connections at once.
+    for (const [gesture, actionType] of Object.entries(ROLE_PRESET_GESTURES)) {
+      answer[gesture] = { available: await rehearse(caller, requestId, actionType) };
+    }
+    return reply
+      .header('cache-control', 'private, no-store')
+      .send({ format: ROLE_PRESET_CHANGES_FORMAT, ...answer });
+  });
 
   app.get('/roles', async (request, reply) =>
     asReader(options, request, reply, async (tx, caller) => {

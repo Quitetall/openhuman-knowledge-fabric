@@ -1288,6 +1288,56 @@ pre {
   padding-left: 1.25rem;
 }
 
+/* Changing a role's preset: each gesture a ruled part, its fields one column, choices by radio. */
+.kf-role-change {
+  margin-top: 0.5rem;
+}
+
+.kf-role-change-part {
+  display: grid;
+  gap: 0.5rem;
+  max-width: var(--kf-measure);
+  margin-top: calc(var(--kf-space) * 0.6);
+  padding-top: calc(var(--kf-space) * 0.6);
+  border-top: 1px dashed var(--kf-rule);
+}
+
+.kf-role-change-part h3 {
+  margin: 0;
+  font-size: var(--kf-size-small);
+}
+
+.kf-role-find,
+.kf-role-change-form {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.kf-role-find label,
+.kf-role-change-form > label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--kf-size-small);
+}
+
+.kf-role-choices {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--kf-rule);
+  border-radius: 0.35rem;
+}
+
+.kf-role-choices label {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .kf-chip-quiet {
   margin-left: 0.5rem;
   font-weight: normal;
