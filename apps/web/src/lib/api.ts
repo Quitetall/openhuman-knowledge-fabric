@@ -36,10 +36,21 @@ export {
   ARTIFACT_TEXT_LIMIT_BYTES,
   artifactDerivation,
   artifactFile,
+  bareMediaType,
+  fileKind,
+  fileKindLabel,
   getArtifactText,
+  getParsedText,
   isPlainText,
+  parseParsedText,
 } from './api/artifacts';
-export type { ArtifactDerivation, ArtifactFile, ArtifactText } from './api/artifacts';
+export type {
+  ArtifactDerivation,
+  ArtifactFile,
+  ArtifactText,
+  FileKind,
+  ParsedText,
+} from './api/artifacts';
 export type { ObjectView, ObjectViewMember } from './api/object-views';
 export { parseDocumentDetail, parseDocumentsResponse } from './api/document-views';
 export type {

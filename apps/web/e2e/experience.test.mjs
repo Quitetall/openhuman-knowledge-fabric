@@ -864,8 +864,9 @@ test(
       );
       const refusedFile = page.locator('[data-add-status="refused"]');
       assert.equal(await refusedFile.getAttribute('data-refusal'), 'content_refused');
-      assert.match(await refusedFile.innerText(), /deploy-key\.txt was not added\. It looks like/);
-      assert.match(await refusedFile.innerText(), /\(content_refused\)/);
+      assert.match(await refusedFile.innerText(), /deploy-key\.txt .*Not added\. It looks like/);
+      // The code is kept on the row for support, never in the words a person reads.
+      assert.doesNotMatch(await refusedFile.innerText(), /content_refused/);
       assert.equal(ingests.length, 2, 'one ingest per file');
       for (const body of ingests) {
         assert.equal(body.classification, 'internal');

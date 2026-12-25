@@ -1016,11 +1016,13 @@ CPU wheels, fetched as `kf-embedding`; bge-m3 converted from the pinned Hub file
 at the manifest digest `model.py` pins; then `/etc/kf/retrieval-key-release.json` and
 `/etc/kf/retrieval-runtime.json`, the second only when every piece verifies. Every fetch is at
 installation and refused on mismatch, and the index key stays in workstation custody (§100.39)
-(`docs/deployment/retrieval-installation.md`). The engine is pinned at LAMU `20fb9c89`, the first
-build with both KF's current retrieval protocol and the key-release client; its `kf-retrieval
-serve --help` lists every option the startup passes and KF's real-engine suite passes against it,
-11 of 11. What remains: no host installation, key release, restart or reboot has been observed.
-Bears on KF-SAS-RQ-218.
+(`docs/deployment/retrieval-installation.md`). The engine is pinned at LAMU `20fb9c89` (sha256
+`588cfc89…fd3c88`), the first build with both KF's current retrieval protocol and the key-release
+client; its `kf-retrieval serve --help` lists every option the startup passes and KF's real-engine
+suite passed against it 11 of 11 on 2026-12-05. `provision-host.sh --only retrieval` runs these
+steps, with semantic search's own accounts, directories and units, and nothing else, for a host
+that must not be re-provisioned whole. What remains: a host installation, the real key release,
+restart and reboot, none of which has been observed. Bears on KF-SAS-RQ-218.
 
 **100.67 Two facts about the anchor bucket are unsettled.** Checkpoint anchors are keyed by
 checkpoint, not by database, so a reinstalled host writing to the same bucket is refused on every
@@ -1133,7 +1135,17 @@ by its sources and its agent turns only. So a person who pastes restricted text 
 can have it sent to a provider, on the server path as on the reader's. This predates ADR 0046; no
 seal can close it, because the server cannot know what the person knows. Bears on KF-SAS-RQ-271.
 
-**100.83 Signing in from the installed iPhone app is not proven to return into it.** Opened in
+**100.83 A PDF's text is read only from its text layer; there is no OCR.** Accepted limit, opened
+2026-12-24. Since §52.5 poppler's `pdftotext` reads a PDF's words into search, but nothing
+recognises text in an image: a scanned PDF with no text layer, a photographed page or a PDF whose
+text is drawn as outlines yields no words. It is kept, found by its title alone, and `POST /ingest`
+answers `text: 'unreadable'` rather than refusing it; its words reach search only when a person
+attaches a text derived outside the Fabric (§48, `derived_from`). OCR would need a model on the
+host or a provider, a decision on which classifications may reach it (§24B keeps `confidential`
+and `restricted` content from providers) and a way to record recognition confidence as conversion
+loss; none is taken here. Bears on KF-SAS-RQ-100.
+
+**100.84 Signing in from the installed iPhone app is not proven to return into it.** Opened in
 `0.1.0-draft.9` (2026-12-24). The identity provider answers on another port of the host
 (`:8444`), which is another origin, so it is outside the installed app's scope. An iPhone opens
 such a page in a Safari sheet over the app, and a Home Screen app keeps its cookies apart from
@@ -1182,7 +1194,7 @@ answerable in one place. The dispatcher's thirteen codes are in §28. Beyond the
 | `KF-CTX-001` (404) to `KF-CTX-007` (503) | the context source, each recorded in `search.context_disclosure` before it is answered; `KF-CTX-001` is one byte-identical body whatever the reason (§64C) |
 | `local_transport_required` (HTTP 403) | the context source, to any caller that is not a direct loopback connection, before anybody is identified (§64C) |
 | `content_refused` | `POST /ingest` and `POST /documents`, on content that must never enter (§48); the `kf ingest` and sync planners refuse the same content before they plan |
-| `document_refused` (HTTP 422) | the pandoc parser, on a source that hits a time, memory or output bound |
+| `document_refused` (HTTP 422) | the pandoc parser, on a source that hits a time, memory or output bound; never the PDF reader, which keeps a PDF it cannot read unread (§52.5) |
 | a second `reviewed_individually` within the pace | `object_verification_paced`, surfaced by the dispatcher as `precondition_failed` (§100.26) |
 | an unclassified boundary table | the master-record boundary check, before compilation |
 | a coverage or subset violation | the projection engine |

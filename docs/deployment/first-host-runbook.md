@@ -39,7 +39,7 @@ authorizes it (`war sign KF-WAR-0001`).
 
 ```sh
 # apt-get update && apt-get install -y curl ca-certificates gnupg rsync acl bubblewrap pandoc \
-    python3 python3-pip lsb-release xz-utils nftables util-linux nginx-light
+    poppler-utils python3 python3-pip lsb-release xz-utils nftables util-linux nginx-light
 # apt-get install -y --no-install-recommends texlive-latex-base texlive-latex-recommended \
     texlive-fonts-recommended lmodern
 ```
@@ -168,7 +168,9 @@ and add `/etc/kf/offsite/ssh-key.pub` and `/etc/kf/drill/ssh-key.pub` to the des
 ```
 
 Semantic search, once `provision-host.sh --check` no longer lists `/etc/kf/retrieval-runtime.json`
-or anything under `/var/lib/kf/retrieval-supply/`:
+or anything under `/var/lib/kf/retrieval-supply/` (on a host that already runs the Fabric and must
+not be re-provisioned whole, `provision-host.sh --only retrieval` installs it alone:
+[retrieval installation](retrieval-installation.md)):
 
 ```sh
 # systemctl enable --now kf-retrieval-key.socket kf-embedding.service

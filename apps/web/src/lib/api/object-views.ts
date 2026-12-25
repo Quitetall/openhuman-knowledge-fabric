@@ -76,6 +76,27 @@ function member(value: unknown): ObjectViewMember | undefined {
   };
 }
 
+/**
+ * History events as the Object View's facet and `GET /objects/:id/history` both carry them: each
+ * act, who did it (by name when the reader may read them, else null), when, and why.
+ */
+export function parseHistoryEvents(value: unknown): ObjectView['history'] {
+  return (Array.isArray(value) ? value : [])
+    .map(record)
+    .filter((e): e is Record<string, unknown> => e !== undefined)
+    .map((e) => ({
+      seq: String(e['seq']),
+      action_type: String(e['action_type']),
+      actor_id: String(e['actor_id']),
+      actor_name:
+        typeof e['actor_name'] === 'string' && e['actor_name'].trim() !== ''
+          ? e['actor_name'].trim()
+          : null,
+      recorded_at: String(e['recorded_at']),
+      reason: typeof e['reason'] === 'string' ? e['reason'] : null,
+    }));
+}
+
 export function parseObjectView(value: unknown): ObjectView {
   const body = record(value);
   const result = record(body?.['result']);
@@ -111,21 +132,7 @@ export function parseObjectView(value: unknown): ObjectView {
       relationType: String(e['relationType']),
     }));
   const source = record(result['source']);
-  const historyBody = record(facets?.['history']);
-  const events = (Array.isArray(historyBody?.['events']) ? historyBody['events'] : [])
-    .map(record)
-    .filter((e): e is Record<string, unknown> => e !== undefined)
-    .map((e) => ({
-      seq: String(e['seq']),
-      action_type: String(e['action_type']),
-      actor_id: String(e['actor_id']),
-      actor_name:
-        typeof e['actor_name'] === 'string' && e['actor_name'].trim() !== ''
-          ? e['actor_name'].trim()
-          : null,
-      recorded_at: String(e['recorded_at']),
-      reason: typeof e['reason'] === 'string' ? e['reason'] : null,
-    }));
+  const events = parseHistoryEvents(record(facets?.['history'])?.['events']);
   const actions = (Array.isArray(facets?.['availableActions']) ? facets['availableActions'] : [])
     .map(record)
     .filter((a): a is Record<string, unknown> => a !== undefined)

@@ -56,6 +56,9 @@ describe('every workflow that runs the gate provisions the same host contract', 
       'pandoc',
       // The PDF engine pandoc renders through; a separate package the hosted image lacks.
       'pdflatex',
+      // poppler's PDF text reader, which a PDF that is added is read by.
+      'poppler-utils',
+      '/usr/bin/pdftotext -enc UTF-8 /tmp/provision-probe.pdf',
       'python3',
       'postgresql-client-18',
       '/usr/bin/node',

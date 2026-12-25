@@ -218,6 +218,10 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `agent-live`          | `KF_AGENT_LIVE=1`         | a web application started with the in-app agent's variables (see the file's header)                            |
 | `google-sign-in-live` | `KF_GOOGLE_LIVE=1`        | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button    |
 | `reader-model-live`   | `KF_READER_MODEL_LIVE=1`  | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                          |
+| `capture-pdf-live`    | `KF_CAPTURE_PDF_LIVE=1`   | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                                  |
+| `add-folder-live`     | `KF_ADD_FOLDER_LIVE=1`    | the Véracier sample loaded; adds two small files each run (see the file's header)                              |
+| `record-media-live`   | `KF_RECORD_MEDIA_LIVE=1`  | the Véracier sample loaded                                                                                     |
+| `record-verify-live`  | `KF_RECORD_VERIFY_LIVE=1` | the Véracier sample loaded                                                                                     |
 | `done-when-live`      | `KF_DONE_WHEN_LIVE=1`     | the Véracier sample loaded: every navigation page at 1280 and 390 px, house rule                               |
 | `qualification-live`  | `KF_QUALIFICATION_LIVE=1` | the Véracier sample loaded: a pack drafted, approved by another person, assigned and qualified from Start Here |
 
@@ -228,13 +232,22 @@ must arrive at a stand-in ntfy server the suite serves on `127.0.0.1:18990`
 `KF_NOTIFY_PUSH_SERVERS=http://127.0.0.1:18990` in the environment of `stack.sh up` (no notifier
 runs, so the private half need not be kept).
 
+`record-media` (mocked) and `record-media-live` (`KF_RECORD_MEDIA_LIVE=1`, the Véracier sample
+loaded) check that a photo shows and a voice note plays on its record at phone width; the live one
+records them from `/capture` as `antoine.morel`.
+
+`record-verify` (mocked) and `record-verify-live` (`KF_RECORD_VERIFY_LIVE=1`, the Véracier sample
+loaded) check one-click Verify on a record and the plain reason shown when a person may not; the
+live one records two notes as `antoine.morel`, verifies one as `farida.benziane`, and opens the
+other as its author and as `helene.daubrac`.
+
 `KF_VERACIER_WEB` is the web origin the Véracier suites and `reader-model-live` open (default
 `http://localhost:3100`);
 `multi-org-live` reads the stack's `KF_STACK_*` (`fixtures/lib/stack.mjs`). Passwords come from the
 personas files the loader writes, `~/.config/kf/<corpus>-personas.txt` unless
 `KF_<CORPUS>_PERSONAS` names another (`KF_VERACIER_PERSONAS`, `KF_ENTERPRISE_RAG_BENCH_PERSONAS`,
 `KF_DRBENCH_PERSONAS`, `KF_THEAGENTCOMPANY_PERSONAS`); a load generates any that are missing. One
-throw-away stack serves the first three and `google-sign-in-live`, beside any other stack:
+throw-away stack serves the first three, `google-sign-in-live` and `capture-pdf-live`, beside any other stack:
 
 ```sh
 export KF_STACK_PROJECT=kf-e2e KF_STACK_STATE=/tmp/kf-e2e KF_STACK_WEB_PORT=3300 \
@@ -242,9 +255,9 @@ export KF_STACK_PROJECT=kf-e2e KF_STACK_STATE=/tmp/kf-e2e KF_STACK_WEB_PORT=3300
   KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0 KF_WEB_IDP_HINTS=google
 fixtures/multi/stack.sh up && fixtures/multi/stack.sh load --sample
 (cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 KF_GOOGLE_LIVE=1 \
-  KF_VERACIER_WEB=http://localhost:3300 node --test --test-concurrency=1 \
+  KF_CAPTURE_PDF_LIVE=1 KF_VERACIER_WEB=http://localhost:3300 node --test --test-concurrency=1 \
   e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
-  e2e/google-sign-in-live.test.mjs)
+  e2e/google-sign-in-live.test.mjs e2e/capture-pdf-live.test.mjs)
 fixtures/multi/stack.sh reset
 ```
 
@@ -271,7 +284,8 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live`, `multi-org-live` and `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`); on failure it uploads the stack's logs as the
+`experience-live`, `multi-org-live`, `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `reader-model-live`, `capture-pdf-live`,
+`add-folder-live`, `record-media-live` and `record-verify-live`; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails
 the mocked job on any skip but a live one, and the live job on any skip at all. `agent-live` does

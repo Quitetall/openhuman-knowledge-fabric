@@ -99,11 +99,93 @@ database: sourcing the shared secret library initializes its owned temporary pas
 
 The workstation templates live under `deploy/workstation/`. Render `@SENDER@` and `@CONFIG@`
 with absolute paths to the versioned module and its owner-controlled non-secret JSON config.
-The config contains only `identityFile`, `knownHostsFile`, `receiverPath` and `secretsCommand`.
-The selected VM uses `kfadmin@127.0.0.1:2222`; this adapter deliberately does not route to an
-arbitrary host. Enable the timer as a dependency of `kf-host-1.service`. Order the triggered
-module after QEMU, not the timer: a timer's default ordering before `timers.target` would make
-an `After=kf-host-1.service` timer cyclic at boot.
+The config holds four paths, `identityFile`, `knownHostsFile`, `receiverPath` and
+`secretsCommand`, and may name the destination with `host`, `port` and `user`, all three or none.
+With none it is the selected VM, `kfadmin@127.0.0.1:2222`, as before. The destination is a closed
+set, not an arbitrary host: `host` is `127.0.0.1` or one Tailscale MagicDNS name,
+`<machine>.<tailnet>.ts.net`, each label a DNS label; `port` is an integer from 1 to 65535; `user`
+is `kfadmin` or `root`. Any other value, an extra key or a partial destination refuses before SSH
+starts. `kfadmin` reaches the receiver by `sudo -n`; `root` runs it directly, with an environment
+emptied by `/usr/bin/env -i` in place of the one sudo resets. Every other SSH option is the same
+for every destination. (This paragraph said until 2026-12-24 that the config held only the four
+paths and that the VM was the only destination, which was true until the tailnet host below.)
+
+For the VM, enable the timer as a dependency of `kf-host-1.service`. Order the triggered module
+after QEMU, not the timer: a timer's default ordering before `timers.target` would make an
+`After=kf-host-1.service` timer cyclic at boot.
+
+### A tailnet host: kf-vps-1
+
+The receiver assumes nothing about a VM: it writes under the host's own `/run`, which must be
+tmpfs, as uid 0, tied to the host's own boot ID, and refuses while the host has active swap
+(`swapon --show` must print nothing). A tailnet host needs no QEMU ordering, so it has its own
+[service](../../deploy/workstation/kf-tailnet-credentials.service.in) and
+[timer](../../deploy/workstation/kf-tailnet-credentials.timer.in): the same bounded, swapless
+oneshot `sync`, checked 45 s after the workstation boots and then 30 s after each check, wanted by
+the user manager's `timers.target`. When the host reboots, `/run` is empty and its boot ID new,
+so the next check finds the credentials missing and sends them; while they are present it only
+checks, and the encrypted store is not unlocked.
+
+On the workstation, from the checkout whose module is installed (`<tailnet>` is the tailnet's
+MagicDNS name, `<you>` the workstation account that runs the timer):
+
+```sh
+sha=$(sha256sum scripts/deploy/workstation-credentials.mjs | cut -c1-12)
+install -D -m 0444 scripts/deploy/workstation-credentials.mjs \
+  ~/.local/lib/kf-handoff/workstation-credentials-$sha.mjs
+install -d -m 0700 ~/.config/kf-handoff
+# The host key already trusted for this host, Ed25519 only (HostKeyAlgorithms=ssh-ed25519). If
+# ~/.ssh/known_hosts has none, compare `ssh-keyscan -t ed25519` against the host's own console first.
+ssh-keygen -F kf-vps-1.<tailnet>.ts.net -f ~/.ssh/known_hosts | grep ' ssh-ed25519 ' \
+  > ~/.config/kf-handoff/kf-vps-1.known_hosts
+chmod 0600 ~/.config/kf-handoff/kf-vps-1.known_hosts
+```
+
+On kf-vps-1, as root, the same bytes at a digest-versioned path outside any release:
+
+```sh
+install -D -o root -g root -m 0555 workstation-credentials-<sha>.mjs \
+  /usr/local/lib/kf-handoff/workstation-credentials-<sha>.mjs
+```
+
+The config, `~/.config/kf-handoff/kf-vps-1.json`, mode `0600`, every path absolute and without
+`..`; the identity file readable by its owner only, the other files writable by their owner only,
+none of them a symbolic link:
+
+```json
+{
+  "identityFile": "/home/<you>/.ssh/kf-vps",
+  "knownHostsFile": "/home/<you>/.config/kf-handoff/kf-vps-1.known_hosts",
+  "receiverPath": "/usr/local/lib/kf-handoff/workstation-credentials-<sha>.mjs",
+  "secretsCommand": "/home/<you>/.local/bin/secrets",
+  "host": "kf-vps-1.<tailnet>.ts.net",
+  "port": 22,
+  "user": "root"
+}
+```
+
+The units, as user units of the same account, lingering so the timer runs with no session:
+
+```sh
+sed -e "s|@SENDER@|$HOME/.local/lib/kf-handoff/workstation-credentials-$sha.mjs|" \
+  -e "s|@CONFIG@|$HOME/.config/kf-handoff/kf-vps-1.json|" \
+  deploy/workstation/kf-tailnet-credentials.service.in \
+  > ~/.config/systemd/user/kf-tailnet-credentials.service
+cp deploy/workstation/kf-tailnet-credentials.timer.in ~/.config/systemd/user/kf-tailnet-credentials.timer
+systemctl --user daemon-reload
+systemctl --user start kf-tailnet-credentials.service   # one check now; it prints no value
+systemctl --user enable --now kf-tailnet-credentials.timer
+loginctl enable-linger "$USER"
+```
+
+`journalctl --user -u kf-tailnet-credentials.service` then shows `workstation credentials
+delivered` or the fixed refusal, never a value; on the host,
+`ls -l /run/kf-workstation-credentials/current/` shows `alert-ntfy-url`, `alert-heartbeat-url`,
+`retrieval-index-key` and `boot-id`, each root's and `0400`. If the host's SSH is Tailscale SSH,
+its tailnet policy must accept this workstation as root without a browser check, which a
+`BatchMode` connection cannot answer; until it does, every check fails closed. The other realms'
+timers (migration, B2, preservation, application) still order on `kf-host-1.service`; the
+destination fields serve them too, but they have no tailnet templates yet.
 
 Install identical module bytes at a digest-versioned path on workstation and VM, outside any
 sealed KF release. The VM copy is root-owned and mode `0555`; its config is not a credential.

@@ -360,7 +360,7 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-mocked.tap" \
             e2e/*.test.mjs || status=$?
           node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-mocked.tap" \
-            --min-pass 16 --allow-skip 'live stack walk'
+            --min-pass 19 --allow-skip 'live stack walk'
           exit "${status}"
 
   # LIVE: veracier-live, experience-live, multi-org-live and reader-model-live sign in through
@@ -369,7 +369,7 @@ jobs:
   # page in the navigation, at desktop width and 390 px, to e2e/house-rule.mjs (the owner's rule).
   # qualification-live carries a pack from the drafting page through another person's approval to
   # a person qualified from Start Here, as four of the fixture's people.
-  # All seven walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the
+  # All of them walk a real stack: fixtures/multi/stack.sh (the Véracier stack script under the
   # multi stack's
   # project and ports), built from this checkout, with every corpus's --sample loaded as its own
   # organization. The Véracier sample is not committed (80 PDFs, 69 MB), so
@@ -473,8 +473,13 @@ jobs:
           KF_DONE_WHEN_LIVE: '1'
           KF_READER_MODEL_LIVE: '1'
           KF_GOOGLE_LIVE: '1'
+          KF_CAPTURE_PDF_LIVE: '1'
+          KF_ADD_FOLDER_LIVE: '1'
+          KF_RECORD_MEDIA_LIVE: '1'
+          KF_RECORD_VERIFY_LIVE: '1'
           KF_QUALIFICATION_LIVE: '1'
           KF_VERACIER_WEB: http://localhost:${{ env.KF_STACK_WEB_PORT }}
+          KF_VERACIER_ADD_PERSONA: youssef.amrani
         run: |
           set -euo pipefail
           status=0
@@ -483,14 +488,20 @@ jobs:
             --test-reporter=tap --test-reporter-destination="${RUNNER_TEMP}/browser-live.tap" \
             e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
             e2e/done-when-live.test.mjs e2e/reader-model-live.test.mjs \
-            e2e/google-sign-in-live.test.mjs e2e/qualification-live.test.mjs \
+            e2e/google-sign-in-live.test.mjs \
+            e2e/capture-pdf-live.test.mjs \
+            e2e/add-folder-live.test.mjs \
+            e2e/record-media-live.test.mjs \
+            e2e/record-verify-live.test.mjs \
+            e2e/qualification-live.test.mjs \
             || status=$?
-          # 6: one each for veracier-live, experience-live, multi-org-live and reader-model-live,
-          # and done-when-live's two (the walk; people and notifications). 6 for google-sign-in-live:
+          # 10: one each for veracier-live, experience-live, multi-org-live, reader-model-live,
+          # capture-pdf-live, add-folder-live, record-media-live and record-verify-live, and
+          # done-when-live's two (the walk; people and notifications). 6 for google-sign-in-live:
           # its test and the five steps it names (no code, enrol, link, later, unknown), each counted.
           # 1 for qualification-live: a pack drafted, approved by another person, assigned, and
           # qualified from Start Here.
-          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 13
+          node ../../scripts/browser-suite-gate.mjs "${RUNNER_TEMP}/browser-live.tap" --min-pass 17
           exit "${status}"
 
       # The applications' logs (build, migrations, API, worker, web, attestor) and the containers',

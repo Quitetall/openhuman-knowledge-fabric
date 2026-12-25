@@ -217,4 +217,177 @@ try {
     );
     expect(heartbeat).not.toContain('SetCredential=');
   });
+
+  describe('its destination', () => {
+    // Public fixture paths only; nothing here is read or connected to.
+    const BASE = `{
+  identityFile: '/home/owner/.ssh/kf-host',
+  knownHostsFile: '/home/owner/.config/kf-handoff/known_hosts',
+  receiverPath: '/usr/local/lib/kf-handoff/workstation-credentials-0123456789ab.mjs',
+  secretsCommand: '/home/owner/.local/bin/secrets'
+}`;
+    const DIGEST = 'ab'.repeat(32);
+    const TAILNET = 'kf-vps-1.example-tailnet.ts.net';
+    const HARDENING = [
+      '-T',
+      '-F',
+      '/dev/null',
+      '-o',
+      'BatchMode=yes',
+      '-o',
+      'StrictHostKeyChecking=yes',
+      '-o',
+      'UserKnownHostsFile=/home/owner/.config/kf-handoff/known_hosts',
+      '-o',
+      'GlobalKnownHostsFile=/dev/null',
+      '-o',
+      'HostKeyAlgorithms=ssh-ed25519',
+      '-o',
+      'IdentitiesOnly=yes',
+      '-o',
+      'ForwardAgent=no',
+      '-o',
+      'ConnectTimeout=5',
+      '-o',
+      'ServerAliveInterval=5',
+      '-o',
+      'ServerAliveCountMax=1',
+      '-i',
+      '/home/owner/.ssh/kf-host',
+    ];
+    const RECEIVER = '/usr/local/lib/kf-handoff/workstation-credentials-0123456789ab.mjs';
+    const verify = `set -eu; ulimit -c 0; test "$(/usr/bin/sha256sum '${RECEIVER}' | /usr/bin/cut -d ' ' -f 1)" = '${DIGEST}'; exec`;
+    const argv = (destination: string, action: string): string[] =>
+      JSON.parse(
+        evaluate(
+          `process.stdout.write(JSON.stringify(handoff.transportArguments({ ...${BASE}, ...${destination} }, ${JSON.stringify(action)}, ${JSON.stringify(DIGEST)})));`,
+        ),
+      ) as string[];
+
+    it('stays the selected VM, through sudo, when the config names none', () => {
+      expect(argv('{}', 'status')).toEqual([
+        ...HARDENING,
+        '-p',
+        '2222',
+        'kfadmin@127.0.0.1',
+        `${verify} sudo -n /usr/bin/node '${RECEIVER}' status`,
+      ]);
+    });
+
+    it('reaches a tailnet host as root without sudo, every other option unchanged', () => {
+      expect(argv(`{ host: '${TAILNET}', port: 22, user: 'root' }`, 'receive')).toEqual([
+        ...HARDENING,
+        '-p',
+        '22',
+        `root@${TAILNET}`,
+        `${verify} /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/node '${RECEIVER}' receive`,
+      ]);
+      // Its administrator account still escalates for exactly the receiver, and nothing else.
+      expect(
+        argv(`{ host: '${TAILNET}', port: 2200, user: 'kfadmin' }`, 'migration-status'),
+      ).toEqual([
+        ...HARDENING,
+        '-p',
+        '2200',
+        `kfadmin@${TAILNET}`,
+        `${verify} sudo -n /usr/bin/node '${RECEIVER}' migration-status`,
+      ]);
+    });
+
+    it('admits only the loopback address or one tailnet name, a TCP port, and kfadmin or root', () => {
+      evaluate(`
+import assert from 'node:assert/strict';
+const base = ${BASE};
+for (const [host, port, user] of [
+  ['127.0.0.1', 2222, 'kfadmin'],
+  ['127.0.0.1', 22, 'root'],
+  ['${TAILNET}', 22, 'root'],
+  ['${TAILNET}', 65535, 'kfadmin'],
+  ['a.b.ts.net', 1, 'root'],
+]) {
+  assert.deepEqual(handoff.destination({ ...base, host, port, user }), { host, port, user });
+}
+assert.deepEqual(handoff.destination(base), { host: '127.0.0.1', port: 2222, user: 'kfadmin' });
+const refused = (extra, what) => assert.throws(() => handoff.destination({ ...base, ...extra }), /handoff refused/, what);
+for (const host of ['localhost', '127.0.0.2', '0.0.0.0', '::1', '100.101.102.103', 'example.com',
+  'kf-vps-1.ts.net', 'kf-vps-1.example-tailnet.ts.net.', 'KF-VPS-1.example-tailnet.ts.net',
+  'a.b.c.ts.net', 'kf-vps-1.example-tailnet.ts.net.evil.com', '-oProxyCommand=x.b.ts.net',
+  'kf-vps-1-.example-tailnet.ts.net', 'kf-vps-1.-tailnet.ts.net', 'kf vps.example-tailnet.ts.net',
+  'kf-vps-1.example-tailnet.ts.net\\nevil', 'kf-vps-1.example_tailnet.ts.net', '', 42, null, ['${TAILNET}']]) {
+  refused({ host, port: 22, user: 'root' }, String(host));
+}
+for (const port of [0, 65536, -22, 22.5, '22', Number.NaN, null, true]) {
+  refused({ host: '${TAILNET}', port, user: 'root' }, String(port));
+}
+for (const user of ['admin', 'Root', 'kfadmin ', '', 'root@x', 'nobody', null]) {
+  refused({ host: '${TAILNET}', port: 22, user }, String(user));
+}
+// All three or none: a host with the VM's port, or a port with the VM's host, is not a guess it makes.
+for (const partial of [{ host: '${TAILNET}' }, { port: 22 }, { user: 'root' }, { host: '${TAILNET}', port: 22 }, { port: 22, user: 'root' }]) {
+  refused(partial, JSON.stringify(partial));
+}
+`);
+    });
+
+    it('reads a config that names a tailnet destination, and refuses one naming anything else', () => {
+      evaluate(`
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const dir = mkdtempSync(join(tmpdir(), 'kf-handoff-config-'));
+try {
+  const files = { identityFile: join(dir, 'identity'), knownHostsFile: join(dir, 'known_hosts'), secretsCommand: join(dir, 'secrets') };
+  for (const path of Object.values(files)) writeFileSync(path, 'public fixture\\n', { mode: 0o600 });
+  const config = join(dir, 'config.json');
+  const write = (extra) => {
+    writeFileSync(config, JSON.stringify({ ...files, receiverPath: '/usr/local/lib/kf-handoff/receiver.mjs', ...extra }), { mode: 0o600 });
+    return config;
+  };
+  assert.deepEqual(handoff.destination(handoff.configFile(write({}))), { host: '127.0.0.1', port: 2222, user: 'kfadmin' });
+  const tailnet = { host: '${TAILNET}', port: 22, user: 'root' };
+  assert.deepEqual(handoff.destination(handoff.configFile(write(tailnet))), tailnet);
+  for (const extra of [
+    { ...tailnet, host: 'example.com' },
+    { ...tailnet, port: '22' },
+    { ...tailnet, user: 'admin' },
+    { host: tailnet.host },
+    { ...tailnet, proxyJump: 'elsewhere' },
+  ]) {
+    assert.throws(() => handoff.configFile(write(extra)), /handoff refused/, JSON.stringify(extra));
+  }
+  writeFileSync(config, '[]');
+  assert.throws(() => handoff.configFile(config), /handoff refused/);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+`);
+    });
+
+    it('ships a tailnet timer that checks every 30 s and orders after no local VM', () => {
+      const timer = readFileSync(
+        join(ROOT, 'deploy/workstation/kf-tailnet-credentials.timer.in'),
+        'utf8',
+      );
+      const service = readFileSync(
+        join(ROOT, 'deploy/workstation/kf-tailnet-credentials.service.in'),
+        'utf8',
+      );
+      expect(timer).toMatch(/^OnUnitActiveSec=30s$/m);
+      expect(timer).toMatch(/^Unit=kf-tailnet-credentials\.service$/m);
+      expect(timer).toMatch(/^WantedBy=timers\.target$/m);
+      expect(service).toMatch(/^ExecStart=\/usr\/bin\/node @SENDER@ sync @CONFIG@$/m);
+      for (const unit of [timer, service]) {
+        expect(unit).not.toContain('kf-host-1');
+        expect(unit).not.toMatch(/^(After|Before|Requires|PartOf|BindsTo)=/m);
+      }
+      // The VM's service, less its ordering on the VM: the same bounded, swapless, core-less run.
+      const section = (unit: string) => unit.slice(unit.indexOf('[Service]'));
+      const vm = readFileSync(
+        join(ROOT, 'deploy/workstation/kf-host-credentials.service.in'),
+        'utf8',
+      );
+      expect(section(service)).toBe(section(vm));
+    });
+  });
 });

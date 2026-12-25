@@ -8,10 +8,17 @@ import {
   parseDocumentWorkspace,
   type DocumentWorkspace,
 } from '../../../lib/api';
+import { getRecordHistory, getRecordStanding } from '../../../lib/api/record-standing';
 import { readRecord, recordMetadata } from '../../../lib/record-read';
+import { refusalWords } from '../../../lib/refusal-words';
 import { webCaller } from '../../../lib/session';
 import { ActionPanel } from '../../components/action-panel';
 import { Badge } from '../../components/badge';
+import { RecordHistory } from '../../components/record-history';
+import { RecordVerify } from '../../components/record-verify';
+import { verifyFromRecord } from '../../components/record-verify-action';
+import { verifyOutcome } from '../../components/record-verify-outcome';
+import { VerificationChip } from '../../components/state-chip';
 import { DocumentWorkbench } from './document-workbench';
 
 /**
@@ -40,11 +47,19 @@ export default async function DocumentPage({
   searchParams,
 }: {
   readonly params: Promise<{ id: string }>;
-  readonly searchParams: Promise<{ refused?: string }>;
+  readonly searchParams: Promise<{ refused?: string | string[]; verify?: string | string[] }>;
 }) {
   const { id } = await params;
-  const { refused } = await searchParams;
+  const query = await searchParams;
+  const refused = typeof query.refused === 'string' ? query.refused : undefined;
+  const outcome = verifyOutcome(query.verify);
   const { caller, document } = await readDocument(id);
+  // Read live, as on every record page: whether anybody has checked it, whether this person may,
+  // and what has been done to it, by whom. A failed read is said, never guessed.
+  const [standing, history] = await Promise.all([
+    getRecordStanding(id, caller).catch(() => undefined),
+    getRecordHistory(id, caller).catch(() => undefined),
+  ]);
   let workspace: DocumentWorkspace = { status: 'unavailable' };
   let workspaceError: string | undefined;
   try {
@@ -55,9 +70,9 @@ export default async function DocumentPage({
     );
   } catch (error: unknown) {
     workspaceError =
-      error instanceof ApiError
-        ? `Workbench projection unavailable (${error.code}).`
-        : 'Workbench projection unavailable.';
+      error instanceof ApiError && error.isRefusal
+        ? 'The workbench isn’t available to you for this document.'
+        : 'The workbench couldn’t be loaded just now. Try again in a minute.';
   }
   // No typed document-to-training-run binding exists yet. Inventing one in UI would create a
   // second provenance model. Run metrics remain visible only from their authoritative run view.
@@ -75,18 +90,20 @@ export default async function DocumentPage({
       <p className="kf-muted" style={{ marginTop: 'calc(var(--kf-space) * 0.25)' }}>
         {formatState(document.documentClass)} · owned by {formatState(document.owningRole)}
       </p>
-      <section style={{ maxWidth: '52rem', marginTop: '1.5rem' }}>
-        <h2 style={{ fontSize: '1.1rem' }}>Source provenance</h2>
-        <p
-          style={{
-            margin: 0,
-            fontFamily: 'var(--font-mono, monospace)',
-            overflowWrap: 'anywhere',
-          }}
-        >
-          {document.sha256 ?? 'unavailable'}
+      {standing === undefined ? null : (
+        <p style={{ margin: 0 }} data-record-header="">
+          <VerificationChip verification={standing.verification} />
         </p>
-      </section>
+      )}
+      <div style={{ maxWidth: '52rem' }}>
+        <RecordVerify
+          recordId={document.id}
+          returnTo={`/documents/${encodeURIComponent(document.id)}`}
+          standing={standing}
+          {...(outcome === undefined ? {} : { outcome })}
+          action={verifyFromRecord}
+        />
+      </div>
 
       <DocumentWorkbench
         document={document}
@@ -99,7 +116,7 @@ export default async function DocumentPage({
         <h2 style={{ fontSize: '1.1rem' }}>Lifecycle</h2>
         {refused === undefined ? null : (
           <p role="alert" aria-live="assertive" className="kf-status kf-status-error">
-            <strong>Refused.</strong> {refused}
+            <strong>Not done.</strong> {refusalWords(refused)}
           </p>
         )}
         <ActionPanel
@@ -115,6 +132,31 @@ export default async function DocumentPage({
           ]}
         />
       </section>
+
+      <section style={{ maxWidth: '52rem', marginTop: '3rem' }} aria-labelledby="document-history">
+        <h2 id="document-history" style={{ fontSize: '1.1rem' }}>
+          History
+        </h2>
+        {history === undefined ? (
+          <p className="kf-muted">Its history couldn’t be loaded just now.</p>
+        ) : (
+          <RecordHistory events={history} />
+        )}
+      </section>
+
+      <details className="kf-explainer" style={{ maxWidth: '52rem', marginTop: '2rem' }}>
+        <summary>Technical details</summary>
+        <dl className="kf-fields">
+          <dt>Record ID</dt>
+          <dd>
+            <code>{document.id}</code>
+          </dd>
+          <dt>Source SHA-256</dt>
+          <dd>
+            <code style={{ overflowWrap: 'anywhere' }}>{document.sha256 ?? 'none retained'}</code>
+          </dd>
+        </dl>
+      </details>
     </main>
   );
 }

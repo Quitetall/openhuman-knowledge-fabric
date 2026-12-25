@@ -6,7 +6,8 @@ index key's custody is [retrieval key release](retrieval-key-release.md), unchan
 [`provision-host.sh`](../../scripts/deploy/provision-host.sh) runs the installer,
 [`provision-retrieval.sh`](../../scripts/deploy/provision-retrieval.sh), on every run, and
 `--check` reports it like everything else: what provisioning will do, and what only a person can
-supply.
+supply. `provision-host.sh --only retrieval` runs it and nothing else, for a host that must not be
+re-provisioned whole ([below](#semantic-search-alone---only-retrieval)).
 
 ## What it installs, and from what
 
@@ -23,13 +24,65 @@ network but the provider/engine private loopback.
 | Startup contract  | `/etc/kf/retrieval-runtime.json` (0644)         | all of the above, the model identity and port the pins name, and `kf-api`'s and `kf-worker`'s uids                                                                                                                                                                                                                                                     | rendered only when every piece above is installed, and only as `parseConfig` accepts it                                                                                                            |
 
 The units (`kf-embedding.service`, `lamu-retrieval.service`, `kf-retrieval-key.socket`,
-`kf-retrieval-key@.service`, `kf-retrieval-credentials.path`) are installed with every other unit.
-Enabling them is the [runbook](first-host-runbook.md)'s step, as for every service.
+`kf-retrieval-key@.service`, `kf-retrieval-credentials.path`) are installed with every other unit,
+or by themselves with `--only retrieval` (below). Enabling them is the
+[runbook](first-host-runbook.md)'s step, as for every service.
 
 A new release changes the release digest, so the next `provision-host.sh` re-renders both
 contracts; until it does, the startup refuses the new release (`startup_release_mismatch`) rather
 than run the old pins against it. A runtime that stops verifying (a host library updated under it)
 is reported, not rebuilt in place: move it aside and re-run, and a fresh one is built.
+
+## Semantic search alone: `--only retrieval`
+
+A host that already runs the Fabric, whose owner allows semantic search to be installed and
+nothing else re-provisioned (kf-vps-1, 2026-12-24: only `--check` of the full run is allowed),
+takes the installer by itself:
+
+```sh
+# sudo /opt/kf/scripts/deploy/provision-host.sh --only retrieval --check   # changes nothing
+# sudo /opt/kf/scripts/deploy/provision-host.sh --only retrieval
+```
+
+It is the full run's semantic-search steps, in the full run's order, and no other:
+
+| Step        | What it makes or checks                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Accounts    | `kf-retrieval-key`, `kf-embedding` and `kf-retrieval`, each created once; `kf-api` and `kf-worker` added to group `kf-retrieval`        |
+| Directories | `/etc/kf`, `/var/lib/kf` and `/var/lib/kf/retrieval-supply`, with the full run's owners and modes                                       |
+| Units       | the five above, each copied when it is missing or differs from the release; `systemctl daemon-reload` when one changed                  |
+| Installer   | everything in the table above: the engine, the runtime, the model, the key broker's policy and the startup contract, from the same pins |
+
+Nothing else is created, changed or reported: no other account, directory, env file, secret,
+unit, database login, object store, nginx site or tailnet setting is read for change or written.
+`--check` lists only semantic search's own steps, under "missing, and `provision-host.sh --only
+retrieval` creates it" and "inputs only a person can supply". Two things it needs and may not
+make it names instead: `kf-api` or `kf-worker` absent (the full run creates them, and without
+their uids the startup contract is not rendered), and `kf-alert@.service` absent (the unit the
+provider, the engine and the broker route a failure to). Any other `--only` value, an empty one
+included, is refused with exit 64 before anything is read; it never falls back to the full run.
+
+Run it from `/opt/kf`, the installed release: it reads its pins and modules from the release it
+runs from, and the broker's policy and the startup contract name that release's canonical
+directory and verified digest. A release without this mode refuses `--only` as an unknown
+option. Install one that has it with `install-release.sh` first.
+
+What it leaves to a person, as the full run does: enabling the units (the
+[runbook](first-host-runbook.md)'s step), and connecting the applications. The API and the
+worker search lexically until `KF_RETRIEVAL_SOCKET=/run/lamu-retrieval/retrieval.sock` is in
+`/etc/kf/api.env` and `/etc/kf/worker.env` and both are restarted; set it only once the engine
+answers, because the worker refuses to start against an engine it cannot reach. The restart is
+also what gives both their new membership of `kf-retrieval`: a running process keeps the groups
+it started with.
+
+`tests/deployment/provision-host.test.ts` ("--only retrieval") runs both modes on two fake hosts
+that already run the Fabric, with the same stand-ins: every retrieval path the full run makes,
+`--only retrieval` makes with the same type, mode and bytes; no other path appears, changes or
+goes, where the full run from the same state rewrites the kept nginx site, `api.env` and older
+API and alert units; its only account changes are its three accounts and the two memberships.
+`--check` changes nothing and lists none of what the full `--check` of the same host lists for
+the rest, and an unknown scope is refused before anything is written. With the mode removed,
+all four tests fail.
 
 ## What a person supplies, and why
 
