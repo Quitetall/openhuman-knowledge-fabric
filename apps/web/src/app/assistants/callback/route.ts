@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   ASSISTANT_TRANSACTION_COOKIE,
+  ASSISTANT_TRANSACTION_PATH,
   NEW_CONNECTION_COOKIE,
   NEW_CONNECTION_LIFETIME_SECONDS,
   openAssistantTransaction,
@@ -25,7 +26,7 @@ function cleared(response: NextResponse): NextResponse {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',
-    path: '/',
+    path: ASSISTANT_TRANSACTION_PATH,
     expires: new Date(0),
   });
   return response;
