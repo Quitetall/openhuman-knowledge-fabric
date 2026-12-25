@@ -301,6 +301,9 @@ importers:
       '@kf/agent':
         specifier: workspace:*
         version: link:../../packages/agent
+      '@kf/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@kf/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -313,6 +316,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
+      jose:
+        specifier: ^6.2.8
+        version: 6.2.8
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -379,6 +385,9 @@ importers:
         specifier: ^19.2.8
         version: 19.2.8(react@19.2.8)
     devDependencies:
+      '@modelcontextprotocol/client':
+        specifier: 2.4.0
+        version: 2.4.0
       '@types/node':
         specifier: ^24.13.3
         version: 24.13.3

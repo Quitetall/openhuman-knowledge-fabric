@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "KF MCP server \u2014 an agent reads and writes the Fabric for its person over a delegated token, through the API",
+  "description": "KF MCP server — an agent reads and writes the Fabric for its person over a delegated token, through the API; on the host, for everyone who connects an assistant (KF-ADR-0047)",
   "main": "./dist/main.js",
   "bin": {
     "kf-mcp": "./dist/main.js"
@@ -15,10 +15,12 @@
   },
   "dependencies": {
     "@kf/agent": "workspace:*",
+    "@kf/database": "workspace:*",
     "@kf/domain": "workspace:*",
     "@kf/work-post": "workspace:*",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
+    "jose": "^6.2.8",
     "zod": "4.6.6"
   },
   "devDependencies": {

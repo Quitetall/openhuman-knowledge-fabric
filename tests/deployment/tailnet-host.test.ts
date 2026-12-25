@@ -144,3 +144,70 @@ describe('the firewall ruleset', () => {
     }
   });
 });
+
+// KF-ADR-0047: a person's assistant reaches the hosted MCP server at https://<host>/mcp, which
+// nginx proxies to kf-mcp on loopback. The management listener is the web application's alone.
+describe('the hosted MCP server is the web name’s /mcp, and nothing else of it is proxied', () => {
+  const UNIT = read('deploy/systemd/kf-mcp.service');
+  const port = (name: string): string | undefined =>
+    new RegExp(`\\b${name}=(\\d+)\\b`).exec(UNIT)?.[1];
+
+  for (const path of [
+    'deploy/nginx/knowledge-fabric-tailnet.conf',
+    'deploy/nginx/knowledge-fabric.conf',
+  ]) {
+    it(`${path}: proxies exactly /mcp to kf-mcp, rate-limited, unbuffered, with the bearer`, () => {
+      const nginx = read(path);
+      const block = /location = \/mcp \{([\s\S]*?)\n {4}\}/.exec(nginx)?.[1];
+      expect(block, 'no location = /mcp').toBeDefined();
+      // Naming the path, nginx sends kf-mcp `/mcp` whatever form (`//mcp`, `/./mcp`) it matched.
+      expect(block).toContain(`proxy_pass http://127.0.0.1:${port('KF_MCP_HTTP_PORT')!}/mcp;`);
+      expect(block).toMatch(/limit_req zone=kf_mcp /);
+      expect(nginx).toMatch(/limit_req_zone \S+ zone=kf_mcp:/);
+      expect(block).toContain('proxy_buffering off;');
+      expect(block).toContain('proxy_set_header Authorization $http_authorization;');
+      // kf-mcp limits failed tokens per address: it must see the address, not nginx's.
+      expect(block).toContain('proxy_set_header X-Real-IP $remote_addr;');
+      // On the web server, the one name people use: not the API's port.
+      const web = nginx.slice(0, nginx.indexOf('client_max_body_size 16m;'));
+      expect(web).toContain('location = /mcp {');
+      expect(nginx.indexOf('location = /mcp {')).toBe(nginx.lastIndexOf('location = /mcp {'));
+    });
+
+    it(`${path}: never proxies the management listener`, () => {
+      const manage = port('KF_MCP_MANAGE_PORT');
+      expect(manage).toBeDefined();
+      expect(manage).not.toBe(port('KF_MCP_HTTP_PORT'));
+      expect(read(path)).not.toContain(`127.0.0.1:${manage!}`);
+    });
+  }
+
+  it('runs the hosted mode, on its own login and loopback ports, hardened like the web', () => {
+    expect(UNIT).toMatch(
+      /^ExecStart=.* \/usr\/bin\/node \/opt\/kf\/apps\/mcp\/dist\/main\.js --hosted$/m,
+    );
+    expect(UNIT).toMatch(/^User=kf-mcp$/m);
+    expect(UNIT).toMatch(/^EnvironmentFile=\/etc\/kf\/mcp\.env$/m);
+    expect(UNIT).toContain('KF_API_URL=http://127.0.0.1:4000');
+    for (const secret of ['database-url', 'client-secret', 'connection-key']) {
+      expect(UNIT).toContain(`ExecStartPre=/usr/bin/test -s /etc/kf/mcp/${secret}`);
+    }
+    for (const hardening of [
+      'NoNewPrivileges=true',
+      'ProtectSystem=strict',
+      'ProtectHome=true',
+      'PrivateTmp=true',
+      'PrivateDevices=true',
+      'RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX',
+      'SystemCallFilter=@system-service',
+      'CapabilityBoundingSet=',
+      'UMask=0077',
+    ]) {
+      expect(UNIT, hardening).toContain(`\n${hardening}\n`);
+    }
+    // Its secrets are files, never environment values a crash dump or /proc would show.
+    expect(read('deploy/systemd/mcp.env.example')).not.toMatch(
+      /SECRET=|KEY=|PASSWORD=|DATABASE_URL=/,
+    );
+  });
+});

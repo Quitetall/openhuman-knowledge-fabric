@@ -105,11 +105,20 @@ describe('pnpm dogfood:logins', () => {
     expect(await memberships('kf_attestor_dev')).toEqual(['kf_attestor']);
     expect(logins.workerUrlFile).toBe(join(state, 'knowledge-fabric', 'worker-database-url'));
     expect(await memberships('kf_worker_dogfood')).toEqual(['kf_worker']);
+    // KF-ADR-0047: the hosted MCP server's store, and nothing else.
+    expect(logins.mcpUrlFile).toBe(join(state, 'knowledge-fabric', 'mcp-database-url'));
+    expect(await memberships('kf_mcp_dogfood')).toEqual(['kf_mcp']);
+    expect(await createsInDatabase('kf_mcp_dogfood')).toBe(false);
     // The job queue creates its own schema; only the worker's login may create in the database.
     expect(await createsInDatabase('kf_worker_dogfood')).toBe(true);
     expect(await createsInDatabase('kf_api_dogfood')).toBe(false);
     expect(await createsInDatabase('kf_attestor_dev')).toBe(false);
-    for (const file of [logins.apiUrlFile, logins.attestorUrlFile, logins.workerUrlFile]) {
+    for (const file of [
+      logins.apiUrlFile,
+      logins.attestorUrlFile,
+      logins.workerUrlFile,
+      logins.mcpUrlFile,
+    ]) {
       expect(statSync(file).mode & 0o777).toBe(0o600);
       // The stale password is gone: every run re-keys.
       expect(readFileSync(file, 'utf8')).not.toContain(':stale@');

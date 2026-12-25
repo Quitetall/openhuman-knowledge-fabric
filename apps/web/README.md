@@ -217,6 +217,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `experience-live`      | `KF_EXPERIENCE_LIVE=1`      | the Véracier sample loaded (its role presets)                                                                  |
 | `multi-org-live`       | `KF_MULTI_LIVE=1`           | every corpus's `--sample` in one stack (`fixtures/multi`)                                                      |
 | `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header)                            |
+| `hosted-mcp-live`      | `KF_HOSTED_MCP_LIVE=1`      | the Véracier sample loaded into a stack started with `KF_STACK_MCP=1` (KF-ADR-0047)                            |
 | `google-sign-in-live`  | `KF_GOOGLE_LIVE=1`          | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button    |
 | `reader-model-live`    | `KF_READER_MODEL_LIVE=1`    | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                          |
 | `capture-pdf-live`     | `KF_CAPTURE_PDF_LIVE=1`     | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                                  |
@@ -254,12 +255,13 @@ throw-away stack serves the first three, `google-sign-in-live` and `capture-pdf-
 ```sh
 export KF_STACK_PROJECT=kf-e2e KF_STACK_STATE=/tmp/kf-e2e KF_STACK_WEB_PORT=3300 \
   KF_STACK_API_PORT=4300 KF_STACK_KEYCLOAK_PORT=18380 KF_STACK_PG_PORT=15732 \
-  KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0 KF_WEB_IDP_HINTS=google
+  KF_STACK_OBJECTS_PORT=19300 KF_VERACIER_SEMANTIC=0 KF_STACK_MCP=1 KF_WEB_IDP_HINTS=google
 fixtures/multi/stack.sh up && fixtures/multi/stack.sh load --sample
-(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 KF_GOOGLE_LIVE=1 \
-  KF_CAPTURE_PDF_LIVE=1 KF_VERACIER_WEB=http://localhost:3300 node --test --test-concurrency=1 \
+(cd apps/web && KF_VERACIER_LIVE=1 KF_EXPERIENCE_LIVE=1 KF_MULTI_LIVE=1 KF_HOSTED_MCP_LIVE=1 \
+  KF_GOOGLE_LIVE=1 KF_CAPTURE_PDF_LIVE=1 KF_VERACIER_WEB=http://localhost:3300 \
+  KF_HOSTED_MCP_URL=http://localhost:4310/mcp node --test --test-concurrency=1 \
   e2e/veracier-live.test.mjs e2e/experience-live.test.mjs e2e/multi-org-live.test.mjs \
-  e2e/google-sign-in-live.test.mjs e2e/capture-pdf-live.test.mjs)
+  e2e/hosted-mcp-live.test.mjs e2e/google-sign-in-live.test.mjs e2e/capture-pdf-live.test.mjs)
 fixtures/multi/stack.sh reset
 ```
 
@@ -286,7 +288,8 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 **In CI** (`.github/workflows/ci.yml`) `browser · mocked` runs every suite with no live variable
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
-`experience-live`, `multi-org-live`, `google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `reader-model-live`, `capture-pdf-live`,
+`experience-live`, `multi-org-live`, `hosted-mcp-live` (the stack under `KF_STACK_MCP=1`),
+`google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `reader-model-live`, `capture-pdf-live`,
 `add-folder-live`, `record-media-live` and `record-verify-live`, then `master-document-live` in a
 run of its own, since it writes; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,

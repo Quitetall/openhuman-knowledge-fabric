@@ -506,10 +506,10 @@ it never infers competence and never grants anything.
 drafting — whether its requirements are the right ones, their consequences true, their resources
 the authoritative ones — so it is refused to the person who drafted that revision (KF-SAS-RQ-047):
 by the act's precondition and the dispatcher's declared map (`separation_of_duty`) and, beneath
-them, by the database (`KF-QUAL-005`, `20261224230000`). Another person holding the act over the
+them, by the database (`KF-QUAL-005`, `20261225013200`). Another person holding the act over the
 organization approves it. A pack that is superseded is still approved by the act that writes its
 new revision, and an organization of one person cannot approve a pack at all; both are recorded
-as the owner's decisions (§100.90).
+as the owner's decisions (§100.94).
 
 **The pages.** `/qualification/packs` lists the packs the reader may read, each with its standing
 and who drafted and approved it (`GET /qualification/packs`). `/qualification/packs/<id>` shows one

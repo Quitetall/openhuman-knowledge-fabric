@@ -194,7 +194,7 @@ beforeAll(async () => {
     assignments: [{ role: 'quality_authority' }],
   });
   quality = { id: enrolled.personId, role: enrolled.assignmentIds[0]!, ceiling: 'restricted' };
-  // The packs are approved by someone other than their drafter (KF-SAS-RQ-047, 20261224230000).
+  // The packs are approved by someone other than their drafter (KF-SAS-RQ-047, 20261225013200).
   const approverEnrolled = await enrolPerson(h.adminPool, f, {
     name: 'Farida Approver',
     assignments: [{ role: 'technical_authority' }],

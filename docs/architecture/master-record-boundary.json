@@ -92,6 +92,8 @@
     "ml.run_seal_signing_key",
     "ml.run_seal_signing_key_revocation",
     "org.access_grant",
+    "org.agent_connection",
+    "org.agent_delegation",
     "org.role_preset_grant",
     "org.role_inclusion",
     "org.engagement",
