@@ -428,6 +428,46 @@ Step 3 was run in the throwaway container above; step 4 is exercised by
 `tests/permissions/agent-participation.test.ts` against the real attestor over its socket with
 tokens of the measured shape, not yet against a live Keycloak and API together.
 
+## An assistant connected from the app — measured (KF-ADR-0047)
+
+A person's assistant (Claude Code, Claude Desktop) reaches the hosted MCP server with a connection
+token the app gave them; the server acts with a delegated token for that person. The delegation is
+an **offline grant** to the realm's `knowledge-fabric-mcp` client, asked for in the person's own
+browser and redeemed by `kf-mcp`, never a token exchange: an exchanged token cannot be refreshed
+offline, and dies with the browser session.
+
+The client (`deploy/keycloak/knowledge-fabric-realm.json`): confidential, the browser flow only
+(no direct grant, no service account, no token exchange), PKCE S256, its one redirect
+`<web origin>/assistants/callback`, `offline_access` as its only optional scope, and the same two
+mappers as an agent client: `act.client_id` stamped with its own id, and the API audience. It is
+declared with `kf declare-agent` like any agent. A running realm gets it from
+`scripts/deploy/register-mcp-client.mjs`, which also writes its secret to
+`/etc/kf/mcp/client-secret` (steps in [`docs/agents/mcp.md`](../agents/mcp.md#on-the-host-owner)).
+
+Measured 2026-12-24 against `quay.io/keycloak/keycloak:26.4` (26.4.7), in a throwaway container
+that imported the committed realm (with `revokeRefreshToken` on and `refreshTokenMaxReuse` 0, as
+committed), a probe user, and the client registered by that script:
+
+| what                                                                   | result                                                                                                                                                         |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| code flow with `scope=offline_access`, redeemed with the client secret | access token `azp` and `act.client_id` = `knowledge-fabric-mcp`, `aud` the API, 300 s; refresh token `typ` Offline                                             |
+| refresh                                                                | the same shape, a rotated refresh token                                                                                                                        |
+| token exchange by this client                                          | refused (`invalid_request`)                                                                                                                                    |
+| two grants from one browser session                                    | one offline session (same `sid`); each grant's refresh token rotates on its own                                                                                |
+| a rotated refresh token used again                                     | refused, and the session loses the client: every grant from it is then refused                                                                                 |
+| RFC 7009 `/revoke` with the refresh token                              | ends that grant only; the person's browser session and other grants live on                                                                                    |
+| the logout endpoint with the refresh token                             | ends the grant **and signs the person out** of the browser session sharing its `sid`                                                                           |
+| the person signs out of the app (`end_session` with `id_token_hint`)   | the browser session ends; the offline grant lives on                                                                                                           |
+| a grant asked for once the offline session's maximum has passed        | the old grant is refused (`invalid_grant`); a new code from the same browser session is answered **500** (`Session has already aged`), with `prompt=login` too |
+
+So `kf-mcp` ends a delegation with `/revoke`, never the logout endpoint; it refreshes under a row
+lock so one refresh token is never used twice; and it answers a provider 500 on a code with
+`sign_in_too_old` ("sign out, sign in again"). With the committed limits (offline sessions 3 days
+idle, 7 days at most) a connection lapses after 3 days unused and 7 days after the browser sign-in
+that made it, while a remembered device keeps its browser sign-in for up to 30 days; renewing
+needs a browser sign-in younger than 7 days. Raising `offlineSessionMaxLifespan` to 30 days would
+match the remembered device; that is the owner's call, and the realm is left as it was.
+
 ## What remains
 
 The browser round trip through `apps/web` has not been run — the flow above was driven by curl,

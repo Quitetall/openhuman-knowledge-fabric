@@ -179,6 +179,16 @@ each entry stating the fields a person would fill. No tool accepts a caller-supp
 only proposed, and the database refuses an agent performing one (`KF-AGENT-001`) or verifying
 anything or answering a proposal (`KF-AGENT-002`).
 
+[ADR 0047](../decisions/atoms/KF-ADR-0047-an-assistant-connects-from-the-app.md), proposed and
+built, amends "no database login of its own" for the hosted server. `kf-mcp --hosted`, behind the
+host's `/mcp`, serves many people, each by a connection token made in the app
+(`/assistants`) and stored only as a hash; the token maps to the person's offline grant to the
+declared agent client `knowledge-fabric-mcp`, sealed, from which the server mints the ≤ 300 s
+delegated token the API takes (§24). Its one login, `kf_mcp`, selects, inserts and updates
+`org.agent_connection` and `org.agent_delegation` and nothing else; every record it reads or
+writes still goes through the API, so the tools, the closed write list and the person's reach are
+the same as above. A revoked or expired connection is refused 401 on its next request.
+
 ## 83. Versioning and compatibility
 
 The ontology carries a schema version, `1.2.0-draft.1` at this writing. The pack supersedes a

@@ -12,6 +12,7 @@
  *   kf_api_dogfood     kf_app, nothing else     -> DEV_STATE_FILES.dogfoodApi
  *   kf_attestor_dev    kf_attestor, nothing else -> DEV_STATE_FILES.attestor
  *   kf_worker_dogfood  kf_worker (+ CREATE, TEMP) -> DEV_STATE_FILES.worker
+ *   kf_mcp_dogfood     kf_mcp, nothing else      -> DEV_STATE_FILES.mcp (KF-ADR-0047)
  *
  * The worker login is the third (2026-09-24). Without a worker no outbox row is delivered, so
  * nothing a dogfood API records is ever indexed for search; the first fixture company loaded on
@@ -32,6 +33,7 @@ import {
   ATTESTOR_LOGIN,
   DOGFOOD_API_LOGIN,
   generateAppPassword,
+  MCP_LOGIN,
   scramVerifier,
   WORKER_LOGIN,
   writeOwnerOnly,
@@ -47,13 +49,16 @@ export interface DogfoodLogins {
   readonly attestorUrlFile: string;
   /** Where the worker's connection string was written (0600). */
   readonly workerUrlFile: string;
+  readonly mcpLogin: string;
+  /** Where the hosted MCP server's connection string was written (0600). */
+  readonly mcpUrlFile: string;
 }
 
 /** Create or re-key `login` so that it holds exactly `role`, and return the database name. */
 async function provisionLogin(
   owner: Pool,
   login: string,
-  role: 'kf_app' | 'kf_attestor' | 'kf_worker',
+  role: 'kf_app' | 'kf_attestor' | 'kf_worker' | 'kf_mcp',
   password: string,
 ): Promise<string> {
   return withTransaction(owner, async (tx) => {
@@ -147,6 +152,11 @@ export async function createDogfoodLogins(
     urlFor(ownerUrl, WORKER_LOGIN, workerPassword, workerDatabase),
   );
 
+  const mcpUrlFile = devStateFile('mcp', env);
+  const mcpPassword = generateAppPassword();
+  const mcpDatabase = await provisionLogin(owner, MCP_LOGIN, 'kf_mcp', mcpPassword);
+  await writeOwnerOnly(mcpUrlFile, urlFor(ownerUrl, MCP_LOGIN, mcpPassword, mcpDatabase));
+
   return {
     apiLogin: DOGFOOD_API_LOGIN,
     attestorLogin: ATTESTOR_LOGIN,
@@ -154,5 +164,7 @@ export async function createDogfoodLogins(
     apiUrlFile,
     attestorUrlFile,
     workerUrlFile,
+    mcpLogin: MCP_LOGIN,
+    mcpUrlFile,
   };
 }

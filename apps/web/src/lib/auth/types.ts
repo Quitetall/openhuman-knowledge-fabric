@@ -18,6 +18,10 @@ export const CONTEXT_HINT_COOKIE = '__Host-kf_context_hint';
  * display only, never authority, written when the API's menu is read and kept as long as a hint.
  */
 export const IDENTITY_LABEL_COOKIE = '__Host-kf_identity_label';
+/** Connecting an assistant (KF-ADR-0047): the authorization request, across its redirect. */
+export const ASSISTANT_TRANSACTION_COOKIE = '__Host-kf_assistant_transaction';
+/** A connection token just made, for the one page view that shows it. */
+export const NEW_CONNECTION_COOKIE = '__Host-kf_new_connection';
 /** How long a chosen context is offered again after renewal, counted from the choice. */
 export const CONTEXT_HINT_LIFETIME_SECONDS = 12 * 60 * 60;
 export const MAX_WEB_COOKIE_VALUE_BYTES = 3_800;

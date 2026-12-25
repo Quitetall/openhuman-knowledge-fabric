@@ -1185,6 +1185,38 @@ limit for its heap at start, and under 1 GiB a render had 25 MiB left and failed
 A larger organization's document may need more than that heap or 60 s, and is then refused, not
 cut short; the Markdown download has no such limit. Bears on KF-SAS-RQ-267.
 
+**100.89 A connected assistant lasts a week at most, and renewing needs a recent sign-in.** Opened
+2026-12-24 with [ADR 0047](../decisions/atoms/KF-ADR-0047-an-assistant-connects-from-the-app.md).
+A connection's delegation is an offline grant, so it lapses on the realm's offline-session limits:
+on the committed realm after 3 days unused and 7 days after the browser sign-in that made it.
+Renewing keeps every token, but Keycloak 26.4 refuses a grant from a browser session older than
+the offline maximum (measured: a 500 at the code's redemption), while a remembered device keeps its
+browser session up to 30 days; such a person must sign out and in before renewing. Raising
+`offlineSessionMaxLifespan` to 30 days would match the remembered device, and is the owner's call.
+Bears on KF-SAS-RQ-204.
+
+**100.90 The ledger names the assistant client, not the connection.** Opened 2026-12-24. Every
+connection acts as the declared agent `knowledge-fabric-mcp`, so `agent_participation` says an
+assistant connected from the app acted, not which connection or which assistant; the hosted
+server's log names the connection by id. Bears on KF-SAS-RQ-204.
+
+**100.91 The hosted MCP server's rate limits are per process.** Opened 2026-12-24. Its limits on
+failed attempts per address, on calls per connection and on management calls per person are held
+in memory: a restart clears them and a second process would not share them. nginx's per-address
+limit on `/mcp` stands in front of the first two. Bears on KF-SAS-RQ-150.
+
+**100.92 Nothing checks a host's assistant setup but its use.** Opened 2026-12-24. A host installed
+before ADR 0047 needs the owner's three steps once — register `knowledge-fabric-mcp` on the
+running realm, declare it, enable `kf-mcp` — and kf-commissioning checks none of them: a host that
+skipped one shows the page as off, or refuses every call `undeclared_agent`. The realm policy
+check does read the committed client's shape.
+
+**100.93 Claude Desktop's bridge and the Windows steps are not exercised by any test.** Opened
+2026-12-24. The live browser test drives the official MCP client over Streamable HTTP with the
+bearer, which is what Claude Code sends; Claude Desktop reaches the server through `mcp-remote`
+(pinned `0.18.4`), which no test starts, and the Windows steps in `docs/agents/mcp.md` were
+checked against primary sources, not walked on a Windows PC.
+
 **KF-SAS-RQ-186.** The set of tables forced under row-level security SHALL be derivable from the
 migrations, and any difference between that set and the running database SHALL be reconciled.
 
