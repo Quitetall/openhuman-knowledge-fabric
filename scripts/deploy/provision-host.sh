@@ -11,6 +11,13 @@
 #                                    the engine, runtime, model and two contracts. Nothing else is
 #                                    created, changed or reported. With --check, lists only what
 #                                    semantic search lacks (docs/deployment/retrieval-installation.md).
+#   --only mcp                       the hosted MCP server alone, on a host that already runs the
+#                                    Fabric: its account, /etc/kf/mcp, mcp.env, its unit (not
+#                                    enabled), its connection key, its database login,
+#                                    KF_WEB_MCP_PUBLIC_URL in web.env and nginx's /mcp location.
+#                                    Nothing else is created, changed or reported. With --check,
+#                                    lists only what it lacks (docs/agents/mcp.md, "On the host").
+#                                    --only takes one scope, once.
 #   --generate-recovery-key <file>   make the backup recovery keypair here: the public half
 #                                    becomes /etc/kf/backup-recipient.asc, the secret half is
 #                                    sealed for the restore drill and written ONCE to <file>
@@ -47,7 +54,7 @@ umask 077
 export LC_ALL=C
 
 usage() {
-  sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 }
 
 MODE=apply
@@ -59,13 +66,20 @@ while [ "$#" -gt 0 ]; do
     --check) MODE=check ;;
     --only)
       [ "$#" -ge 2 ] || { usage; exit 64; }
-      # One scope exists. Any other, an empty one included, is refused before anything is read
-      # or written: a scope this script does not know must never mean the full run.
-      if [ "$2" != retrieval ]; then
-        printf 'provision-host: --only %s: no such scope (the one scope is retrieval)\n' "$2" >&2
+      # Two scopes exist, and a run takes one. Any other value, an empty one or a list included,
+      # and a second --only, are refused before anything is read or written: a scope this script
+      # does not know must never mean the full run, nor two scopes a union nobody tested.
+      if [ -n "$ONLY" ]; then
+        printf 'provision-host: --only %s: one scope per run, and --only %s was given\n' "$2" "$ONLY" >&2
         exit 64
       fi
-      ONLY=retrieval
+      case "$2" in
+        retrieval | mcp) ONLY="$2" ;;
+        *)
+          printf 'provision-host: --only %s: no such scope (the scopes are retrieval and mcp)\n' "$2" >&2
+          exit 64
+          ;;
+      esac
       shift
       ;;
     --generate-recovery-key)
@@ -102,9 +116,9 @@ POLICY_NAME=kf-storage-orphan-collection
 LOCAL_OBJECTS=http://127.0.0.1:8333
 WEED=/usr/local/lib/kf-objects/weed
 SELF=/opt/kf/scripts/deploy/provision-host.sh
-# The report's "missing, and ... creates it" names the run that does: under --only retrieval,
-# that run, not the full one this host's owner may not allow.
-[ "$ONLY" != retrieval ] || SELF="$SELF --only retrieval"
+# The report's "missing, and ... creates it" names the run that does: under --only, that run, not
+# the full one this host's owner may not allow.
+[ -z "$ONLY" ] || SELF="$SELF --only $ONLY"
 
 if [ "$MODE" = apply ] && [ -z "$PREFIX" ] && [ "$(id -u)" -ne 0 ]; then
   echo "provision-host: run as root (sudo); --check runs as anyone" >&2
@@ -456,7 +470,15 @@ inherit_oidc() {
   value="$(env_value "$source" OIDC_ISSUER)"
   [ -n "$value" ] && ! is_placeholder "$value" || return 0
   fill_env_value /etc/kf/web.env KF_WEB_OIDC_ISSUER "$value"
-  # The hosted MCP server redeems its grants at, and verifies the web's tokens from, the same one.
+  fill_mcp_issuer
+}
+
+# The hosted MCP server redeems its grants at, and verifies the web's tokens from, the issuer the
+# API verifies (KF-ADR-0047). A step of its own so --only mcp takes it without the rest above.
+fill_mcp_issuer() {
+  local value
+  value="$(env_value "$(p /etc/kf/api.env)" OIDC_ISSUER)"
+  [ -n "$value" ] && ! is_placeholder "$value" || return 0
   fill_env_value /etc/kf/mcp.env OIDC_ISSUER "$value"
 }
 
@@ -502,10 +524,12 @@ complete_env_files() {
 # a placeholder only a person can replace.
 WOULD_FILL=" "
 
+# Every env file's, or, given paths, exactly those files' (--only mcp).
 report_env_placeholders() {
   local entry template path mode owner group actual key value
   for entry in "${ENV_FILES[@]}"; do
     read -r template path mode owner group <<< "$entry"
+    [ "$#" -eq 0 ] || [[ " $* " == *" $path "* ]] || continue
     actual="$(p "$path")"
     [ -f "$actual" ] || continue
     while IFS= read -r line; do
@@ -1253,31 +1277,57 @@ login_exists() {
     echo 1 || echo 0
 }
 
-ensure_local_database() {
-  local env mode cluster database rehearsal state port status entry login roles path owner existed
-  local planner conf_dir receipt
+# This host's own cluster, as /etc/kf/database.env names it. Returns 0 when it is local and
+# online, with DB_CLUSTER, DB_NAME and DB_PORT set and PG_CLIENT found; otherwise 1, having named
+# what a person must do when there is something to do.
+local_cluster() {
+  local env mode status
   env="$(p /etc/kf/database.env)"
-  [ -f "$env" ] || return 0
+  [ -f "$env" ] || return 1
   mode="$(env_value "$env" KF_DATABASE)"
   case "${mode:-local}" in
     local) ;;
-    external) return 0 ;;
-    *) human /etc/kf/database.env "KF_DATABASE=$mode is neither local nor external"; return 0 ;;
+    external) return 1 ;;
+    *) human /etc/kf/database.env "KF_DATABASE=$mode is neither local nor external"; return 1 ;;
   esac
-  cluster="$(env_value "$env" KF_DATABASE_CLUSTER)"; cluster="${cluster:-18/main}"
-  database="$(env_value "$env" KF_DATABASE_NAME)"; database="${database:-kf}"
-  rehearsal="$(env_value "$env" KF_REHEARSAL_CLUSTER)"; rehearsal="${rehearsal:-18/rehearsal}"
+  DB_CLUSTER="$(env_value "$env" KF_DATABASE_CLUSTER)"; DB_CLUSTER="${DB_CLUSTER:-18/main}"
+  DB_NAME="$(env_value "$env" KF_DATABASE_NAME)"; DB_NAME="${DB_NAME:-kf}"
   PG_CLIENT="$(postgres_client_dir)"
   if [ -z "$PG_CLIENT" ] || [ ! -x "$(p /usr/bin/pg_lsclusters)" ] ||
      [ ! -x "$(p /usr/lib/postgresql/18/bin/postgres)" ]; then
     human "PostgreSQL 18 server" "install it (Debian: postgresql-18 from apt.postgresql.org, which creates cluster 18/main), or set KF_DATABASE=external in /etc/kf/database.env and supply every database-url yourself"
+    return 1
+  fi
+  DB_PORT=""
+  read -r DB_PORT status <<< "$(cluster_state "$DB_CLUSTER")" || true
+  if [ -z "${DB_PORT:-}" ] || [ "${status:-}" != online ]; then
+    human "PostgreSQL cluster $DB_CLUSTER" "is ${status:-absent}: pg_ctlcluster ${DB_CLUSTER%%/*} ${DB_CLUSTER#*/} start (or create it with pg_createcluster), then re-run $SELF"
+    return 1
+  fi
+}
+
+# One service's login on the local cluster and its connection string (an entry of DB_LOGINS), or,
+# in --check, the connection string it lacks.
+ensure_database_login() {
+  local login roles path owner existed
+  IFS='|' read -r login roles path owner <<< "$1"
+  DATABASE_URLS_DONE+="$path "
+  if [ "$MODE" = check ]; then
+    [ -s "$(p "$path")" ] || pending "login $login on cluster $DB_CLUSTER and its connection string $path"
     return 0
   fi
-  read -r port status <<< "$(cluster_state "$cluster")" || true
-  if [ -z "${port:-}" ] || [ "${status:-}" != online ]; then
-    human "PostgreSQL cluster $cluster" "is ${status:-absent}: pg_ctlcluster ${cluster%%/*} ${cluster#*/} start (or create it with pg_createcluster), then re-run $SELF"
-    return 0
-  fi
+  existed="$(login_exists "$DB_PORT" "$login")"
+  ensure_service_login "$DB_PORT" "$login" "$roles" "$DB_NAME"
+  ensure_login_url "$DB_PORT" "$login" "$DB_NAME" "$path" "$owner" "$existed"
+}
+
+ensure_local_database() {
+  local cluster database rehearsal port status entry existed planner conf_dir receipt
+  local_cluster || return 0
+  cluster="$DB_CLUSTER"
+  database="$DB_NAME"
+  port="$DB_PORT"
+  rehearsal="$(env_value "$(p /etc/kf/database.env)" KF_REHEARSAL_CLUSTER)"; rehearsal="${rehearsal:-18/rehearsal}"
   DATABASE_LOCAL=1
   GROUPS_FROM_RELEASE="$(release_group_roles)"
   if [ -z "$GROUPS_FROM_RELEASE" ]; then
@@ -1298,25 +1348,16 @@ ensure_local_database() {
     fi
   fi
 
-  local urls=("$MIGRATOR_LOGIN||/etc/kf/migrator/database-url|kf-migrator" "${DB_LOGINS[@]}")
   if [ "$MODE" = check ]; then
-    for entry in "${urls[@]}"; do
-      IFS='|' read -r login roles path owner <<< "$entry"
-      DATABASE_URLS_DONE+="$path "
-      [ -s "$(p "$path")" ] || pending "login $login on cluster $cluster and its connection string $path"
+    for entry in "$MIGRATOR_LOGIN||/etc/kf/migrator/database-url|kf-migrator" "${DB_LOGINS[@]}"; do
+      ensure_database_login "$entry"
     done
   else
     existed="$(login_exists "$port" "$MIGRATOR_LOGIN")"
     ensure_database_owner "$port" "$MIGRATOR_LOGIN" "$database"
     ensure_login_url "$port" "$MIGRATOR_LOGIN" "$database" /etc/kf/migrator/database-url kf-migrator "$existed"
     DATABASE_URLS_DONE+="/etc/kf/migrator/database-url "
-    for entry in "${DB_LOGINS[@]}"; do
-      IFS='|' read -r login roles path owner <<< "$entry"
-      existed="$(login_exists "$port" "$login")"
-      ensure_service_login "$port" "$login" "$roles" "$database"
-      ensure_login_url "$port" "$login" "$database" "$path" "$owner" "$existed"
-      DATABASE_URLS_DONE+="$path "
-    done
+    for entry in "${DB_LOGINS[@]}"; do ensure_database_login "$entry"; done
   fi
 
   # The rollback rehearsal's DISPOSABLE cluster: its own server, its own credential, empty.
@@ -1359,6 +1400,43 @@ database_url_secret() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# The hosted MCP server's steps (KF-ADR-0047), each called by the full run and by --only mcp
+# ---------------------------------------------------------------------------------------------
+
+# Seals each person's delegation for the hosted MCP server. Not in any backup: a restored table
+# without it opens nothing, and people connect their assistants again.
+ensure_mcp_connection_key() {
+  generate_secret kf-mcp /etc/kf/mcp/connection-key base64-32
+}
+
+# Its database-url when this run did not make it, and the realm client's secret, which is always
+# a person's (scripts/deploy/register-mcp-client.mjs writes it).
+mcp_human_secrets() {
+  database_url_secret kf-mcp /etc/kf/mcp/database-url "connection string for the hosted MCP server's login (member of kf_mcp ONLY: its two tables, no record)"
+  ensure_human_secret kf-mcp /etc/kf/mcp/client-secret "the knowledge-fabric-mcp client's secret from the realm (docs/agents/mcp.md, \"On the host\"); then kf declare-agent knowledge-fabric-mcp and systemctl enable --now kf-mcp"
+}
+
+# --only mcp's database step: kf_mcp_login alone (its entry in DB_LOGINS), on this host's own
+# cluster. Its group role, kf_mcp, is made by this release's migrations, and by the full run for
+# the migrator; --only mcp makes no group role and touches no other login, so a cluster without
+# kf_mcp is named, not changed. --check reads no database, as the full run's does not.
+ensure_mcp_login() {
+  local entry
+  local_cluster || return 0
+  for entry in "${DB_LOGINS[@]}"; do
+    [ "${entry%%|*}" = kf_mcp_login ] || continue
+    if [ "$MODE" = apply ] &&
+       [ "$(query_postgres "$DB_PORT" postgres "select count(*) from pg_roles where rolname = 'kf_mcp'")" != 1 ]; then
+      # Not also asked of a person: the re-run makes it.
+      DATABASE_URLS_DONE+="$(cut -d'|' -f3 <<< "$entry") "
+      human "PostgreSQL role kf_mcp" "absent on cluster $DB_CLUSTER: apply this release's migrations (migrate-release.sh), which create it, then re-run $SELF; --only mcp makes no group role"
+      continue
+    fi
+    ensure_database_login "$entry"
+  done
+}
+
+# ---------------------------------------------------------------------------------------------
 # How people reach the host: the tailnet, its certificate and nginx (ADR 0039)
 # ---------------------------------------------------------------------------------------------
 
@@ -1387,16 +1465,60 @@ render_nginx_site() {
   sed -e "s/KF_TAILNET_ADDRESS/$2/g" -e "s/KF_TAILNET_HOSTNAME/$1/g" "$NGINX_TEMPLATE"
 }
 
-ensure_tailnet() {
-  local env access hostname address state seen_name seen_address rendered target enabled
+# 0 when /etc/kf/tailnet.env says people reach this host over the tailnet; 1 on a private-CA
+# host, with no such file, or with an access model this script does not know (named).
+tailnet_host() {
+  local env access
   env="$(p /etc/kf/tailnet.env)"
-  [ -f "$env" ] || return 0
+  [ -f "$env" ] || return 1
   access="$(env_value "$env" KF_HOST_ACCESS)"
   case "${access:-tailnet}" in
-    tailnet) ;;
-    private-ca) return 0 ;;
-    *) human /etc/kf/tailnet.env "KF_HOST_ACCESS=$access is neither tailnet nor private-ca"; return 0 ;;
+    tailnet) return 0 ;;
+    private-ca) return 1 ;;
+    *) human /etc/kf/tailnet.env "KF_HOST_ACCESS=$access is neither tailnet nor private-ca"; return 1 ;;
   esac
+}
+
+# The name and address nginx is rendered for, as SITE_NAME and SITE_ADDRESS; each that is not one
+# is named and left empty.
+tailnet_site() {
+  SITE_NAME="$1"
+  SITE_ADDRESS="$2"
+  if [[ ! "$SITE_NAME" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.ts\.net$ ]]; then
+    human /etc/kf/tailnet.env "KF_TAILNET_HOSTNAME: this host's tailnet name, <host>.<tailnet>.ts.net (tailscale status --json: Self.DNSName)"
+    SITE_NAME=""
+  fi
+  if [[ ! "$SITE_ADDRESS" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    human /etc/kf/tailnet.env "KF_TAILNET_ADDRESS: this host's tailnet IPv4 address (tailscale ip -4)"
+    SITE_ADDRESS=""
+  fi
+}
+
+# KF-ADR-0047: assistants reach https://<name>/mcp, which the nginx template proxies to kf-mcp,
+# and the web application's page names that address.
+fill_mcp_origins() {
+  fill_env_value /etc/kf/mcp.env KF_MCP_PUBLIC_ORIGIN "https://$1"
+  fill_env_value /etc/kf/web.env KF_WEB_MCP_PUBLIC_URL "https://$1/mcp"
+}
+
+# Install a rendering of the site, or, in --check, say it would; $4 says what it changes, if that
+# is less than the whole site.
+write_nginx_site() {
+  local rendered="$1" name="$2" address="$3" what="${4:+: $4}" target
+  target="$(p "$NGINX_SITE")"
+  if [ "$MODE" = check ]; then
+    pending "$NGINX_SITE rendered for $name on $address$what"
+    return 0
+  fi
+  printf '%s\n' "$rendered" > "$target"
+  chmod 644 "$target"
+  created "$NGINX_SITE for $name on $address$what"
+}
+
+ensure_tailnet() {
+  local env hostname address state seen_name seen_address rendered target enabled
+  env="$(p /etc/kf/tailnet.env)"
+  tailnet_host || return 0
 
   # Host requirements this access model adds (SAS §85).
   if [ ! -x "$(p /usr/bin/tailscale)" ]; then
@@ -1434,14 +1556,9 @@ ensure_tailnet() {
       address="${address:-$seen_address}"
     fi
   fi
-  if [[ ! "$hostname" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.ts\.net$ ]]; then
-    human /etc/kf/tailnet.env "KF_TAILNET_HOSTNAME: this host's tailnet name, <host>.<tailnet>.ts.net (tailscale status --json: Self.DNSName)"
-    hostname=""
-  fi
-  if [[ ! "$address" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
-    human /etc/kf/tailnet.env "KF_TAILNET_ADDRESS: this host's tailnet IPv4 address (tailscale ip -4)"
-    address=""
-  fi
+  tailnet_site "$hostname" "$address"
+  hostname="$SITE_NAME"
+  address="$SITE_ADDRESS"
 
   # The public origins every other file names, from the one name the tailnet gave this host. A
   # tailnet name has no subdomains, so the API is the same name on 8443, as the nginx template
@@ -1451,9 +1568,7 @@ ensure_tailnet() {
     fill_env_value /etc/kf/api.env KF_API_ORIGIN "https://$hostname:8443"
     fill_env_value /etc/kf/web.env KF_WEB_OIDC_REDIRECT_URI "https://$hostname/auth/callback"
     fill_env_value /etc/kf/notify.env KF_NOTIFY_WEB_ORIGIN "https://$hostname"
-    # KF-ADR-0047: assistants reach https://<name>/mcp, which the nginx template proxies to kf-mcp.
-    fill_env_value /etc/kf/mcp.env KF_MCP_PUBLIC_ORIGIN "https://$hostname"
-    fill_env_value /etc/kf/web.env KF_WEB_MCP_PUBLIC_URL "https://$hostname/mcp"
+    fill_mcp_origins "$hostname"
   fi
 
   # The certificate is fetched by kf-tls-renew as kf-tls, which tailscaled permits only when told.
@@ -1470,13 +1585,7 @@ ensure_tailnet() {
   rendered="$(render_nginx_site "$hostname" "$address")"
   target="$(p "$NGINX_SITE")"
   if [ ! -f "$target" ] || [ "$(cat "$target")" != "$rendered" ]; then
-    if [ "$MODE" = check ]; then
-      pending "$NGINX_SITE rendered for $hostname on $address"
-    else
-      printf '%s\n' "$rendered" > "$target"
-      chmod 644 "$target"
-      created "$NGINX_SITE for $hostname on $address"
-    fi
+    write_nginx_site "$rendered" "$hostname" "$address"
   fi
   # nginx waits at boot for the address it listens on (deploy/nginx/nginx-waits-for-tailnet.conf):
   # without it, it lost the race with tailscaled and the host served nothing after a reboot.
@@ -1503,6 +1612,77 @@ ensure_tailnet() {
   if [ -e "$(p /etc/nginx/sites-enabled/default)" ]; then
     human /etc/nginx/sites-enabled/default "remove it, then RESTART nginx (rm /etc/nginx/sites-enabled/default && systemctl restart nginx): Debian's default site listens on 0.0.0.0:80, the public interface, and a reload keeps that socket open (measured 2026-10-07)"
   fi
+}
+
+# The hosted MCP server's lines in the site (KF-ADR-0047): its rate zone, and its location with
+# the blank line and comment before it. `strip` prints a site without them, `only` just them.
+nginx_mcp_lines() {
+  awk -v want="$1" '
+    function emit(line, mcp) { if ((want == "only") == mcp) print line }
+    function flush(mcp,   i) { for (i = 1; i <= held; i++) emit(hold[i], mcp); held = 0 }
+    inside { emit($0, 1); if ($0 ~ /^    }$/) inside = 0; next }
+    /^limit_req_zone .* zone=kf_mcp:/ { flush(0); emit($0, 1); next }
+    /^    location = \/mcp [{]$/ { flush(1); emit($0, 1); inside = 1; next }
+    /^$/ { flush(0); hold[++held] = $0; next }
+    held && /^    #/ { hold[++held] = $0; next }
+    { flush(0); emit($0, 0) }
+    END { flush(0) }'
+}
+
+NGINX_MCP_TO_PRINT=""
+
+# --only mcp's nginx step. The full run replaces the site whenever it differs from this release's
+# rendering. This replaces it only when the hosted MCP server's lines are the WHOLE difference, so
+# the write adds them and changes nothing else; on kf-vps-1 the site was edited by hand once, and
+# a hand edit the template does not carry must not be lost to a scoped run. Any other difference
+# leaves the file as it is and is a person's step: the difference and the exact lines to add are
+# printed. Lines a person added exactly as the template has them count as present.
+ensure_nginx_mcp_location() {
+  local name="$1" address="$2" rendered target live zone location block difference
+  target="$(p "$NGINX_SITE")"
+  if [ ! -f "$target" ]; then
+    human "$NGINX_SITE" "absent: --only mcp adds the /mcp location to the site this host serves and renders no site; the full provision-host.sh renders it"
+    return 0
+  fi
+  rendered="$(render_nginx_site "$name" "$address")"
+  live="$(cat "$target")"
+  [ "$live" != "$rendered" ] || return 0
+  zone="$(printf '%s\n' "$rendered" | grep -E '^limit_req_zone .* zone=kf_mcp:' || true)"
+  location="$(printf '%s\n' "$rendered" | awk '/^    location = \/mcp [{]$/, /^    }$/')"
+  if [ -n "$zone" ] && [ -n "$location" ] && [[ "$live" == *"$zone"* ]] && [[ "$live" == *"$location"* ]]; then
+    return 0
+  fi
+  if [ "$live" = "$(printf '%s\n' "$rendered" | nginx_mcp_lines strip)" ]; then
+    write_nginx_site "$rendered" "$name" "$address" "adds the /mcp location and its kf_mcp rate zone, and nothing else"
+    return 0
+  fi
+  human "$NGINX_SITE" "differs from this release's rendering by more than the hosted MCP server's lines, so --only mcp leaves it as it is: add them by hand (printed below), then nginx -t && systemctl reload nginx"
+  block="$(printf '%s\n' "$rendered" | nginx_mcp_lines only | sed '/zone=kf_mcp:/d; /./,$!d')"
+  difference="$(diff <(printf '%s\n' "$rendered" | nginx_mcp_lines strip) "$target" || true)"
+  NGINX_MCP_TO_PRINT="$(
+    echo "How the file differs from this release's rendering without those lines (diff: < the rendering, > the file; at most 40 lines):"
+    printf '%s\n' "$difference" | sed -n '1,40p' | sed '/./s/^/  /'
+    echo "Add, beside the other limit_req_zone lines:"
+    printf '  %s\n' "$zone"
+    echo "and inside the server block for $name on $address:443 (the web workbench's, not :8443's), after its location /auth/:"
+    printf '%s\n' "$block" | sed '/./s/^/  /'
+    echo "then: sudo nginx -t && sudo systemctl reload nginx"
+  )"
+}
+
+# --only mcp's tailnet step: the hosted MCP server's two origins and nginx's /mcp location, from
+# the name and address /etc/kf/tailnet.env already holds. None of ensure_tailnet's other steps
+# (the tailnet values from tailscale, the other origins, the certificate, the boot drop-in, the
+# enabled link), and nothing at all on a private-CA host, where the full run renders no site.
+mcp_tailnet() {
+  local env
+  tailnet_host || return 0
+  env="$(p /etc/kf/tailnet.env)"
+  tailnet_site "$(env_value "$env" KF_TAILNET_HOSTNAME)" "$(env_value "$env" KF_TAILNET_ADDRESS)"
+  [ -n "$SITE_NAME" ] || return 0
+  fill_mcp_origins "$SITE_NAME"
+  [ -n "$SITE_ADDRESS" ] && [ -d "$(p /etc/nginx/sites-available)" ] || return 0
+  ensure_nginx_mcp_location "$SITE_NAME" "$SITE_ADDRESS"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1588,9 +1768,7 @@ provision_host() {
   if [ -d "$(p /etc/kf/migrator)" ]; then
     generate_secret kf-migrator /etc/kf/migrator/rehearsal-receipt-key raw32
     generate_secret kf-web /etc/kf/web/session-key base64-32
-    # Seals each person's delegation for the hosted MCP server (KF-ADR-0047). Not in any backup:
-    # a restored table without it opens nothing, and people connect their assistants again.
-    generate_secret kf-mcp /etc/kf/mcp/connection-key base64-32
+    ensure_mcp_connection_key
     generate_secret kf-api /etc/kf/api/readiness-token token
     generate_secret kf-api /etc/kf/api/master-record-link-secret token
     if [ "$MODE" = apply ]; then
@@ -1631,8 +1809,7 @@ provision_host() {
       ensure_human_secret kf-alert /etc/kf/alert/webhook-url "the https:// webhook that reaches a person (or a routing file, /etc/kf/alert/routes.json: docs/deployment/phone-alerts.md)"
     fi
     database_url_secret kf-notify /etc/kf/notify/database-url "connection string for the notifier's login (member of kf_notifier ONLY: it reads no table)"
-    database_url_secret kf-mcp /etc/kf/mcp/database-url "connection string for the hosted MCP server's login (member of kf_mcp ONLY: its two tables, no record)"
-    ensure_human_secret kf-mcp /etc/kf/mcp/client-secret "the knowledge-fabric-mcp client's secret from the realm (docs/agents/mcp.md, \"On the host\"); then kf declare-agent knowledge-fabric-mcp and systemctl enable --now kf-mcp"
+    mcp_human_secrets
     ensure_human_secret kf-notify /etc/kf/notify/smtp.json "the digest's SMTP relay: {\"host\", \"port\", \"security\": \"tls\"|\"starttls\", \"user\"?, \"from\"}"
     if ensure_alert_routes kf-notify /etc/kf/notify/alert-routes.json; then
       ensure_placeholder kf-notify /etc/kf/notify/alert-webhook-url
@@ -1685,12 +1862,51 @@ provision_retrieval_only() {
   ensure_retrieval
 }
 
+# --only mcp: the full run's hosted-MCP-server steps (KF-ADR-0047), in its order, and no other:
+# the kf-mcp account, /etc/kf and /etc/kf/mcp, /etc/kf/mcp.env, kf-mcp.service (installed, never
+# enabled), the connection key, mcp.env's issuer from api.env, kf_mcp_login and its connection
+# string, the client secret a person supplies, and on a tailnet host the two origins and nginx's
+# /mcp location; then mcp.env's placeholders. No other account, directory, env file or value,
+# secret, unit, database login or role, object store or tailnet setting is written, so a host
+# whose owner allows the hosted MCP server to be installed and nothing else re-provisioned can
+# take it (kf-vps-1, 2026-12-24).
+MCP_USERS=(kf-mcp)
+MCP_DIRECTORIES=(/etc/kf /etc/kf/mcp)
+MCP_ENV_FILE=/etc/kf/mcp.env
+MCP_UNITS=(kf-mcp.service)
+provision_mcp_only() {
+  local user entry template mode owner group path
+  for user in "${MCP_USERS[@]}"; do ensure_user "$user"; done
+  for entry in "${DIRECTORIES[@]}"; do
+    read -r mode owner group path <<< "$entry"
+    [[ " ${MCP_DIRECTORIES[*]} " == *" $path "* ]] || continue
+    ensure_dir "$mode" "$owner" "$group" "$path"
+  done
+  for entry in "${ENV_FILES[@]}"; do
+    read -r template path mode owner group <<< "$entry"
+    [ "$path" = "$MCP_ENV_FILE" ] || continue
+    ensure_env_file "$template" "$path" "$mode" "$owner" "$group"
+  done
+  install_units "${MCP_UNITS[@]}"
+  # kf-mcp routes a failure to the alert unit, which is the full run's to install; without it a
+  # failed server pages nobody.
+  if [ ! -f "$(p /etc/systemd/system/kf-alert@.service)" ]; then
+    human /etc/systemd/system/kf-alert@.service "the alert unit kf-mcp.service names in OnFailure=: absent, so its failures page nobody. --only mcp installs no other unit; the full provision-host.sh installs it"
+  fi
+  ensure_mcp_connection_key
+  fill_mcp_issuer
+  ensure_mcp_login
+  mcp_human_secrets
+  mcp_tailnet
+  report_env_placeholders "$MCP_ENV_FILE"
+}
+
 POLICY_TO_PRINT=""
-if [ "$ONLY" = retrieval ]; then
-  provision_retrieval_only
-else
-  provision_host
-fi
+case "$ONLY" in
+  retrieval) provision_retrieval_only ;;
+  mcp) provision_mcp_only ;;
+  *) provision_host ;;
+esac
 
 # ---------------------------------------------------------------------------------------------
 # Report
@@ -1715,6 +1931,10 @@ if [ "${#HUMAN[@]}" -gt 0 ]; then
   printf '%s\n' "${HUMAN[@]}" | awk -F"$US" '
     $1 != last { printf "  %s\n", $1; last = $1 }
     { printf "      %s\n", $2 }'
+fi
+if [ -n "$NGINX_MCP_TO_PRINT" ]; then
+  echo "== nginx: the hosted MCP server's lines, for a person to add to $NGINX_SITE"
+  printf '%s\n' "$NGINX_MCP_TO_PRINT" | sed '/./s/^/  /'
 fi
 if [ "${#PENDING[@]}" -eq 0 ] && [ "${#HUMAN[@]}" -eq 0 ]; then
   echo "== nothing missing"

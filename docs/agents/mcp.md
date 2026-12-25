@@ -187,13 +187,46 @@ the app does not end your connections.
 
 ## On the host (owner)
 
-A release ships the hosted server (`/opt/kf/apps/mcp`, `scripts/deploy/build-release.sh`) and
-`scripts/deploy/provision-host.sh` installs its unit, `kf-mcp.service`, without enabling it. The
-provisioner also makes the `kf-mcp` user, the `kf_mcp_login` database login (holding `kf_mcp`
-only), the connection key (`/etc/kf/mcp/connection-key`, 32 random bytes, `0600 kf-mcp`),
-`/etc/kf/mcp.env` (`OIDC_ISSUER`, and on a tailnet host `KF_MCP_PUBLIC_ORIGIN`), and the web
-application's `KF_WEB_MCP_PUBLIC_URL`, which turns the app's page on. nginx sends `/mcp` to the
-unit's loopback port, rate-limited. Three steps are the owner's, once:
+A release ships the hosted server (`/opt/kf/apps/mcp`, `scripts/deploy/build-release.sh`), and
+`scripts/deploy/provision-host.sh` makes what it needs on the host. On a host that already runs
+the Fabric, install the release with `install-release.sh` and apply its migrations first, then
+take the provisioner's MCP steps alone (the full run is never applied to kf-vps-1):
+
+```sh
+sudo /opt/kf/scripts/deploy/provision-host.sh --only mcp --check   # changes nothing; lists what it lacks
+sudo /opt/kf/scripts/deploy/provision-host.sh --only mcp
+```
+
+`--only mcp` is the full run's MCP steps, in the full run's order, and no other:
+
+| Step           | What it makes                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| Account        | `kf-mcp`, once                                                                                               |
+| Directory      | `/etc/kf/mcp`, `0750 root:kf-mcp`                                                                            |
+| Settings       | `/etc/kf/mcp.env` from `mcp.env.example`, `0640 root:kf-mcp`                                                 |
+| Their values   | `OIDC_ISSUER` from `/etc/kf/api.env`; on a tailnet host `KF_MCP_PUBLIC_ORIGIN`; each only over a placeholder |
+| Unit           | `kf-mcp.service`, copied when missing or different, never enabled                                            |
+| Connection key | `/etc/kf/mcp/connection-key`, 32 random bytes as base64, `0600 kf-mcp`; never replaced                       |
+| Database       | on this host's own cluster, `kf_mcp_login` holding `kf_mcp` only, and `/etc/kf/mcp/database-url`             |
+| Web            | on a tailnet host, `KF_WEB_MCP_PUBLIC_URL` in `/etc/kf/web.env`, which turns the app's page on               |
+| nginx          | on a tailnet host, the `/mcp` location to the unit's loopback port and its `kf_mcp` rate zone (below)        |
+
+No other account, directory, setting, secret, unit, login or role is created, changed or reported,
+and `--check` lists only these. Two things it needs and may not make it names instead:
+`kf-alert@.service` absent (the unit `kf-mcp` sends its failures to), and the `kf_mcp` role absent
+(this release's migrations create it). Any other `--only` value, a list, or a second `--only` is
+refused with exit 64 before anything is read. Run it from `/opt/kf`: it installs the unit and
+renders nginx from the release it runs from.
+
+**nginx.** The full run replaces the site whenever it differs from the release's rendering.
+`--only mcp` replaces it only when the `/mcp` lines are the whole difference, so the write adds
+them and changes nothing a person set. If the site differs in anything else (a hand edit the
+template does not carry, an older template), it is left as it is: the report names it as a
+person's step and prints the difference and the exact lines to add, and once they are in the file
+as printed, `--check` stops naming it. nginx reads the site at step 3's reload, after `nginx -t`.
+
+`/etc/kf/mcp/client-secret` is left empty, owner-only, for step 1. Three steps are the owner's,
+once:
 
 1. **The realm client.** A realm imported before this release has no `knowledge-fabric-mcp`
    client, and a running realm never re-imports `deploy/keycloak/knowledge-fabric-realm.json`.
@@ -385,7 +418,12 @@ The hosted server: `apps/mcp/src/hosted/hosted.test.ts` (the token, its constant
 sealed delegation, revocation and expiry, rate limits, no credential in any log line, and an
 assistant that never exceeds its person, through the official MCP client over HTTP),
 `tests/database/agent-connection.test.ts` (the two tables, their guards and the `kf_mcp` login's
-exact reach), `tests/deployment/tailnet-host.test.ts` (the `/mcp` route and the unit), and
+exact reach), `tests/deployment/tailnet-host.test.ts` (the `/mcp` route and the unit),
+`tests/deployment/provision-host.test.ts` ("--only mcp": on a host that already runs the Fabric,
+it makes what the full run's MCP steps make, with the same type, mode and bytes, its one account
+and its one login's SQL, and changes no other path; `--check` changes nothing and lists only
+those steps; a second run changes nothing; a hand-edited site is left alone and its difference
+named), and
 `apps/web/e2e/hosted-mcp-live.test.mjs` (a persona connects in the app, the official client
 searches and reads as that person, and is refused once the person revokes it; CI's
 `browser · live stack`).

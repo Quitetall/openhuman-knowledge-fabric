@@ -1018,7 +1018,8 @@ installation and refused on mismatch, and the index key stays in workstation cus
 client; its `kf-retrieval serve --help` lists every option the startup passes and KF's real-engine
 suite passed against it 11 of 11 on 2026-12-05. `provision-host.sh --only retrieval` runs these
 steps, with semantic search's own accounts, directories and units, and nothing else, for a host
-that must not be re-provisioned whole. What remains: a host installation, the real key release,
+that must not be re-provisioned whole; `--only` takes one scope, and the other, `--only mcp`, does
+the same for the hosted MCP server's host pieces (`docs/agents/mcp.md`). What remains: a host installation, the real key release,
 restart and reboot, none of which has been observed. Bears on KF-SAS-RQ-218.
 
 **100.67 Two facts about the anchor bucket are unsettled.** Checkpoint anchors are keyed by

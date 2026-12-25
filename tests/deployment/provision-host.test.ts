@@ -21,6 +21,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1897,7 +1898,7 @@ exit 2
           expect(h.run(args).code, args.join(' ')).toBe(64);
         }
         expect(h.run(['--only', 'nginx']).output).toContain(
-          'provision-host: --only nginx: no such scope (the one scope is retrieval)',
+          'provision-host: --only nginx: no such scope (the scopes are retrieval and mcp)',
         );
         expect(h.run(['--only', '']).output).toContain('--only : no such scope');
         const key = join(h.root, '..', 'recovery.key');
@@ -1908,3 +1909,420 @@ exit 2
     });
   },
 );
+
+/**
+ * `--only mcp` (kf-vps-1, 2026-12-24): its owner ruled that the full provision-host.sh is never
+ * applied there, and the hosted MCP server (KF-ADR-0047) needs host pieces only the full run made.
+ * These hold it to the full run's MCP steps and to nothing outside them, on a host that already
+ * runs the Fabric from a release before ADR 0047.
+ */
+describe('--only mcp', { timeout: 120_000 }, () => {
+  const NAME = 'kf-vps-1.example-tailnet.ts.net';
+  const ADDRESS = '100.101.102.103';
+  const ISSUER = `https://${NAME}:8444/realms/knowledge-fabric`;
+  const SITE = '/etc/nginx/sites-available/knowledge-fabric.conf';
+
+  /** This release's site for the host, as the full run renders it. */
+  const rendered = () =>
+    readFileSync(join(ROOT, 'deploy/nginx/knowledge-fabric-tailnet.conf'), 'utf8')
+      .replaceAll('KF_TAILNET_ADDRESS', ADDRESS)
+      .replaceAll('KF_TAILNET_HOSTNAME', NAME);
+  const ZONE = 'limit_req_zone $binary_remote_addr zone=kf_mcp:10m rate=4r/s;\n';
+  const LOCATION_START = '\n    # The hosted MCP server (KF-ADR-0047)';
+  const LOCATION_END = '        proxy_pass http://127.0.0.1:4310/mcp;\n    }\n';
+  /** The comment and location the template adds for the MCP server, as text. */
+  function location(site: string): string {
+    const start = site.indexOf(LOCATION_START);
+    const end = site.indexOf(LOCATION_END);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    return site.slice(start + 1, end + LOCATION_END.length);
+  }
+  /** The site a release before ADR 0047 rendered: cut here by text, not by the script's code. */
+  function withoutMcp(site: string): string {
+    expect(site).toContain(ZONE);
+    return site.replace(ZONE, '').replace(`\n${location(site)}`, '');
+  }
+
+  /**
+   * What such a host has outside the MCP server, each a file the full run reads or rewrites: its
+   * tailnet, an api.env and a web.env kept by hand, a local database, older API and alert units.
+   */
+  const KEPT: Record<string, string> = {
+    '/etc/kf/tailnet.env': `KF_HOST_ACCESS=tailnet\nKF_TAILNET_HOSTNAME=${NAME}\nKF_TAILNET_ADDRESS=${ADDRESS}\n`,
+    '/etc/kf/api.env': `# kept by hand on this host\nOIDC_ISSUER=${ISSUER}\nKF_WEB_ORIGIN=https://${NAME}\n`,
+    '/etc/kf/web.env': `# kept by hand on this host\nKF_WEB_OIDC_ISSUER=${ISSUER}\nKF_WEB_OIDC_REDIRECT_URI=https://${NAME}/auth/callback\n`,
+    '/etc/kf/database.env': 'KF_DATABASE=local\n',
+    '/etc/systemd/system/kf-api.service': "# an older release's API unit\n",
+    '/etc/systemd/system/kf-alert@.service': "# an older release's alert unit\n",
+  };
+
+  /**
+   * A host that runs the Fabric: the tailnet, nginx serving `site` (default: the site before ADR
+   * 0047; null: none), the kept files, and a local PostgreSQL 18 whose psql records the SQL it is
+   * given and answers existence queries: kf_mcp exists, as this release's migrations make it,
+   * unless `roleMissing`; a login exists once its password has been set.
+   */
+  function mcpHost(options: { site?: string | null; roleMissing?: boolean } = {}) {
+    const h = host();
+    const work = join(h.root, '..');
+    for (const dir of [
+      '/usr/bin',
+      '/usr/sbin',
+      '/usr/lib/postgresql/18/bin',
+      '/etc/postgresql/18/main/conf.d',
+      '/etc/nginx/sites-available',
+      '/etc/nginx/sites-enabled',
+    ]) {
+      mkdirSync(h.path(dir), { recursive: true });
+    }
+    const sqlLog = join(work, 'psql.sql');
+    writeFileSync(sqlLog, '');
+    if (options.roleMissing) writeFileSync(join(work, 'no-kf_mcp'), '');
+    writeFileSync(
+      h.path('/usr/bin/psql'),
+      `#!/usr/bin/env bash
+if [ "\${1:-}" = --version ]; then echo 'psql (PostgreSQL) 18.6'; exit 0; fi
+printf '%s\\n' "psql $*" >> ${JSON.stringify(h.log)}
+query=; previous=; for a in "$@"; do [ "$previous" != -c ] || query="$a"; previous="$a"; done
+if [ -n "$query" ]; then
+  role="$(printf '%s' "$query" | sed -n "s/.*rolname = '\\([a-z_]*\\)'.*/\\1/p")"
+  if { [ "$role" = kf_mcp ] && [ ! -e ${JSON.stringify(join(work, 'no-kf_mcp'))} ]; } ||
+     grep -q "alter role \\"$role\\" password" ${JSON.stringify(sqlLog)}; then echo 1; else echo 0; fi
+  exit 0
+fi
+cat >> ${JSON.stringify(sqlLog)}
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      h.path('/usr/bin/pg_lsclusters'),
+      `#!/usr/bin/env bash\necho '18  main    5432 online postgres /var/lib/postgresql/18/main /var/log/postgresql/postgresql-18-main.log'\n[ -f ${JSON.stringify(join(work, 'rehearsal-made'))} ] && echo '18  rehearsal 5433 online postgres /var/lib/postgresql/18/rehearsal /var/log/postgresql/postgresql-18-rehearsal.log'\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(h.path('/usr/lib/postgresql/18/bin/postgres'), '#!/bin/sh\n', { mode: 0o755 });
+    writeFileSync(
+      join(h.bin, 'pg_createcluster'),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "pg_createcluster $*" >> ${JSON.stringify(h.log)}\ntouch ${JSON.stringify(join(work, 'rehearsal-made'))}\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(h.bin, 'pg_ctlcluster'),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "pg_ctlcluster $*" >> ${JSON.stringify(h.log)}\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      h.path('/usr/bin/tailscale'),
+      `#!/usr/bin/env bash\n[ "$1 $2" = "status --json" ] || exit 2\ncat <<'JSON'\n${JSON.stringify(
+        { BackendState: 'Running', Self: { DNSName: `${NAME}.`, TailscaleIPs: [ADDRESS] } },
+      )}\nJSON\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(h.path('/usr/sbin/nginx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    for (const [path, text] of Object.entries(KEPT)) {
+      mkdirSync(h.path(join(path, '..')), { recursive: true });
+      writeFileSync(h.path(path), text);
+    }
+    const site = options.site === undefined ? withoutMcp(rendered()) : options.site;
+    if (site !== null) {
+      writeFileSync(h.path(SITE), site);
+      symlinkSync(SITE, h.path('/etc/nginx/sites-enabled/knowledge-fabric.conf'));
+    }
+    return Object.assign(h, { sql: () => readFileSync(sqlLog, 'utf8') });
+  }
+
+  /** The paths the full run's MCP steps make or change, and the directory they live in. */
+  const MCP_PATHS = [
+    '/etc/kf',
+    '/etc/kf/mcp',
+    '/etc/kf/mcp/connection-key',
+    '/etc/kf/mcp/database-url',
+    '/etc/kf/mcp/client-secret',
+    '/etc/kf/mcp.env',
+    '/etc/kf/web.env',
+    '/etc/systemd/system/kf-mcp.service',
+    SITE,
+  ];
+
+  /**
+   * Every path under the fake root, with its type, mode and bytes; a generated secret by its shape,
+   * and each host's own work directory by name.
+   */
+  function snapshot(h: Host): Map<string, string> {
+    const work = join(h.root, '..');
+    const out = new Map<string, string>();
+    for (const path of tree(h.root)) {
+      const stat = lstatSync(h.path(path));
+      const kind = stat.isSymbolicLink() ? 'link' : stat.isDirectory() ? 'dir' : 'file';
+      let value = `${kind} ${(stat.mode & 0o7777).toString(8)}`;
+      if (kind === 'file') {
+        value += `\n${readFileSync(h.path(path), 'utf8')
+          .replace(/^[A-Za-z0-9+/]{43}=$/, '<32 random bytes, base64>')
+          .replace(/^(postgresql:\/\/[a-z_]+:)[0-9a-f]{64}@/, '$1<password>@')
+          .replaceAll(work, '<work>')}`;
+      }
+      out.set(path, value);
+    }
+    return out;
+  }
+
+  const accountCalls = (h: Host) =>
+    h
+      .calls()
+      .split('\n')
+      .filter((line) => /^(useradd|groupadd|usermod) /.test(line));
+  /** The entries of a report section, each trimmed. */
+  const entries = (output: string, title: string) =>
+    (output.split(`== ${title}`)[1] ?? '')
+      .split('\n== ')[0]!
+      .split('\n')
+      .slice(1)
+      .filter((line) => /^ {2}\S/.test(line))
+      .map((line) => line.trim());
+  const PERSON = 'inputs only a person can supply';
+  const printedNginx = (output: string) =>
+    output.split("== nginx: the hosted MCP server's lines, for a person to add to ")[1] ?? '';
+
+  it("installs exactly what the full run's MCP steps install, and touches nothing else", () => {
+    const full = mcpHost();
+    const only = mcpHost();
+    const fullBefore = snapshot(full);
+    const onlyBefore = snapshot(only);
+    expect(onlyBefore).toEqual(fullBefore);
+
+    const fullRun = full.run();
+    expect(fullRun.code, fullRun.output).toBe(0);
+    const onlyRun = only.run(['--only', 'mcp']);
+    expect(onlyRun.code, onlyRun.output).toBe(0);
+    const fullAfter = snapshot(full);
+    const onlyAfter = snapshot(only);
+
+    // What the MCP server needs: the same paths, types, modes and bytes as the full run's.
+    for (const path of MCP_PATHS) {
+      expect(onlyAfter.get(path), path).toBeDefined();
+      expect(onlyAfter.get(path), path).toBe(fullAfter.get(path));
+    }
+    expect(onlyAfter.get('/etc/kf/mcp')).toBe('dir 750');
+    expect(onlyAfter.get('/etc/kf/mcp/connection-key')).toBe('file 600\n<32 random bytes, base64>');
+    expect(onlyAfter.get('/etc/kf/mcp/database-url')).toMatch(
+      /^file 600\npostgresql:\/\/kf_mcp_login:<password>@127\.0\.0\.1:5432\/kf/,
+    );
+    expect(onlyAfter.get('/etc/kf/mcp/client-secret')).toBe('file 600\n');
+    const env = onlyAfter.get('/etc/kf/mcp.env') ?? '';
+    expect(env.startsWith('file 640\n')).toBe(true);
+    expect(env).toContain(`\nOIDC_ISSUER=${ISSUER}\n`);
+    expect(env).toContain(`\nKF_MCP_PUBLIC_ORIGIN=https://${NAME}\n`);
+    expect(onlyAfter.get('/etc/systemd/system/kf-mcp.service')).toBe(
+      `file 644\n${readFileSync(join(ROOT, 'deploy/systemd/kf-mcp.service'), 'utf8')}`,
+    );
+    // web.env gains its one line; the site is this release's rendering, the /mcp lines added.
+    expect(onlyAfter.get('/etc/kf/web.env')).toBe(
+      `${onlyBefore.get('/etc/kf/web.env')}KF_WEB_MCP_PUBLIC_URL=https://${NAME}/mcp\n`,
+    );
+    expect(onlyAfter.get(SITE)).toBe(`file 644\n${rendered()}`);
+
+    // Nothing else: no path outside the MCP server's appears, changes or goes...
+    const outside = [...new Set([...onlyBefore.keys(), ...onlyAfter.keys()])].filter(
+      (path) => !MCP_PATHS.includes(path),
+    );
+    for (const path of outside) expect(onlyAfter.get(path), path).toBe(onlyBefore.get(path));
+    // ...where the full run, from the same host, rewrote kept files and made much more.
+    for (const path of [
+      '/etc/kf/api.env',
+      '/etc/systemd/system/kf-api.service',
+      '/etc/systemd/system/kf-alert@.service',
+    ]) {
+      expect(fullAfter.get(path), path).not.toBe(fullBefore.get(path));
+    }
+    expect(fullAfter.has('/etc/kf/notify.env')).toBe(true);
+    expect(fullAfter.has('/etc/postgresql/18/main/conf.d/kf-planner.conf')).toBe(true);
+
+    // Its account, and nothing but MCP paths given an owner.
+    expect(accountCalls(only)).toEqual([
+      'useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin kf-mcp',
+    ]);
+    expect(accountCalls(full)).toEqual(expect.arrayContaining(accountCalls(only)));
+    expect(accountCalls(full).length).toBeGreaterThan(1);
+    const owned = only
+      .calls()
+      .split('\n')
+      .filter((line) => line.startsWith('chown '));
+    expect(owned.length).toBeGreaterThan(0);
+    for (const line of owned) {
+      const target = line
+        .split(' ')
+        .at(-1)!
+        .slice(only.root.length)
+        .replace(/\.provisioning$/, '');
+      expect(MCP_PATHS, line).toContain(target);
+    }
+
+    // Its database login, statement for statement as the full run makes it, and nothing else: no
+    // other login, no group role, no database, extension, planner file or cluster.
+    const verifier = (sql: string) =>
+      sql
+        .replace(/'SCRAM-SHA-256\$[^']*'/g, "'<verifier>'")
+        .split('\n')
+        .filter(Boolean);
+    const sql = verifier(only.sql());
+    expect(sql).toContain('grant kf_mcp to kf_mcp_login;');
+    expect(sql).toContain('alter role "kf_mcp_login" password \'<verifier>\';');
+    for (const line of sql) expect(line).toContain('kf_mcp_login');
+    expect(verifier(full.sql()).filter((line) => line.includes('kf_mcp_login'))).toEqual(sql);
+    expect(only.calls()).not.toMatch(/^pg_(createcluster|ctlcluster) /m);
+  });
+
+  it('with --check changes nothing and lists only what the MCP server lacks', () => {
+    const h = mcpHost();
+    const before = snapshot(h);
+    const check = h.run(['--only', 'mcp', '--check']);
+    expect(check.code, check.output).toBe(1);
+    expect(snapshot(h)).toEqual(before);
+    expect(h.calls()).not.toMatch(/^(useradd|groupadd|usermod|chown|psql|pg_\w+) /m);
+    expect(h.sql()).toBe('');
+    expect(check.output).toContain(
+      '== missing, and /opt/kf/scripts/deploy/provision-host.sh --only mcp creates it',
+    );
+    expect(entries(check.output, 'missing, and ')).toEqual([
+      'user kf-mcp',
+      'directory /etc/kf/mcp',
+      '/etc/kf/mcp.env from deploy/systemd/mcp.env.example',
+      'unit kf-mcp.service (missing or differs from this release)',
+      'generated secret /etc/kf/mcp/connection-key',
+      'login kf_mcp_login on cluster 18/main and its connection string /etc/kf/mcp/database-url',
+      'empty owner-only placeholder /etc/kf/mcp/client-secret',
+      `/etc/kf/web.env: KF_WEB_MCP_PUBLIC_URL=https://${NAME}/mcp`,
+      `${SITE} rendered for ${NAME} on ${ADDRESS}: adds the /mcp location and its kf_mcp rate zone, and nothing else`,
+    ]);
+    expect(entries(check.output, PERSON)).toEqual(['/etc/kf/mcp/client-secret']);
+    // The full --check of the same host names what --only mcp leaves alone.
+    const full = h.run(['--check']).output;
+    for (const item of [
+      'user kf-web',
+      'kf-api in group kf-retrieval',
+      'directory /etc/kf/api',
+      '/etc/kf/notify.env from',
+      'unit kf-worker.service',
+      'nginx.service.d/kf-tailnet-address.conf',
+    ]) {
+      expect(full, item).toContain(item);
+      expect(check.output, item).not.toContain(item);
+    }
+
+    // Installed, the client secret alone is left, and nothing once a person has written it.
+    const run = h.run(['--only', 'mcp']);
+    expect(run.code, run.output).toBe(0);
+    const left = h.run(['--only', 'mcp', '--check']);
+    expect(left.code, left.output).toBe(1);
+    expect(left.output).not.toContain('== missing');
+    expect(entries(left.output, PERSON)).toEqual(['/etc/kf/mcp/client-secret']);
+    writeFileSync(h.path('/etc/kf/mcp/client-secret'), 'public test stand-in\n');
+    const done = h.run(['--only', 'mcp', '--check']);
+    expect(done.code, done.output).toBe(0);
+    expect(done.output).toContain('== nothing missing');
+  });
+
+  it('is idempotent: a second run creates and changes nothing', () => {
+    const h = mcpHost();
+    const first = h.run(['--only', 'mcp']);
+    expect(first.code, first.output).toBe(0);
+    expect(first.output).toContain('== created');
+    const after = snapshot(h);
+    const accounts = accountCalls(h).length;
+    const second = h.run(['--only', 'mcp']);
+    expect(second.code, second.output).toBe(0);
+    expect(second.output).not.toContain('== created');
+    expect(snapshot(h)).toEqual(after);
+    expect(accountCalls(h)).toHaveLength(accounts);
+  });
+
+  it("adds nginx's /mcp lines only when they are the site's whole difference, and otherwise names it and prints them", () => {
+    // A hand edit this release's template does not carry: kf-vps-1's site was edited by hand once.
+    const edited = withoutMcp(rendered()).replace(
+      '    proxy_buffer_size 32k;\n',
+      '    proxy_buffer_size 16k;\n',
+    );
+    expect(edited).not.toBe(withoutMcp(rendered()));
+    const h = mcpHost({ site: edited });
+    const check = h.run(['--only', 'mcp', '--check']).output;
+    const run = h.run(['--only', 'mcp']);
+    expect(run.code, run.output).toBe(0);
+    for (const output of [check, run.output]) {
+      expect(output).not.toContain(`${SITE} rendered for`);
+      expect(output).not.toContain(`${SITE} for`);
+      const person = output.split(`== ${PERSON}`)[1] ?? '';
+      expect(person).toContain(
+        `  ${SITE}\n      differs from this release's rendering by more than the hosted MCP server's lines`,
+      );
+      // The difference, then the exact lines to add, as the template has them.
+      const printed = printedNginx(output);
+      expect(printed).toContain(
+        '    <     proxy_buffer_size 32k;\n    ---\n    >     proxy_buffer_size 16k;\n',
+      );
+      const lines = printed.split('\n').map((line) => line.slice(4));
+      expect(lines.join('\n')).toContain(ZONE);
+      expect(lines.join('\n')).toContain(location(rendered()));
+      expect(printed).toContain('sudo nginx -t && sudo systemctl reload nginx');
+    }
+    // The file is left exactly as it was.
+    expect(readFileSync(h.path(SITE), 'utf8')).toBe(edited);
+
+    // A person adds the printed lines by hand, exactly: nothing is missing for nginx after.
+    writeFileSync(
+      h.path(SITE),
+      rendered().replace('    proxy_buffer_size 32k;\n', '    proxy_buffer_size 16k;\n'),
+    );
+    const added = h.run(['--only', 'mcp', '--check']).output;
+    expect(added).not.toContain(SITE);
+    expect(printedNginx(added)).toBe('');
+
+    // A host with no site is not given one: that is the full run's to render.
+    const bare = mcpHost({ site: null });
+    const none = bare.run(['--only', 'mcp']);
+    expect(none.code, none.output).toBe(0);
+    expect(none.output.split(`== ${PERSON}`)[1]).toContain(`  ${SITE}\n      absent:`);
+    expect(existsSync(bare.path(SITE))).toBe(false);
+  });
+
+  it('names the alert unit and the group role it needs and may not make, instead of making them', () => {
+    const h = mcpHost({ roleMissing: true });
+    rmSync(h.path('/etc/systemd/system/kf-alert@.service'));
+    const run = h.run(['--only', 'mcp']);
+    expect(run.code, run.output).toBe(0);
+    const person = entries(run.output, PERSON);
+    expect(person).toContain('/etc/systemd/system/kf-alert@.service');
+    expect(person).toContain('PostgreSQL role kf_mcp');
+    // Not also asked for a connection string the re-run will make.
+    expect(person).not.toContain('/etc/kf/mcp/database-url');
+    expect(existsSync(h.path('/etc/systemd/system/kf-alert@.service'))).toBe(false);
+    expect(existsSync(h.path('/etc/kf/mcp/database-url'))).toBe(false);
+    expect(h.sql()).toBe('');
+    // The rest is installed.
+    expect(existsSync(h.path('/etc/systemd/system/kf-mcp.service'))).toBe(true);
+    expect(existsSync(h.path('/etc/kf/mcp/connection-key'))).toBe(true);
+  });
+
+  it('refuses a scope it does not know, or a second one, before reading or writing anything', () => {
+    const h = host();
+    const key = join(h.root, '..', 'recovery.key');
+    for (const args of [
+      ['--only', 'nginx'],
+      ['--only', 'mcp,retrieval'],
+      ['--only', 'retrieval', '--only', 'mcp'],
+      ['--only', 'retrieval', '--only', 'retrieval'],
+      ['--only', 'mcp', '--only', 'mcp'],
+      ['--only', 'mcp', '--generate-recovery-key', key],
+    ]) {
+      expect(h.run(args).code, args.join(' ')).toBe(64);
+    }
+    expect(h.run(['--only', 'nginx']).output).toContain(
+      'provision-host: --only nginx: no such scope (the scopes are retrieval and mcp)',
+    );
+    expect(h.run(['--only', 'retrieval', '--only', 'mcp']).output).toContain(
+      'provision-host: --only mcp: one scope per run, and --only retrieval was given',
+    );
+    expect(tree(h.root)).toEqual([]);
+    expect(existsSync(key)).toBe(false);
+    expect(h.calls()).toBe('');
+  });
+});
