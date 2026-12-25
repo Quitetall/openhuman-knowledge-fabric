@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { NEW_CONNECTION_COOKIE, publicOrigin } from '../../../lib/auth';
+import { NEW_CONNECTION_COOKIE, fromOwnPages } from '../../../lib/auth';
 
 /**
  * The new connection token has been drawn: forget the cookie that carried it, so a reload never
@@ -8,7 +8,7 @@ import { NEW_CONNECTION_COOKIE, publicOrigin } from '../../../lib/auth';
  * the cookie gone, took the token off the screen a moment after it appeared.
  */
 export function POST(request: NextRequest): NextResponse {
-  if (request.headers.get('origin') !== publicOrigin(request)) {
+  if (!fromOwnPages(request)) {
     return NextResponse.json({ error: 'cross_origin_refused' }, { status: 403 });
   }
   const response = new NextResponse(null, { status: 204 });

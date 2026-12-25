@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { publicOrigin, publicUrl } from './origin';
+import { fromOwnPages, publicOrigin, publicUrl } from './origin';
 
 const DOGFOOD = {
   KF_DEPLOYMENT_PROFILE: 'dogfood',
@@ -92,5 +92,34 @@ describe('no route rebuilds the defect', () => {
         'reverse proxy that is the private interface, so the caller is redirected to an origin ' +
         'that is not theirs. Use publicUrl(request, path).',
     ).toEqual([]);
+  });
+});
+
+describe('a state-changing request is accepted only from this deployment’s own pages', () => {
+  const posted = (headers: Record<string, string>) => ({
+    url: 'http://127.0.0.1:3000/auth/logout',
+    headers: { get: (name: string) => headers[name] ?? null },
+  });
+
+  it('accepts the public origin, and a no-referrer page’s null origin from the same site', () => {
+    Object.assign(process.env, DOGFOOD);
+    expect(fromOwnPages(posted({ origin: 'https://kf.internal' }))).toBe(true);
+    // Every host's nginx sends Referrer-Policy: no-referrer, so a browser posts its forms with
+    // Origin: null; Sec-Fetch-Site, which the browser alone writes, says they came from here
+    // (kf-vps-1, 2026-12-25: sign out and connect-an-assistant were refused with a bare 403).
+    expect(fromOwnPages(posted({ origin: 'null', 'sec-fetch-site': 'same-origin' }))).toBe(true);
+  });
+
+  it('refuses another origin, a null origin from anywhere else, and no origin at all', () => {
+    Object.assign(process.env, DOGFOOD);
+    expect(fromOwnPages(posted({ origin: 'https://attacker.example' }))).toBe(false);
+    expect(
+      fromOwnPages(posted({ origin: 'https://attacker.example', 'sec-fetch-site': 'same-origin' })),
+    ).toBe(false);
+    for (const site of ['cross-site', 'same-site', 'none'])
+      expect(fromOwnPages(posted({ origin: 'null', 'sec-fetch-site': site }))).toBe(false);
+    expect(fromOwnPages(posted({ origin: 'null' }))).toBe(false);
+    expect(fromOwnPages(posted({ 'sec-fetch-site': 'same-origin' }))).toBe(false);
+    expect(fromOwnPages(posted({}))).toBe(false);
   });
 });

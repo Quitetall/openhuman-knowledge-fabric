@@ -5,7 +5,7 @@ import {
   ID_TOKEN_HINT_COOKIE,
   OIDC_TRANSACTION_COOKIE,
   openIdTokenHint,
-  publicOrigin,
+  fromOwnPages,
   publicUrl,
   SESSION_COOKIE,
 } from '../../../lib/auth';
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch {
     return expire(NextResponse.redirect(publicUrl(request, '/'), 303));
   }
-  if (request.headers.get('origin') !== publicOrigin(request)) {
+  if (!fromOwnPages(request)) {
     return expire(NextResponse.json({ error: 'cross_origin_logout_refused' }, { status: 403 }));
   }
   const destination = new URL('/', config.redirectUri).toString();

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import {
   ASSISTANT_TRANSACTION_COOKIE,
   openWebSession,
-  publicOrigin,
+  fromOwnPages,
   publicUrl,
   sealAssistantTransaction,
   SESSION_COOKIE,
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (assistants === undefined) {
     return back(request, 'This Knowledge Fabric does not offer assistant connections.');
   }
-  if (request.headers.get('origin') !== publicOrigin(request)) {
+  if (!fromOwnPages(request)) {
     return NextResponse.json({ error: 'cross_origin_connect_refused' }, { status: 403 });
   }
   const declared = Number(request.headers.get('content-length') ?? '0');
