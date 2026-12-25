@@ -242,7 +242,7 @@ apply to it as to any grant, so an unreleased exclusion of the author from the r
 it, withholds it from its author too until it is released. The dispatcher writes it once, for every act, over the records the act's materializer created
 (`createdRecords`, composed in `@kf/orchestrator`), so a create path added later is covered without
 being wired. `tests/conformance/create-act-coverage.test.ts` names the two acts whose records their
-effect creates, which it does not cover (§100.95).
+effect creates, which it does not cover (§100.96).
 
 The grant is made only on what holds nothing but its author's own content: a note, a photo, a file
 (`AUTHOR_READ_TYPES`). A record that gathers other records — a document composition renders its
@@ -267,7 +267,7 @@ in words, before anything is recorded: `classification_not_granted` (403), "A re
 internal is above what you may read (public), so it was not added." The record is refused rather
 than classified down, for the reason above.
 
-The database checks the shape of every grant an act records (`20261225022040`). `grant_access`
+The database checks the shape of every grant an act records (`20261225055509`). `grant_access`
 makes any grant on its targets, its authority decided on the ledger row (§20). `create_work_list`
 makes its creator's read and act on the list it created (KF-ADR-0044). Any other act makes only its
 actor's read on an observation or artifact it created, capped at that record's classification.

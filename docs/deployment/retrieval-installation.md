@@ -59,8 +59,10 @@ unit, database login, object store, nginx site or tailnet setting is read for ch
 retrieval` creates it" and "inputs only a person can supply". Two things it needs and may not
 make it names instead: `kf-api` or `kf-worker` absent (the full run creates them, and without
 their uids the startup contract is not rendered), and `kf-alert@.service` absent (the unit the
-provider, the engine and the broker route a failure to). Any other `--only` value, an empty one
-included, is refused with exit 64 before anything is read; it never falls back to the full run.
+provider, the engine and the broker route a failure to). Any `--only` value but `retrieval` and
+`mcp` (the hosted MCP server's scope, [docs/agents/mcp.md](../agents/mcp.md#on-the-host-owner)),
+an empty one or a list included, and a second `--only`, are refused with exit 64 before anything
+is read; it never falls back to the full run.
 
 Run it from `/opt/kf`, the installed release: it reads its pins and modules from the release it
 runs from, and the broker's policy and the startup contract name that release's canonical
@@ -74,6 +76,21 @@ worker search lexically until `KF_RETRIEVAL_SOCKET=/run/lamu-retrieval/retrieval
 answers, because the worker refuses to start against an engine it cannot reach. The restart is
 also what gives both their new membership of `kf-retrieval`: a running process keeps the groups
 it started with.
+
+Records captured before the worker had an engine are indexed lexically and never queued for
+embedding: only an act committed while the engine is configured queues its records. Queue the
+ones that exist once, after the restart; the worker embeds them in the background, and the backlog
+shows when it is done (all zeros):
+
+```sh
+# sudo -u postgres psql -d kf -c 'select retrieval.enqueue_embedding(array(select id from core.object))'
+# sudo -u postgres psql -d kf -c 'select * from retrieval.embedding_backlog()'
+```
+
+On kf-vps-1 (2026-12-25) the five records then on the host were embedded within two minutes.
+Because the engine's key arrived before `kf-retrieval-credentials.path` was enabled, the engine
+was started once by hand (`systemctl start lamu-retrieval`); from the next boot the path unit
+starts it when the key arrives.
 
 `tests/deployment/provision-host.test.ts` ("--only retrieval") runs both modes on two fake hosts
 that already run the Fabric, with the same stand-ins: every retrieval path the full run makes,

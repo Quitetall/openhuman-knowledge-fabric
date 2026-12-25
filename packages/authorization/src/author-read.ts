@@ -44,7 +44,7 @@ export const AUTHOR_READ_REASON = 'its author reads what they added (REQ-280)';
  * A grant on such a record could let its author read through it what their own grants withhold,
  * so its author reads it only as anyone else does, by their reach or by `grant_access`. The list
  * is closed: a new type is not granted until it is named here and in the database's check
- * (20261225022040), which refuses an author grant on any other type.
+ * (20261225055509), which refuses an author grant on any other type.
  */
 export const AUTHOR_READ_TYPES: ReadonlySet<string> = new Set(['observation', 'artifact']);
 

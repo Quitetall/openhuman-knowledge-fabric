@@ -1018,7 +1018,8 @@ installation and refused on mismatch, and the index key stays in workstation cus
 client; its `kf-retrieval serve --help` lists every option the startup passes and KF's real-engine
 suite passed against it 11 of 11 on 2026-12-05. `provision-host.sh --only retrieval` runs these
 steps, with semantic search's own accounts, directories and units, and nothing else, for a host
-that must not be re-provisioned whole. What remains: a host installation, the real key release,
+that must not be re-provisioned whole; `--only` takes one scope, and the other, `--only mcp`, does
+the same for the hosted MCP server's host pieces (`docs/agents/mcp.md`). What remains: a host installation, the real key release,
 restart and reboot, none of which has been observed. Bears on KF-SAS-RQ-218.
 
 **100.67 Two facts about the anchor bucket are unsettled.** Checkpoint anchors are keyed by
@@ -1228,7 +1229,7 @@ reviewed against the grant or the subtractions. And whether the retrieval engine
 that holds a subtracted id, so the failure is a search without its semantic half, never a
 disclosure. Bears on KF-SAS-RQ-039 and RQ-042.
 
-**100.95 What the author's read grant does not cover.** Opened 2026-12-24 (REQ-280, REQ-281).
+**100.96 What the author's read grant does not cover.** Opened 2026-12-24 (REQ-280, REQ-281).
 It is made only on observations and artifacts. Every other record a person adds is read by them
 through their reach or `grant_access`, as before: most are made by acts that need act authority on
 the work, whose holders usually read it already, and some gather other records (a composition, a
