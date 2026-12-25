@@ -44,6 +44,7 @@ import {
   readerModelName,
   readerModelOrigin,
   ReaderModelRefused,
+  withoutThinking,
 } from './loopback.js';
 import { checkCitations, renderMessages } from './prompt.js';
 import { sealTurn } from './seal.js';
@@ -68,9 +69,24 @@ export const READER_ITEM_CHARACTERS = 2_400;
 /** Earlier turns sent to the reader's model, newest kept, each shortened to this many characters. */
 export const READER_HISTORY_TURNS = 6;
 export const READER_HISTORY_CHARACTERS = 1_200;
-export const READER_MAX_TOKENS = 800;
+/**
+ * The most the reader's model may write for one turn, its thinking included. This was 800, sized
+ * for the answer alone. A reasoning model (qwen3, deepseek-r1) thinks first, and its server counts
+ * the thinking against the same allowance, so it could spend all 800 thinking and write no answer
+ * (qwen3-4b in LM Studio, 2026-12-25, thought for about 123 tokens before a one-word reply). 2 048
+ * keeps the answer's 800 and gives about 1 250 to thinking. It is a ceiling, not a reservation: a
+ * model that answers directly still stops when its answer is done. Bounded both ways: about 8 000
+ * characters, a quarter of what the browser reads back (MAX_READER_COMPLETION_CHARACTERS), and
+ * within the page's three-minute deadline at eleven tokens a second or faster. In a 4 096-token
+ * context the prompt above leaves room for about 1 100, so a model that thinks longer needs a longer
+ * context, or its thinking turned off. A model that ran out while still thinking is reported as
+ * that, and Ask answers on the server path instead (apps/web/src/lib/reader-model/client.ts).
+ */
+export const READER_MAX_TOKENS = 2_048;
 /** The largest completion accepted back, in characters (loopback.ts, so the browser stops there). */
 export { MAX_READER_COMPLETION_CHARACTERS };
+/** Thinking is removed by the rule the browser applies too (loopback.ts). */
+export { withoutThinking };
 /** The largest token accepted, in characters: sources and notes, never record text. */
 export const MAX_TURN_TOKEN_CHARACTERS = 24_000;
 
@@ -350,14 +366,6 @@ export async function prepareReaderTurn(
 /** What a person reads as the backend: their computer, and the model they chose. */
 export function readerBackendName(model: ReaderModel): string {
   return `your computer (${model.name})`;
-}
-
-/**
- * A reasoning model's thinking, when its server returns it inside the content (`<think>…</think>`
- * first): not the answer, and not checked as one.
- */
-export function withoutThinking(text: string): string {
-  return text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/u, '');
 }
 
 /**

@@ -113,6 +113,10 @@ export const READER_FALLBACKS = {
     'Your model on this computer couldn’t be reached, so this was answered here instead.',
   failed:
     'Your model on this computer stopped before it finished, so this was answered here instead.',
+  thinking:
+    'Your model on this computer used up all its words thinking and never wrote an answer, so ' +
+    'this was answered here instead. Choose a model that doesn’t think first, or turn its ' +
+    'thinking off in LM Studio.',
   refused_address:
     'The model address saved on this device is not on this computer, so it was not used.',
 } as const;

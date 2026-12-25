@@ -39,7 +39,7 @@ type Looked =
 type Tested =
   | { readonly kind: 'idle' }
   | { readonly kind: 'testing' }
-  | { readonly kind: 'ok'; readonly ms: number }
+  | { readonly kind: 'ok'; readonly ms: number; readonly thinks: boolean }
   | { readonly kind: 'failed'; readonly message: string };
 
 function serverName(saved: SavedReaderModel): string {
@@ -64,7 +64,7 @@ export function YourModel({ organizationModel }: { readonly organizationModel: b
   async function test(choice: SavedReaderModel) {
     setTested({ kind: 'testing' });
     try {
-      setTested({ kind: 'ok', ms: await testReaderModel(choice.origin, choice.model) });
+      setTested({ kind: 'ok', ...(await testReaderModel(choice.origin, choice.model)) });
     } catch (error: unknown) {
       setTested({
         kind: 'failed',
@@ -124,6 +124,7 @@ export function YourModel({ organizationModel }: { readonly organizationModel: b
         {tested.kind === 'ok' ? (
           <p role="status" className="kf-status kf-status-success" data-reader-test="ok">
             It works: your model answered in {(tested.ms / 1000).toFixed(1)} seconds.
+            {tested.thinks ? ' It thinks before it answers, so its answers take longer.' : null}
           </p>
         ) : tested.kind === 'failed' ? (
           <p role="alert" className="kf-status kf-status-warning" data-reader-test="failed">

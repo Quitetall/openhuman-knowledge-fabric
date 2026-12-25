@@ -110,25 +110,33 @@ three steps (`packages/agent/src/reader-turn.ts`, `apps/web/src/app/agent/reader
 2. **Ask, in the browser.** The page sends the messages to `{origin}/v1/chat/completions`, streamed,
    with no cookie, credential or referrer, declared `targetAddressSpace: 'loopback'`
    (`apps/web/src/lib/reader-model/client.ts`). The words are shown as they come, marked unchecked.
+   A reasoning model's thinking is never shown or returned as the answer, whether its server
+   sends it beside the content (`reasoning_content`, `reasoning`) or inside it as a leading
+   `<think>` block. The model may write 2,048 tokens, thinking included (`READER_MAX_TOKENS`): an
+   answer's 800 and room to think. A model that thinks until it runs out of room and writes no
+   answer is reported as that, and Ask is answered on the server path instead.
 3. **Finish, on the server.** `finishReaderTurn` verifies the token (KF-CHAT-003 if forged,
    altered, expired, or for someone else) and consumes it (KF-CHAT-004 the second time). It strips
-   a leading `<think>` block and checks the citations against the token's sources (KF-CHAT-002).
-   It seals the answer at the reader's ceiling (or the sources' label, if higher), not at the
-   sources' label: the text came from the browser, and uncited words beside valid citations can
-   hold anything the reader can read. A follow-up asked on the server path is routed by that
-   label, so text a reader returned never leaves for a provider under a lower one. The sources'
-   label is `sourcesClassification`, for display. The answer is shown under the token's question.
+   a leading `<think>` block, or an unfinished one to the end, and checks the citations against
+   the token's sources (KF-CHAT-002). It seals the answer at the reader's ceiling (or the sources'
+   label, if higher), not at the sources' label: the text came from the browser, and uncited words
+   beside valid citations can hold anything the reader can read. A follow-up asked on the server
+   path is routed by that label, so text a reader returned never leaves for a provider under a
+   lower one. The sources' label is `sourcesClassification`, for display. The answer is shown under
+   the token's question.
 
 **The router does not decide this.** The provider ceiling governs the provider; the reader's model
 may be given what the reader may read (ADR 0046 decision 2). If no model is saved on this device,
-the page uses the server path above unchanged. It also uses it if the model cannot be reached or
-stops, or if the saved address is refused, and the reply says why.
+the page uses the server path above unchanged. It also uses it if the model cannot be reached,
+stops, or spends all its room thinking, or if the saved address is refused, and the reply says why.
 
 **Setting it up** is `/your-model`, in the browser: find Ollama (11434) or LM Studio (1234), choose a
-model, test it. The choice is kept in `localStorage` (`kf.readerModel.v1`). For Ollama on Windows
-the person sets `OLLAMA_ORIGINS` to the KF address (the page shows it with a copy button) and
-restarts Ollama. For LM Studio they turn on "Enable CORS". Edge or Chrome asks once to let the site
-reach apps on this device. The CSP's `connect-src` names `127.0.0.1` and `localhost` only.
+model, test it. The test asks for one word with room for a short think (256 tokens); a model that
+replies at all passes, even one still thinking when that room runs out. The choice is kept in
+`localStorage` (`kf.readerModel.v1`). For Ollama on Windows the person sets `OLLAMA_ORIGINS` to the
+KF address (the page shows it with a copy button) and restarts Ollama. For LM Studio they turn on
+"Enable CORS". Edge or Chrome asks once to let the site reach apps on this device. The CSP's
+`connect-src` names `127.0.0.1` and `localhost` only.
 
 ## The embedding pump (SAS §100.44)
 
