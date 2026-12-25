@@ -531,6 +531,45 @@ the passwordless policy requires user verification (face, fingerprint or PIN), w
 (`/realms/knowledge-fabric/account`, **Signing in**). TOTP stays the second factor every new
 account enrols.
 
+**What the end-to-end walk proves.** `apps/web/e2e/passkey-sign-in-live.test.mjs` runs in CI's
+`browser · live stack` job, against a fixture stack whose realm is this file. It drives Chromium
+with a virtual authenticator that stands in for a phone's or laptop's own: CTAP 2, internal,
+holding the key, with user verification. One persona goes through these steps:
+
+1. Signs in to the Fabric with a password and a one-time code.
+2. Adds a passkey on the account console's **Signing in** page: Passkey → **Set up Passkey** →
+   **Register**, then the label Keycloak asks for.
+3. Signs out of the Fabric. The test checks that Keycloak holds no session for the account.
+4. Signs in again with the passkey, typing no username, password or code, and lands in the
+   Fabric as the same person. It does this twice. The first time, the username field's own offer
+   of the passkey answers: Chromium accepts that offer as soon as the page loads. The second time,
+   with that offer turned off as in a browser that has none, the person presses **Sign in with
+   Passkey**. Each time the authenticator's signature counter shows the passkey signed, and
+   Keycloak shows no page after its sign-in page. A code page would have stopped the walk, so
+   `Condition - credential` really lets the passkey stand for both factors. The realm check alone
+   cannot show that.
+5. Removes the passkey on the same page (**Delete**, then Keycloak's **Confirm deletion**). The
+   test checks the account has no passkey left.
+
+The Fabric's pages it lands on keep the house rule. Whatever fails, the test removes what it added
+through the admin API and puts the persona's required actions back.
+
+The walk was checked against two broken fixture realms on 2026-12-25 (commands and output in the
+pull request that added it):
+
+- With `webAuthnPolicyPasswordlessPasskeysEnabled` off, it fails at step 2: the account console's
+  **Signing in** page offers no Passkey.
+- With the browser flow's `Condition - credential` disabled, it fails at step 4: after the
+  passkey, Keycloak asks for a one-time code.
+
+On a host, the receipts runner's `sign-in-passkey` step (`apps/web/e2e/host/steps.mjs`) walks the
+same Keycloak pages as the receipts member. It adds a passkey in the member's session, then signs
+in with it in a fresh browser by **Sign in with Passkey**. It removes the passkey in a `finally`,
+even when a step before failed.
+**Not yet shown on kf-vps-1**: its receipt comes from the owner's next run. **Not proven
+anywhere:** a real authenticator's own prompt (Touch ID, Windows Hello, a phone), and browsers
+other than Chromium.
+
 A realm that is already running does not re-import this file. On kf-vps-1 the four fields were
 set through the admin API on 2026-12-24, by a GET of the realm followed by a PUT of the whole
 representation. A PUT carrying only `webAuthnPolicyPasswordlessPasskeysEnabled` returns 204 and

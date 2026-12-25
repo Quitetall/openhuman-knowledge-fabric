@@ -221,6 +221,7 @@ opt-in by its own variable and otherwise skips with "live stack walk":
 | `agent-live`           | `KF_AGENT_LIVE=1`           | a web application started with the in-app agent's variables (see the file's header)                            |
 | `hosted-mcp-live`      | `KF_HOSTED_MCP_LIVE=1`      | the Véracier sample loaded into a stack started with `KF_STACK_MCP=1` (KF-ADR-0047)                            |
 | `google-sign-in-live`  | `KF_GOOGLE_LIVE=1`          | the Véracier sample loaded; the stack brought up with `KF_WEB_IDP_HINTS=google` to walk the Fabric's button    |
+| `passkey-sign-in-live` | `KF_PASSKEY_LIVE=1`         | the Véracier sample loaded, in a realm imported from the committed file (passkeys on); see below               |
 | `reader-model-live`    | `KF_READER_MODEL_LIVE=1`    | the Véracier sample loaded; the suite serves the reader's model itself on `127.0.0.1`                          |
 | `capture-pdf-live`     | `KF_CAPTURE_PDF_LIVE=1`     | the Véracier sample loaded, and `pdftotext` (poppler-utils) on the API's host                                  |
 | `add-folder-live`      | `KF_ADD_FOLDER_LIVE=1`      | the Véracier sample loaded; adds two small files each run (see the file's header)                              |
@@ -283,6 +284,16 @@ An unknown Google account must be refused without a Keycloak account being made.
 removes the stand-in, the code and the link when it ends.
 `docs/deployment/identity-and-login.md` (Sign in with Google) says what it proves.
 
+`passkey-sign-in-live` holds its passkey in Chromium's virtual authenticator (`e2e/passkey.mjs`:
+CTAP 2, internal, resident keys, user verification), the same one the receipts runner's
+`sign-in-passkey` step uses on a host. One persona (`KF_PASSKEY_LIVE_PERSONA`, default
+`nadia.tazi`, whom no other suite signs in as) sets up a one-time code at sign-in, adds a passkey
+in Keycloak's account console (Signing in), and signs out. It then signs in with the passkey
+twice, typing nothing: once by the username field's offer of it, and once by **Sign in with
+Passkey** with that offer turned off. Last, it removes the passkey in the console. The suite then
+removes the code and any passkey left through the admin API. A realm imported before 2026-12-24
+has no passkey option, and the suite fails on it, saying so.
+
 The Véracier sample is read from `KF_VERACIER_CORPUS` (default `/mnt/4tb/data/veracier`). A
 machine without the corpus gets the sample with
 `node fixtures/veracier/fetch-sample.mjs --corpus <dir>`, which needs poppler and tesseract with
@@ -292,8 +303,9 @@ the eng, fra, deu, ita and spa data (`TESSDATA_PREFIX` names it).
 set, and `browser · live stack` brings up the multi stack on the runner, fetches the Véracier
 sample (cached under its pinned revision), loads every sample, and runs `veracier-live`,
 `experience-live`, `multi-org-live`, `hosted-mcp-live` (the stack under `KF_STACK_MCP=1`),
-`google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `reader-model-live`, `capture-pdf-live`,
-`add-folder-live`, `record-media-live` and `record-verify-live`, then `master-document-live` and
+`google-sign-in-live` (with `KF_WEB_IDP_HINTS=google`), `passkey-sign-in-live`,
+`reader-model-live`, `capture-pdf-live`, `add-folder-live`, `record-media-live` and
+`record-verify-live`, then `master-document-live` and
 `role-presets-live` in a run of their own, since they write; on failure it uploads the stack's logs as the
 `browser-live-stack-logs` artifact. Neither job takes `node --test`'s exit status as its verdict,
 since that is 0 when everything skipped: `scripts/browser-suite-gate.mjs` reads the TAP and fails

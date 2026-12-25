@@ -275,6 +275,15 @@ async function signInOn(page, which, account) {
   if (!onWeb(page.url(), WEB) || new URL(page.url()).pathname.startsWith('/auth/')) {
     await answerSignIn(page, which, account, lastCode);
   }
+  await arriveSignedIn(page, which);
+}
+
+/**
+ * After a sign-in on `page`, whichever way it was made: back on the host, through the context
+ * picker (the one it preselects, or the first), to the home page with the member's name in the
+ * header. Throws when the name is not there.
+ */
+async function arriveSignedIn(page, which) {
   await page.waitForURL((url) => onWeb(url, WEB) && !url.pathname.startsWith('/auth/'));
   if (new URL(page.url()).pathname === '/session/select') {
     const picker = page.locator('form[action="/auth/context"]:has(input[type="radio"])');
@@ -402,6 +411,15 @@ async function main() {
       }
       return { page: reviewerSession.page };
     };
+    // A desktop page in a browser context of its own: no cookies, nobody signed in, as on
+    // another computer. Closed when the run ends.
+    const freshPage = async () => {
+      const freshContext = await browser.newContext({ viewport: DESKTOP });
+      freshContext.setDefaultTimeout(STEP_TIMEOUT);
+      freshContext.setDefaultNavigationTimeout(STEP_TIMEOUT);
+      extra.push(freshContext);
+      return track(await freshContext.newPage());
+    };
     const shared = {};
     for (const step of selected) {
       const notes = [];
@@ -430,6 +448,12 @@ async function main() {
           // remembered KF session), so a step that goes back to Keycloak, connecting an
           // assistant, may be asked to sign in again: the receipts member answers as a person.
           signInAgain: (target) => answerSignIn(target, 'receipts member', AUTHOR),
+          // Why a password or code may not be typed on `url` (a page off the host or its
+          // declared sign-in), or null: the same check every keystroke of a sign-in passes.
+          signInRefusal: (url) => signInRefusal(url, SIGN_IN),
+          // After a sign-in made some other way (a passkey), the run's own arrival checks.
+          arriveSignedIn: (target) => arriveSignedIn(target, 'receipts member'),
+          freshPage,
           // A secret a step comes to hold (a connection token shown once) is scrubbed and never
           // photographed from then on, like the store's.
           secret: (value) => {
