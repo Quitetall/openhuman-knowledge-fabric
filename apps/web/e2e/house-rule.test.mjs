@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { houseRuleProblems, navigationPaths, offencesIn } from './house-rule.mjs';
 
 const CLEAN = `<!doctype html><html><head><title>Service status | Knowledge Fabric</title></head>
@@ -104,4 +105,33 @@ test('offencesIn reads text, not markup, and quotes where it found each', () => 
     ['a code'],
   );
   assert.match(named[0]?.excerpt ?? '', /controlled_document/);
+});
+
+test('a table scrolls inside its box at 390 px, its visually hidden header included', async () => {
+  // The web application's own stylesheet and /assistants' connections table: before the box was
+  // a positioned ancestor, the absolutely positioned "Revoke" header (.kf-sr-only) sat at the
+  // table's right edge and widened the page to 594 px (kf-vps-1 receipts, 2026-12-25).
+  const css = readFileSync(new URL('../src/app/globals.css', import.meta.url), 'utf8');
+  const head = ['Name', 'Made', 'Last used', 'Expires', 'State'].map((h) => `<th>${h}</th>`);
+  const row = ['Claude on my laptop', '25 Dec 2026, 02:31', 'Never', '1 Jan 2027', 'Active'];
+  const instance = await browser();
+  try {
+    const page = await instance.newPage({ viewport: { width: 390, height: 844 } });
+    await page.setContent(
+      `<!doctype html><html><head><title>Assistants | Knowledge Fabric</title><style>${css}</style>` +
+        `</head><body><main class="kf-page kf-page-narrow"><h1>Connect an assistant</h1>` +
+        `<div class="kf-table-scroll"><table class="kf-table"><thead><tr>${head.join('')}` +
+        `<th><span class="kf-sr-only">Revoke</span></th></tr></thead><tbody><tr>` +
+        `${row.map((c) => `<td>${c}</td>`).join('')}<td><button>Revoke</button></td>` +
+        `</tr></tbody></table></div></main></body></html>`,
+    );
+    assert.deepEqual(await houseRuleProblems(page), []);
+    // The table itself is wider than the phone, and scrolls in its box.
+    const box = await page
+      .locator('.kf-table-scroll')
+      .evaluate((e) => [e.scrollWidth, e.clientWidth]);
+    assert.ok(box[0] > box[1], `the table scrolls in its box (${box.join(' > ')})`);
+  } finally {
+    await instance.close();
+  }
 });
