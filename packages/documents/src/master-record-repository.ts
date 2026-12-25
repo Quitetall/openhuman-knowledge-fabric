@@ -198,8 +198,9 @@ export async function enumeratePermissionSet(
  * entitlement exclusions, and every unreleased retention hold on a record of the organization.
  * One rule, defined beside the read gate that applies it on every read surface
  * (`@kf/authorization`, `readCoverage` and `reaches`), and read here by `enumeratePermittedSet`
- * and by every live re-read that must agree with it. Re-exported so a caller of this package names
- * the same function, never a copy.
+ * and by every live re-read that must agree with it (the master document's, KF-ADR-0045). Ids
+ * only: nothing here says why, so nothing here may be shown. Re-exported so a caller of this
+ * package names the same function, never a copy.
  */
 export { readPermittedSubtractions };
 

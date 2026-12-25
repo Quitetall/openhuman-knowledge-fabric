@@ -255,22 +255,23 @@ describe('an extracted text is shown under its file, and titles are words', () =
       payload: {},
     });
     expect(compiled.status).toBe('applied');
-    const response = await experience.inject({
-      method: 'GET',
-      url: '/master-document?type=artifact&limit=50',
-    });
+    const response = await experience.inject({ method: 'GET', url: '/master-document' });
     expect(response.statusCode).toBe(200);
+    // The document by subject (KF-ADR-0045): every item of every part, the files among them.
     const body = response.json() as {
-      sections: { objectType: string; items: Hit[]; noLongerInScope: number }[];
+      scope: { noLongerInScope: number };
+      outline: {
+        status: string;
+        subjects: { parts: { items: (Hit & { objectType: string })[] }[] }[];
+      };
     };
-    const section = body.sections.find((s) => s.objectType === 'artifact')!;
-    const ids = section.items.map((item) => item.objectId);
+    expect(body.outline.status).toBe('ready');
+    const items = body.outline.subjects.flatMap((s) => s.parts.flatMap((p) => p.items));
+    const ids = items.map((item) => item.objectId);
     expect(ids).toEqual(expect.arrayContaining([pdfA, pdfB]));
     expect(ids).not.toContain(textA);
     expect(ids).not.toContain(textB);
-    expect(section.noLongerInScope).toBe(0);
-    expect(section.items.find((item) => item.objectId === pdfB)?.extractedText?.objectId).toBe(
-      textB,
-    );
+    expect(body.scope.noLongerInScope).toBe(0);
+    expect(items.find((item) => item.objectId === pdfB)?.extractedText?.objectId).toBe(textB);
   });
 });
