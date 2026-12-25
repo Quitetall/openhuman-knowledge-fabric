@@ -10,6 +10,7 @@
   "references": [
     { "path": "../../packages/domain" },
     { "path": "../../packages/agent" },
-    { "path": "../../packages/work-post" }
+    { "path": "../../packages/work-post" },
+    { "path": "../../packages/database" }
   ]
 }

@@ -1,15 +1,26 @@
 # The KF MCP server
 
-`apps/mcp` (`kf-mcp`) lets an agent — Claude Code, LAMU, Codex — read and write the Fabric for one
-named person, over that person's delegated token ([ADR 0035](../decisions/0035-an-agent-acts-for-a-named-human.md)),
+`apps/mcp` (`kf-mcp`) lets an agent — Claude Code, Claude Desktop, LAMU, Codex — read and write the
+Fabric for one named person, over that person's delegated token ([ADR 0035](../decisions/0035-an-agent-acts-for-a-named-human.md)),
 under the rule [ADR 0040](../decisions/0040-the-experience-scope-is-the-product.md) records:
 **agents submit; authority verifies** (SAS §24B, KF-SAS-RQ-263 to RQ-266).
+
+It runs two ways:
+
+- **Hosted**, the way people use it ([KF-ADR-0047](../decisions/0047-an-assistant-connects-from-the-app.md)):
+  `kf-mcp --hosted` runs on the Knowledge Fabric host behind `https://<host>/mcp`, for everybody.
+  A person makes a connection in the app (**More → Connect an assistant**) and pastes what the
+  page gives into Claude. Steps below, for Windows.
+- **On your own machine**, for developers: `kf-mcp` over stdio, from a checkout, with a token
+  source you provide ([For developers](#for-developers-kf-mcp-on-your-own-machine)).
 
 It holds no authority of its own (KF-SAS-RQ-150). Every tool call is one call to the Fabric API
 with the person's token; the API identifies the caller through `kf-attestor` as it identifies the
 web application's, and the database binds the person and seals the agent's participation from the
-attestation. The server never holds a database login, never stores a token, and logs tool names,
-outcomes and refusal codes only.
+attestation. The hosted server keeps one database login, `kf_mcp`, which reaches only its two
+tables of connections and delegations (`org.agent_connection`, `org.agent_delegation`): a
+connection token is stored only as a hash, and the person's delegation only sealed. It logs tool
+names, outcomes, refusal codes and connection ids, never a token.
 
 ## Tools
 
@@ -65,7 +76,168 @@ institutional act. The API refuses an agent's token each of these by name (`agen
 and the database refuses them again (`KF-AGENT-001`, `KF-AGENT-002`), so none is reachable around
 this server either.
 
-## Setup
+## Connect Claude to the hosted Knowledge Fabric (Windows)
+
+You need a Windows PC that is on the company's private network (Tailscale shows it connected), the
+Fabric's address (for example `https://kf-vps-1.taildf1017.ts.net`), and Claude Code or Claude
+Desktop.
+
+**Claude on the web (claude.ai), the Claude mobile apps, and Claude Desktop's own "Add custom
+connector" cannot reach it.** Anthropic's help centre says so: "Claude connects to your remote MCP
+server from Anthropic's cloud infrastructure, rather than from your local device", servers "behind
+a VPN … won't connect", and "Even though Cowork and Claude Desktop run on your computer, remote
+connectors are configured and brokered through your Claude account"
+([Get started with custom connectors using remote MCP](https://support.claude.com/en/articles/11175166)).
+Knowledge Fabric is on a private network, so Claude must connect from your own PC, as below.
+
+### 1. Make a connection in the app
+
+1. Open Knowledge Fabric in your browser and sign in.
+2. Open **More → Connect an assistant**.
+3. Give the connection a name you will recognise later, such as `Claude on my laptop`, and choose
+   **Make connection token**. If your sign-in has lapsed, the sign-in page asks you to sign in
+   again first.
+4. The page shows a **connection token** once, with the exact setup for Claude Code and Claude
+   Desktop. Copy what you need now: the token is not shown again. Lost it? Revoke that connection
+   and make another.
+
+The connection works as you, in the role and at the classification ceiling you are signed in with
+when you make it; to connect in another role, switch role first. Whatever the assistant does is
+recorded as your act, with the participation of the assistant client (`knowledge-fabric-mcp`).
+It can never see or do more than you can.
+
+### 2a. Claude Code
+
+Open **PowerShell** (Start menu, type `PowerShell`) and paste the command the page gave you. It
+looks like this, with your Fabric's address and your token:
+
+```powershell
+claude mcp add --transport http --scope user knowledge-fabric https://<fabric address>/mcp --header "Authorization: Bearer <connection token>"
+```
+
+`claude mcp list` then shows `knowledge-fabric` as connected, and `/mcp` inside Claude Code lists
+its tools. `--scope user` makes it available in every folder you open with Claude Code.
+
+### 2b. Claude Desktop
+
+Claude Desktop starts local servers itself, so it reaches the Fabric through a small bridge,
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which runs on your PC.
+
+1. Install **Node.js LTS** from [nodejs.org](https://nodejs.org/) (the Windows installer, with
+   its defaults). Claude Desktop runs the bridge with the Node.js installed on your PC.
+2. Open Claude Desktop's **Settings** from its application menu (not your Claude account's
+   settings), then **Developer → Edit Config**. This opens
+   `%APPDATA%\Claude\claude_desktop_config.json`.
+3. Paste the setup the page gave you. If the file already lists other servers, add the
+   `knowledge-fabric` entry inside its `mcpServers` instead of replacing the file. It looks like
+   this:
+
+```json
+{
+  "mcpServers": {
+    "knowledge-fabric": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@0.18.4",
+        "https://<fabric address>/mcp",
+        "--transport",
+        "http-only",
+        "--no-oauth",
+        "--header",
+        "Authorization:${KF_AUTH_HEADER}"
+      ],
+      "env": {
+        "KF_AUTH_HEADER": "Bearer <connection token>"
+      }
+    }
+  }
+}
+```
+
+4. Save the file, **quit Claude Desktop completely** and open it again (closing the window may not
+   be enough: if its icon is still by the clock, right-click it and quit). The Fabric's tools are
+   then listed from the **+** button at the bottom left of the message box, under **Connectors**.
+
+The token sits in `env`, and the header argument has no space around its colon, because Claude
+Desktop on Windows does not quote spaces in `args` when it starts `npx` (the `mcp-remote` README).
+If the tools do not appear, Claude Desktop's logs are in `%APPDATA%\Claude\logs`
+(`mcp-server-knowledge-fabric.log`).
+
+### When it stops working
+
+Every refusal says what to do. The ones you may meet:
+
+| The assistant reports        | What it means, and what to do                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `connection_revoked` (401)   | The connection was revoked in the app. Make a new one and paste its setup.                                        |
+| `connection_expired` (401)   | It went unused for some days, or its sign-in reached its limit. **Renew my connections** on the page: same token. |
+| `invalid_connection_token`   | The token is not one of yours, or was pasted incompletely. Paste the page's setup again.                          |
+| `identity_unavailable` (503) | The sign-in service did not answer. Try again in a minute.                                                        |
+| `rate_limited` (429)         | Too many calls at once. Wait a little.                                                                            |
+
+A connection lapses after a few days unused, and in any case some days after the sign-in that made
+it (the realm's offline-session limits; on the committed realm 3 days unused and 7 days at most).
+Renewing signs you in again and keeps every token, so nothing changes in Claude. If renewing is
+refused because your sign-in is too old, your browser sign-in is older than that limit: sign out, sign in
+again, and renew.
+
+**Revoke** on the page stops a connection at once: its next request is refused. Signing out of
+the app does not end your connections.
+
+## On the host (owner)
+
+A release ships the hosted server (`/opt/kf/apps/mcp`, `scripts/deploy/build-release.sh`) and
+`scripts/deploy/provision-host.sh` installs its unit, `kf-mcp.service`, without enabling it. The
+provisioner also makes the `kf-mcp` user, the `kf_mcp_login` database login (holding `kf_mcp`
+only), the connection key (`/etc/kf/mcp/connection-key`, 32 random bytes, `0600 kf-mcp`),
+`/etc/kf/mcp.env` (`OIDC_ISSUER`, and on a tailnet host `KF_MCP_PUBLIC_ORIGIN`), and the web
+application's `KF_WEB_MCP_PUBLIC_URL`, which turns the app's page on. nginx sends `/mcp` to the
+unit's loopback port, rate-limited. Three steps are the owner's, once:
+
+1. **The realm client.** A realm imported before this release has no `knowledge-fabric-mcp`
+   client, and a running realm never re-imports `deploy/keycloak/knowledge-fabric-realm.json`.
+   Register it, which also writes its secret where the unit reads it:
+
+   ```sh
+   sudo node /opt/kf/scripts/deploy/register-mcp-client.mjs \
+     --issuer https://<host>:8444/realms/knowledge-fabric \
+     --redirect https://<host>/assistants/callback \
+     --secret-file /etc/kf/mcp/client-secret --owner kf-mcp
+   ```
+
+   It asks for the Keycloak administrator's password and prints neither it nor the secret.
+
+2. **Declare the client** as an agent ([ADR 0035](../decisions/0035-an-agent-acts-for-a-named-human.md)),
+   over the owner credential, as yourself:
+
+   ```sh
+   kf declare-agent --client knowledge-fabric-mcp --declared-by <your person uuid> \
+     --reason 'people connect Claude from the app (KF-ADR-0047)'
+   ```
+
+3. **Start it**, and restart the web application so it offers the page:
+
+   ```sh
+   sudo systemctl enable --now kf-mcp
+   sudo systemctl restart kf-web
+   sudo nginx -t && sudo systemctl reload nginx
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<host>/mcp   # 401: up, and refusing strangers
+   ```
+
+`kf-mcp` refuses to start on a login that holds more than `kf_mcp`, on a connection key or client
+secret anyone else can read, and on any inline token variable. Its settings are in
+`apps/mcp/src/config.ts` (`loadHostedConfig`): `KF_API_URL`, `KF_MCP_HTTP_PORT` (default 4310,
+what nginx proxies to), `KF_MCP_MANAGE_PORT` (default 4311, loopback, for the web application only),
+`KF_MCP_PUBLIC_ORIGIN`, `KF_MCP_WEB_ORIGIN`, `OIDC_ISSUER`, `KF_MCP_CLIENT_ID`,
+`KF_MCP_WEB_CLIENT_ID`, `KF_MCP_CLIENT_SECRET_FILE`, `KF_MCP_CONNECTION_KEY_FILE` and
+`DATABASE_URL_FILE`. `docs/deployment/identity-and-login.md` ("An assistant connected from the
+app") records the realm client and what was measured on Keycloak.
+
+## For developers: kf-mcp on your own machine
+
+The stdio server runs on the agent's machine, from a checkout of this repository, for one person
+and a token source you provide. A host release ships only the hosted server above.
 
 ### 1. Declare the agent (owner)
 
@@ -106,8 +278,7 @@ with `--http`, `KF_MCP_HTTP_PORT`.
 
 ### 3. Register it with the client
 
-The server runs on the agent's machine, from a checkout of this repository: a host release does not
-ship it (`scripts/deploy/build-release.sh` deploys no `@kf/mcp`). Build it once in the checkout:
+Build it once in the checkout:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -170,16 +341,16 @@ env = { KF_ORGANIZATION = "<organization uuid>", KF_ACTING_ROLE = "<assignment u
 
 Each agent should be a different declared client, so the ledger says which one acted.
 
-This section previously pointed every client at `/opt/kf/current/apps/mcp/dist/main.js`, a path no
-host has (the live release is `/opt/kf`, and it does not ship the MCP server); gave LAMU a TOML
-`[mcp.servers.…]` table, which LAMU does not read; and named a `kf-agent-token` command that does
-not exist. `tests/deployment/mcp-configuration-doc.test.ts` now holds the snippets to the code.
+This section once pointed every client at `/opt/kf/current/apps/mcp/dist/main.js`, a path no host
+has (the live release is `/opt/kf`); gave LAMU a TOML `[mcp.servers.…]` table, which LAMU does not
+read; and named a `kf-agent-token` command that does not exist.
+`tests/deployment/mcp-configuration-doc.test.ts` now holds the snippets to the code.
 
 ### Streamable HTTP
 
 `kf-mcp --http` serves the same tools on `http://127.0.0.1:$KF_MCP_HTTP_PORT/mcp` (default 4310),
 loopback only, with `Host` and `Origin` checked. It holds one person's token source, like the
-stdio form, and is there for a later client that cannot spawn a process.
+stdio form. `kf-mcp --hosted` is the server for many people, each by their own connection token.
 
 ## Trusting an agent for a kind of record
 
@@ -206,5 +377,15 @@ refuses a policy that names an institutional act (`KF-VPOL-001`).
 database), `tests/database/agents-as-colleagues.test.ts` (each database guard, and each falsified),
 `apps/mcp/src/config.test.ts`, `packages/domain/src/agent-acts.test.ts`, and
 `tests/deployment/mcp-configuration-doc.test.ts` (this page's snippets against `config.ts`, the
-package's entry point, the registered tools and the release builder). That last test checks the
-LAMU snippet's stated shape, not LAMU's parser, and starts no client.
+package's entry point, the registered tools, the release builder, the unit and the app's own setup
+text). That last test checks the LAMU snippet's stated shape, not LAMU's parser, and starts no
+client.
+
+The hosted server: `apps/mcp/src/hosted/hosted.test.ts` (the token, its constant-time check, the
+sealed delegation, revocation and expiry, rate limits, no credential in any log line, and an
+assistant that never exceeds its person, through the official MCP client over HTTP),
+`tests/database/agent-connection.test.ts` (the two tables, their guards and the `kf_mcp` login's
+exact reach), `tests/deployment/tailnet-host.test.ts` (the `/mcp` route and the unit), and
+`apps/web/e2e/hosted-mcp-live.test.mjs` (a persona connects in the app, the official client
+searches and reads as that person, and is refused once the person revokes it; CI's
+`browser · live stack`).

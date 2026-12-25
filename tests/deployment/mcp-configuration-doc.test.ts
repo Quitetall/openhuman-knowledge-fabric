@@ -1,8 +1,10 @@
 /**
- * docs/agents/mcp.md tells a person how to point Claude Code, LAMU and Codex at kf-mcp. Every
- * snippet in it is configuration someone pastes, so each is held here to the code that reads it:
- * the environment `apps/mcp/src/config.ts` accepts, the entry point `apps/mcp/package.json`
- * declares, the tools `apps/mcp/src/server.ts` registers, and what a host release ships.
+ * docs/agents/mcp.md tells a person how to point Claude Code, Claude Desktop, LAMU and Codex at
+ * kf-mcp. Every snippet in it is configuration someone pastes, so each is held here to the code
+ * that reads it: the environment `apps/mcp/src/config.ts` accepts, the entry point
+ * `apps/mcp/package.json` declares, the tools `apps/mcp/src/server.ts` registers, what a host
+ * release ships and runs. The hosted snippets (KF-ADR-0047) are held to the very text the app's
+ * "Connect an assistant" page gives by `apps/web/src/lib/assistants/assistants.test.ts`.
  *
  * The LAMU snippet's shape (a YAML `servers:` map in mcp-servers.yaml, spawned over stdio) is
  * LAMU's aggregator configuration, which lives in another repository; this test checks the shape
@@ -54,12 +56,18 @@ interface Snippet {
   readonly env: Record<string, string>;
 }
 
+/** The `knowledge-fabric` entries of every JSON block with an `mcpServers` map. */
+function jsonServers(): Snippet[] {
+  return blocks('json')
+    .map((text) => JSON.parse(text) as { mcpServers?: Record<string, Snippet> })
+    .map((value) => value.mcpServers?.['knowledge-fabric'])
+    .filter((server): server is Snippet => server !== undefined);
+}
+
+/** The developer's stdio entry: `node` on a checkout's entry point. */
 function claudeCode(): Snippet {
-  const json = blocks('json').map((text) => JSON.parse(text) as Record<string, unknown>);
-  const servers = json.find((value) => 'mcpServers' in value)?.['mcpServers'] as
-    Record<string, Snippet> | undefined;
-  const server = servers?.['knowledge-fabric'];
-  if (server === undefined) throw new Error('no Claude Code snippet');
+  const server = jsonServers().find((candidate) => candidate.command === 'node');
+  if (server === undefined) throw new Error('no Claude Code stdio snippet');
   return { ...server, client: 'Claude Code' };
 }
 
@@ -118,9 +126,29 @@ describe('the MCP configuration doc agrees with the code', () => {
     }
   });
 
-  it('says a host release does not ship the server, while the release builder deploys none', () => {
-    expect(read('scripts/deploy/build-release.sh')).not.toMatch(/@kf\/mcp/);
-    expect(DOC.replace(/\s+/g, ' ')).toContain('a host release does not ship it');
+  it('says a host release ships the hosted server, and the release and its unit do', () => {
+    expect(read('scripts/deploy/build-release.sh')).toMatch(
+      /^pnpm --filter @kf\/mcp deploy --prod "\$release_root\/apps\/mcp"$/m,
+    );
+    expect(read('deploy/systemd/kf-mcp.service')).toMatch(
+      /^ExecStart=.* \/usr\/bin\/node \/opt\/kf\/apps\/mcp\/dist\/main\.js --hosted$/m,
+    );
+    const flat = DOC.replace(/\s+/g, ' ');
+    expect(flat).toContain('A release ships the hosted server (`/opt/kf/apps/mcp`');
+    expect(flat).toContain('A host release ships only the hosted server above.');
+    expect(DOC).toContain('sudo systemctl enable --now kf-mcp');
+    expect(DOC).toContain('kf declare-agent --client knowledge-fabric-mcp');
+    expect(DOC).toContain('/opt/kf/scripts/deploy/register-mcp-client.mjs');
+  });
+
+  it('says claude.ai cannot reach a private network, quoting Anthropic, and where Desktop reads its file', () => {
+    const flat = DOC.replace(/\s+/g, ' ');
+    expect(flat).toContain(
+      "Claude connects to your remote MCP server from Anthropic's cloud infrastructure, rather than from your local device",
+    );
+    expect(flat).toContain('https://support.claude.com/en/articles/11175166');
+    expect(DOC).toContain('%APPDATA%\\Claude\\claude_desktop_config.json');
+    expect(DOC).toContain('Node.js LTS');
   });
 
   it('configures LAMU as a stdio server in mcp-servers.yaml, unsandboxed so it reaches the API', () => {
@@ -134,8 +162,18 @@ describe('the MCP configuration doc agrees with the code', () => {
 
   it('names only variables kf-mcp reads, and refuses the inline-token ones it says it refuses', () => {
     const config = read('apps/mcp/src/config.ts');
+    // KF_AUTH_HEADER is the Claude Desktop entry's own, read by its bridge from the setup the app
+    // gives; KF_WEB_* are the web application's (apps/web/src/lib/assistants/config.ts).
+    const elsewhere: Record<string, string> = {
+      KF_AUTH_HEADER: read('apps/web/src/lib/assistants/setup.ts'),
+    };
+    const web = read('apps/web/src/lib/assistants/config.ts');
     const named = new Set(DOC.match(/\bKF_[A-Z_]+\b/g));
-    for (const name of named) expect(config, name).toContain(`'${name}'`);
+    for (const name of named) {
+      const other = elsewhere[name];
+      if (other !== undefined) expect(other, name).toContain(`\${${name}}`);
+      else expect(name.startsWith('KF_WEB_') ? web : config, name).toContain(`'${name}'`);
+    }
     expect(problems({ ...claudeCode().env, KF_MCP_TOKEN: 'a.b.c' }).join()).toMatch(/inline/);
     expect(problems({ ...claudeCode().env, KF_TOKEN: 'a.b.c' }).join()).toMatch(/inline/);
   });
