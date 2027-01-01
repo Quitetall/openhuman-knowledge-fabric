@@ -156,6 +156,19 @@ lacks, renders no contract, and `--check` says so. Moving the pin is the owner's
 and KF-WAR-0001's basis together; `tests/deployment/retrieval-installation.test.ts` holds them
 equal.
 
+LAMU has changed since `20fb9c89`. From LAMU `main` at `c81bf31d` (2026-12-22) the engine is
+`lamu kf serve`, a plugin compiled only with `--features kf`. Every build since answers
+`lamu kf-retrieval` with `` `lamu kf-retrieval` is now `lamu kf` ``, and a default-features build
+has no `lamu kf` at all; both were seen on 2027-01-01 on a build whose command line is that of
+LAMU `main` at `6335a584`. By that source, `lamu kf serve` still takes every option the startup
+passes; no such build has been run against KF. LAMU points downstream pins at its `main`. So a pin
+past `20fb9c89` changes more than the two values. The build adds `--features kf`.
+`kf-retrieval serve` becomes `kf serve` in `engineArguments` (`scripts/retrieval/config.mjs`), in
+the installer's probe (`scripts/deploy/provision-retrieval.sh`), in the tests' stand-in engines and
+in the Veracier fixture stack, whose `keygen` moves too. The real-engine suite must pass against
+the new build before the owner keeps its bytes. An installer given new pin values and nothing else
+would refuse the build, because its probe would find none of the options.
+
 ## Evidence
 
 `tests/deployment/provision-host.test.ts` ("semantic search on the host") runs the real installer
