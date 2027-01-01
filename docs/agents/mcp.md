@@ -341,9 +341,11 @@ Below, `/home/<you>/Projects/KnowledgeFabric/code` stands for the checkout; use 
 }
 ```
 
-**LAMU** (`~/.config/lamu/mcp-servers.yaml`, or the file `$LAMU_MCP_SERVERS` names; LAMU ADR
-0063). `lamu start` reads it at startup, spawns each server over stdio and puts its tools behind
-LAMU's own MCP surface, namespaced `<server>__<tool>` (here `knowledge-fabric__search` and so on):
+**LAMU** (`~/.config/lamu/mcp-servers.yaml`, or `$XDG_CONFIG_HOME/lamu/mcp-servers.yaml` when
+`XDG_CONFIG_HOME` is set; LAMU ADR 0063). `lamu mcp stdio`, LAMU's MCP server, the command an MCP
+client runs (`lamu init --claude-code` or `--codex` registers it), reads the file at startup,
+spawns each server over stdio and puts its tools behind its own, namespaced `<server>__<tool>`
+(here `knowledge-fabric__search` and so on):
 
 ```yaml
 servers:
@@ -357,11 +359,13 @@ servers:
       KF_MCP_TOKEN_COMMAND: secrets run -- <your token helper>
 ```
 
-An `env` value may be `${VAR}`, read from `lamu start`'s own environment. Leave `sandbox` off (the
-default): a sandboxed downstream server gets no network, so it cannot reach `KF_API_URL`.
-`lamu mcp list` shows the entry and `lamu mcp probe` starts it and checks the handshake.
-`lamu mcp import-claude` copies `~/.claude.json`'s servers into this file but not their `env`, so
-add the variables above by hand after importing.
+An `env` value may be `${VAR}`, read from `lamu mcp stdio`'s own environment. Leave `sandbox` off
+(the default): a sandboxed downstream server gets no network, so it cannot reach `KF_API_URL`.
+`lamu mcp list` shows the entry, and `lamu mcp list --probe` starts it as `lamu mcp stdio` does and
+checks the handshake. When `lamu mcp stdio` starts, it writes
+`lamu aggregator: N proxied tool(s) from downstream servers` to stderr, and the client's tool list
+then includes `knowledge-fabric__search`. `lamu mcp add --from-claude` copies `~/.claude.json`'s
+servers into this file but not their `env`, so add the variables above by hand after importing.
 
 **Codex** (`~/.codex/config.toml`):
 
@@ -412,7 +416,8 @@ database), `tests/database/agents-as-colleagues.test.ts` (each database guard, a
 `tests/deployment/mcp-configuration-doc.test.ts` (this page's snippets against `config.ts`, the
 package's entry point, the registered tools, the release builder, the unit and the app's own setup
 text). That last test checks the LAMU snippet's stated shape, not LAMU's parser, and starts no
-client.
+client; it holds the LAMU commands this page names to a list copied from LAMU, so it cannot see a
+rename LAMU makes later.
 
 The hosted server: `apps/mcp/src/hosted/hosted.test.ts` (the token, its constant-time check, the
 sealed delegation, revocation and expiry, rate limits, no credential in any log line, and an
