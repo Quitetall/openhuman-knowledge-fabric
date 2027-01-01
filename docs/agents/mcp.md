@@ -341,9 +341,11 @@ Below, `/home/<you>/Projects/KnowledgeFabric/code` stands for the checkout; use 
 }
 ```
 
-**LAMU** (`~/.config/lamu/mcp-servers.yaml`, or the file `$LAMU_MCP_SERVERS` names; LAMU ADR
-0063). `lamu start` reads it at startup, spawns each server over stdio and puts its tools behind
-LAMU's own MCP surface, namespaced `<server>__<tool>` (here `knowledge-fabric__search` and so on):
+**LAMU** (`~/.config/lamu/mcp-servers.yaml`, or `$XDG_CONFIG_HOME/lamu/mcp-servers.yaml` when
+`XDG_CONFIG_HOME` is set; LAMU ADR 0063). `lamu mcp stdio`, LAMU's MCP server, the command an MCP
+client runs (`lamu init --claude-code` or `--codex` registers it), reads the file at startup,
+spawns each server over stdio and puts its tools behind its own, namespaced `<server>__<tool>`
+(here `knowledge-fabric__search` and so on):
 
 ```yaml
 servers:
@@ -357,11 +359,14 @@ servers:
       KF_MCP_TOKEN_COMMAND: secrets run -- <your token helper>
 ```
 
-An `env` value may be `${VAR}`, read from `lamu start`'s own environment. Leave `sandbox` off (the
-default): a sandboxed downstream server gets no network, so it cannot reach `KF_API_URL`.
-`lamu mcp list` shows the entry and `lamu mcp probe` starts it and checks the handshake.
-`lamu mcp import-claude` copies `~/.claude.json`'s servers into this file but not their `env`, so
-add the variables above by hand after importing.
+An `env` value may be `${VAR}`, read from `lamu mcp stdio`'s own environment. Leave `sandbox` off
+(the default): a sandboxed downstream server gets no network, so it cannot reach `KF_API_URL`.
+`lamu mcp list` shows the entry. `lamu mcp list --probe` does not check it: the probe starts the
+command without the entry's `env`, so kf-mcp refuses to start and the entry shows `✗`. Check it
+where it runs instead: when `lamu mcp stdio` starts it writes
+`lamu aggregator: N proxied tool(s) from downstream servers` to stderr, and the client's tool list
+then includes `knowledge-fabric__search`. `lamu mcp add --from-claude` copies `~/.claude.json`'s
+servers into this file but not their `env`, so add the variables above by hand after importing.
 
 **Codex** (`~/.codex/config.toml`):
 
@@ -378,6 +383,14 @@ This section once pointed every client at `/opt/kf/current/apps/mcp/dist/main.js
 has (the live release is `/opt/kf`); gave LAMU a TOML `[mcp.servers.…]` table, which LAMU does not
 read; and named a `kf-agent-token` command that does not exist.
 `tests/deployment/mcp-configuration-doc.test.ts` now holds the snippets to the code.
+
+Until 2027-01-01 the LAMU entry named LAMU's commands as they were before its command line changed
+on 2026-12-22 (LAMU `main` at `c81bf31d`): `lamu start`, now `lamu mcp stdio`; `lamu mcp probe`,
+now `lamu mcp list --probe`; `lamu mcp import-claude`, now `lamu mcp add --from-claude`; and a
+`$LAMU_MCP_SERVERS` override, which LAMU no longer reads. LAMU refuses each old command with its
+replacement's name. It also said the probe checks the handshake, which it did not do for this
+entry at LAMU `20fb9c89` either: then, as now, the probe started the command without the entry's
+`env`.
 
 ### Streamable HTTP
 
@@ -412,7 +425,14 @@ database), `tests/database/agents-as-colleagues.test.ts` (each database guard, a
 `tests/deployment/mcp-configuration-doc.test.ts` (this page's snippets against `config.ts`, the
 package's entry point, the registered tools, the release builder, the unit and the app's own setup
 text). That last test checks the LAMU snippet's stated shape, not LAMU's parser, and starts no
-client.
+client; it holds the LAMU commands this page names to a list copied from LAMU, so it cannot see a
+rename LAMU makes later.
+
+The LAMU entry was checked by hand on 2027-01-01 against a LAMU build whose MCP code is that of
+LAMU `main` at `6335a584`, under a throwaway home: with the snippet above, `lamu mcp stdio`
+answered `tools/list` with all thirteen tools as `knowledge-fabric__*`; `lamu mcp list --probe`
+showed `✗` for the entry, and `✓` only once the shell that ran it exported `KF_ORGANIZATION` and a
+token source itself. Nothing checks this again when LAMU changes.
 
 The hosted server: `apps/mcp/src/hosted/hosted.test.ts` (the token, its constant-time check, the
 sealed delegation, revocation and expiry, rate limits, no credential in any log line, and an
