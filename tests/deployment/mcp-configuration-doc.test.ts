@@ -9,6 +9,10 @@
  * The LAMU snippet's shape (a YAML `servers:` map in mcp-servers.yaml, spawned over stdio) is
  * LAMU's aggregator configuration, which lives in another repository; this test checks the shape
  * the doc states, not LAMU's parser. It does not start any client.
+ *
+ * The LAMU commands the doc names are held to a list copied by hand from LAMU's table of replaced
+ * commands (each replaced form is now refused with its replacement's name). A command LAMU renames
+ * later is not seen here.
  */
 
 import { readFileSync } from 'node:fs';
@@ -158,6 +162,29 @@ describe('the MCP configuration doc agrees with the code', () => {
     expect(snippet.text).not.toMatch(/^ {4}type: (?!stdio)/m);
     // LAMU reads no TOML MCP table; the doc once gave one.
     expect(blocks('toml').filter((block) => block.includes('[mcp.servers.'))).toEqual([]);
+  });
+
+  it("names LAMU's current commands for its MCP server, and none of the forms they replaced", () => {
+    // The LAMU instructions, up to the Codex entry.
+    const start = DOC.indexOf('**LAMU**');
+    const prose = DOC.slice(start, DOC.indexOf('**Codex**', start)).replace(/\s+/g, ' ');
+    expect(start).toBeGreaterThan(-1);
+    for (const now of [
+      '`lamu mcp stdio`',
+      '`lamu mcp list --probe`',
+      '`lamu mcp add --from-claude`',
+    ]) {
+      expect(prose, now).toContain(now);
+    }
+    // LAMU's replaced forms, and the override it reports as set but not read.
+    for (const gone of [
+      'lamu start',
+      'lamu mcp probe',
+      'lamu mcp import-claude',
+      'LAMU_MCP_SERVERS',
+    ]) {
+      expect(prose, gone).not.toContain(gone);
+    }
   });
 
   it('names only variables kf-mcp reads, and refuses the inline-token ones it says it refuses', () => {
